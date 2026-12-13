@@ -1,0 +1,32 @@
+{
+  "name": "@warren/notifier",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Turns Warren's world events into pings: someone escaped your room, new visitors, tips, digs, flags and new rooms, to stdout, a Discord-compatible webhook or a JSON webhook.",
+  "license": "MIT",
+  "bin": {
+    "warren-notifier": "./src/cli.ts"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node src/cli.ts",
+    "build": "tsc -p .",
+    "test": "vitest run",
+    "lint": "eslint . && tsc -p ."
+  },
+  "dependencies": {
+    "@warren/feed": "*",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.11",
+    "eslint": "^10.16.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  }
+}

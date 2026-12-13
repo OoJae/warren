@@ -1,0 +1,273 @@
+// The warden's findings, on recorded gnodev traffic (the e2e story, then
+// visitors hoarding in the hog, the liar's panics, tips and a Flag) and on
+// synthetic transactions for what the local chain cannot show.
+
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { NETWORKS, WORLD_PATH, type ChainEvent, type Tx } from "@warren/feed";
+import { Analyzer, DEFAULT_THRESHOLDS, median, reasonOf, type Thresholds } from "../src/analyze.ts";
+import { classify, roomFrame } from "../src/failures.ts";
+import { flagCall, helpLink, shq } from "../src/flag.ts";
+import { mergeThresholds } from "../src/config.ts";
+import { buildReport, mdText, renderMarkdown } from "../src/report.ts";
+
+const recorded = JSON.parse(readFileSync(join(import.meta.dirname, "..", "..", "feed", "test", "fixtures", "gnodev-world.json"), "utf8")) as { txs: Tx[] };
+const HOG = "gno.land/r/nym-warren001/e2e/hog/v1";
+const LIAR = "gno.land/r/nym-warren001/e2e/liar/v1";
+const FOX = "g1yvlwlkv6crl2y8kyhxjm57djf3c0gfx64nce2a";
+const ELI = "g13ma6kf472874e63v7e7mp9mmgewt08hrskqw99";
+
+function analyse(txs: readonly Tx[], t: Thresholds = DEFAULT_THRESHOLDS): ReturnType<Analyzer["report"]> & { a: Analyzer } {
+  const a = new Analyzer(WORLD_PATH);
+  for (const tx of txs) a.ingest(tx);
+  return { ...a.report(t), a };
+}
+
+describe("on recorded gnodev traffic", () => {
+  const rep = analyse(recorded.txs);
+  const room = (slug: string) => {
+    const r = rep.rooms.find((x) => x.slug === slug);
+    if (!r) throw new Error(`no room ${slug}`);
+    return r;
+  };
+
+  it("places every command in a room from the world's own events", () => {
+    expect(rep.totals.unattributed).toBe(0);
+    expect(rep.totals.commands).toBeGreaterThan(50);
+    // the threshold is the world's own path
+    expect(room("threshold").path).toBe(WORLD_PATH);
+    expect(room("threshold").storage).toBe("no-code");
+  });
+
+  it("flags the hog as a deposit siphon: the bytes, the GNOT, who paid, and the evidence", () => {
+    const hog = room("hog");
+    expect(hog.path).toBe(HOG);
+    expect(hog.verdicts).toEqual(["siphon"]);
+    expect(hog.charged).toEqual({ bytes: 20444, ugnot: 2044400, txs: 2 });
+    expect(hog.payers.map((p) => [p.name, p.account, p.bytes, p.ugnot])).toEqual([
+      ["fox", FOX, 10377, 1037700],
+      ["eli", ELI, 10067, 1006700],
+    ]);
+    expect(hog.growthEvidence.map((m) => [m.height, m.hash, m.command])).toEqual([
+      [183, "9m0wSjnNd/KYNLvAEJHXpXuvzQnutnzlSxDu/kw8JMc=", "hoard"],
+      [211, "QeIitIhA+eT4izS1CTuwWmCTOzJeiF2m4Lu5nzdpSBQ=", "hoard"],
+    ]);
+    // the hoard a visitor's 0.5 GNOT cap refused is evidence too
+    expect(hog.attempted).toEqual({ bytes: 10067, ugnot: 1006700, txs: 1 });
+    expect(hog.attemptEvidence[0]?.hash).toBe("6TmOkwh9xaWYeuQ7ckO7muKBfKcbDcpPcLmU6YjZgXE=");
+    expect(hog.failures.deposit).toBe(1);
+  });
+
+  it("flags the liar for panicking in its handler, though its panics pose as the world's refusals", () => {
+    const liar = room("liar");
+    expect(liar.path).toBe(LIAR);
+    expect(liar.verdicts).toEqual(["panicky"]);
+    expect(liar.panicCount).toBe(5);
+    expect(liar.failures.refused).toBe(0);
+    expect(liar.panics.every((c) => c.caller === FOX)).toBe(true);
+  });
+
+  it("calls the launch rooms stateless, and no launch room a gas bomb", () => {
+    for (const slug of ["commons", "library", "tinker"]) {
+      expect(room(slug).storage).toBe("stateless");
+      expect(room(slug).verdicts).toEqual([]);
+    }
+    expect(rep.heavyAt).toBe(30_000_000);
+    expect(rep.norm.fallback).toBe(false);
+    expect(rep.norm.gas).toBeGreaterThan(6_000_000);
+    expect(rep.norm.gas).toBeLessThan(12_000_000);
+    expect(rep.rooms.every((r) => !r.verdicts.includes("gas-bomb"))).toBe(true);
+  });
+
+  it("builds a Flag call a steward can run, and the gnoweb form for it", () => {
+    const hog = room("hog");
+    const call = flagCall(NETWORKS.local, hog);
+    expect(Buffer.byteLength(call.reason)).toBeLessThanOrEqual(140);
+    expect(call.reason).toBe("warden: siphon: visitors paid 2.0444 GNOT for 20444B (h211 QeIitIhA)");
+    expect(call.gnokey).toBe(
+      "gnokey maketx call -pkgpath gno.land/r/nym-warren001/world/v1 -func Flag -args hog -args 'warden: siphon: visitors paid 2.0444 GNOT for 20444B (h211 QeIitIhA)' " +
+        "-gas-fee 1000000ugnot -gas-wanted 30000000 -max-deposit 300000ugnot -broadcast -chainid dev -remote http://127.0.0.1:26657 YOUR_KEY",
+    );
+    expect(call.gnoweb).toBe(
+      "http://127.0.0.1:8888/r/nym-warren001/world/v1$help&func=Flag&room=hog&reason=warden%3A%20siphon%3A%20visitors%20paid%202.0444%20GNOT%20for%2020444B%20(h211%20QeIitIhA)",
+    );
+    expect(call.unlist).toContain("-pkgpath gno.land/r/nym-warren001/stewards/v1 -func Propose -args unlist -args hog");
+  });
+
+  it("writes a report: JSON with the evidence, Markdown that escapes players' words", () => {
+    const report = buildReport(rep, { generatedAt: "t", network: NETWORKS.local, source: "rpc test", from: 1, to: 222 });
+    const json = JSON.parse(JSON.stringify(report)) as { rooms: { slug: string; flag: { gnokey: string } | null }[] };
+    expect(json.rooms.filter((r) => r.flag !== null).map((r) => r.slug).sort()).toEqual(["hog", "liar"]);
+    const md = renderMarkdown(report, (a) => rep.a.playerName(a) ?? "");
+    expect(md).toContain("## Flagged rooms (2)");
+    expect(md).toContain("9m0wSjnNd/KYNLvAEJHXpXuvzQnutnzlSxDu/kw8JMc=");
+    expect(md).toContain("| hog | 5 | 2 |");
+    expect(md).toMatch(/\| commons \| \d+ \| \d+ \| .* \| \*\*stateless\*\* \| - \|/);
+  });
+});
+
+// Synthetic traffic: a chain written by hand.
+let n = 0;
+function tx(caller: string, cmd: string, o: { gas?: number; wanted?: number; events?: ChainEvent[]; ok?: boolean; error?: string; log?: string; func?: string; pkg?: string } = {}): Tx {
+  n++;
+  return {
+    hash: `hash${String(n)}`,
+    height: n,
+    index: 0,
+    success: o.ok ?? true,
+    gasWanted: o.wanted ?? 50_000_000,
+    gasUsed: o.gas ?? 8_000_000,
+    msgs: [{ kind: "call", caller, pkgPath: o.pkg ?? WORLD_PATH, func: o.func ?? "Do", args: [cmd], send: "", maxDeposit: "500000ugnot" }],
+    events: o.events ?? [],
+    error: o.error ?? "",
+    log: o.log ?? "",
+  };
+}
+const ev = (type: string, ...kv: string[]): ChainEvent => {
+  const attrs = [];
+  for (let i = 0; i < kv.length; i += 2) attrs.push({ key: kv[i] ?? "", value: kv[i + 1] ?? "" });
+  return { kind: "gno", type, pkgPath: WORLD_PATH, attrs };
+};
+const register = (path: string, slug: string, owner: string): Tx => ({
+  ...tx(owner, "", { func: "addpkg" }),
+  msgs: [{ kind: "addpkg", creator: owner, pkgPath: path, maxDeposit: "" }],
+  events: [ev("Register", "room", path, "slug", slug, "owner", owner, "listed", "true")],
+});
+const join_ = (addr: string, name: string, spawn: string): Tx =>
+  tx(addr, "", { func: "Join", events: [ev("Join", "name", name), ev("Enter", "room", spawn, "name", name, "from", "")] });
+const enter = (addr: string, name: string, from: string, to: string): Tx => tx(addr, "go", { events: [ev("Enter", "room", to, "name", name, "from", from)] });
+
+const OWNER = "g1owner00000000000000000000000000000000";
+const A = "g1aaaa";
+const B = "g1bbbb";
+const SPAWN = "gno.land/r/test/spawn/v1";
+const BOMB = "gno.land/r/test/bomb/v1";
+const TILL = "gno.land/r/test/till/v1";
+
+describe("on synthetic traffic", () => {
+  it("finds a gas bomb: commands far above the median, out-of-gas failures among them", () => {
+    n = 0;
+    const txs: Tx[] = [register(SPAWN, "spawn", OWNER), register(BOMB, "bomb", OWNER), join_(A, "ann", SPAWN), join_(B, "ben", SPAWN)];
+    for (let i = 0; i < 12; i++) txs.push(tx(i % 2 ? A : B, "look", { gas: 7_000_000 + i * 100_000 }));
+    txs.push(enter(A, "ann", SPAWN, BOMB));
+    txs.push(tx(A, "pull chain", { gas: 45_000_000 }));
+    txs.push(tx(A, "pull chain", { gas: 50_000_000, wanted: 50_000_000, ok: false, error: "out of gas", log: "out of gas in location: CPUCycles" }));
+    const rep = analyse(txs);
+    const bomb = rep.rooms.find((r) => r.path === BOMB);
+    expect(bomb?.verdicts).toEqual(["gas-bomb"]);
+    expect(bomb?.heavyCount).toBe(2);
+    expect(bomb?.failures.gas).toBe(1);
+    expect(bomb?.heavy[0]?.gasUsed).toBe(50_000_000);
+    expect(reasonOf(bomb ?? (undefined as never))).toBe("warden: gas: 2 heavy cmds, max 50.0M (h19)");
+    // the spawn's ordinary commands are not
+    expect(rep.rooms.find((r) => r.path === SPAWN)?.verdicts).toEqual([]);
+    // one heavy command is not enough at minTxs 2, and the threshold is configurable
+    const strict = analyse(txs.slice(0, -1), mergeThresholds({ gasBomb: { minTxs: 1 } }));
+    expect(strict.rooms.find((r) => r.path === BOMB)?.verdicts).toEqual(["gas-bomb"]);
+    expect(analyse(txs.slice(0, -1)).rooms.find((r) => r.path === BOMB)?.verdicts).toEqual([]);
+  });
+
+  it("counts storage the owner pays for in their own room as theirs, not a siphon", () => {
+    n = 0;
+    const grow = (bytes: number): ChainEvent => ({ kind: "deposit", pkgPath: TILL, bytes, ugnot: bytes * 100 });
+    const txs: Tx[] = [register(SPAWN, "spawn", OWNER), register(TILL, "till", OWNER), join_(OWNER, "olga", SPAWN), join_(A, "ann", SPAWN)];
+    txs.push(enter(OWNER, "olga", SPAWN, TILL), tx(OWNER, "stock", { events: [grow(5000)] }));
+    const own = analyse(txs).rooms.find((r) => r.path === TILL);
+    expect(own?.verdicts).toEqual([]);
+    expect(own?.ownerGrowth).toEqual({ bytes: 5000, ugnot: 500000, txs: 1 });
+    // a visitor paying the same is a siphon; the owner freeing it afterwards is the refund
+    txs.push(enter(A, "ann", SPAWN, TILL), tx(A, "look", { events: [grow(5000)] }));
+    txs.push({
+      ...tx(OWNER, "", { pkg: TILL, func: "Purge" }),
+      events: [{ kind: "unlock", pkgPath: TILL, bytes: -5000, ugnot: 500000, withheld: false }],
+    });
+    const till = analyse(txs).rooms.find((r) => r.path === TILL);
+    expect(till?.verdicts).toEqual(["siphon"]);
+    expect(till?.payers.map((p) => [p.name, p.bytes])).toEqual([["ann", 5000]]);
+    expect(till?.freed).toEqual({ bytes: 5000, ugnot: 500000, txs: 1 });
+    expect(till?.freedEvidence[0]?.owner).toBe(true);
+    // below the threshold it is only stateful
+    const lax = analyse(txs, mergeThresholds({ siphon: { minUgnot: 600_000 } })).rooms.find((r) => r.path === TILL);
+    expect([lax?.verdicts, lax?.storage]).toEqual([[], "stateful"]);
+  });
+
+  it("follows players by name through Join, Enter and Leave, and a name taken over", () => {
+    n = 0;
+    const txs: Tx[] = [register(SPAWN, "spawn", OWNER), register(BOMB, "bomb", OWNER), join_(A, "ann", SPAWN), enter(A, "ann", SPAWN, BOMB)];
+    txs.push(tx(A, "leave", { func: "Leave", events: [ev("Leave", "name", "ann")] }));
+    // B takes the name; A's commands are no longer placed
+    txs.push(join_(B, "ann", SPAWN), tx(B, "look"), tx(A, "look", { ok: false, error: "warren: join first", log: "VM panic: warren: join first" }));
+    const rep = analyse(txs);
+    expect(rep.totals.unattributed).toBe(1);
+    expect(rep.rooms.find((r) => r.path === SPAWN)?.commands).toBe(3); // two Joins and B's look
+    expect(rep.a.playerName(B)).toBe("ann");
+    expect(rep.a.playerName(A)).toBeUndefined();
+  });
+
+  it("names a room panicky only past both thresholds", () => {
+    n = 0;
+    const panic = (room: string): Tx =>
+      tx(A, "poke", { ok: false, error: "boom", log: `VM panic: boom\nhandle at ${room}/r.gno:9\n(*${WORLD_PATH}.turn).callRoom at ${WORLD_PATH}/world.gno:1519` });
+    const txs: Tx[] = [register(SPAWN, "spawn", OWNER), register(BOMB, "bomb", OWNER), join_(A, "ann", SPAWN), enter(A, "ann", SPAWN, BOMB)];
+    txs.push(panic(BOMB), panic(BOMB));
+    expect(analyse(txs).rooms.find((r) => r.path === BOMB)?.verdicts).toEqual([]);
+    txs.push(panic(BOMB));
+    expect(analyse(txs).rooms.find((r) => r.path === BOMB)?.verdicts).toEqual(["panicky"]);
+    for (let i = 0; i < 20; i++) txs.push(tx(A, "look"));
+    expect(analyse(txs).rooms.find((r) => r.path === BOMB)?.verdicts).toEqual([]); // 3 of 24: under 25%
+  });
+});
+
+describe("failures", () => {
+  const byHash = (h: string): Tx => {
+    const t = recorded.txs.find((x) => x.hash === h);
+    if (!t) throw new Error(h);
+    return t;
+  };
+
+  it("reads a refused deposit from the chain's own error", () => {
+    expect(classify(byHash("6TmOkwh9xaWYeuQ7ckO7muKBfKcbDcpPcLmU6YjZgXE="), WORLD_PATH)).toEqual({ kind: "deposit", bytes: 10067, ugnot: 1006700 });
+  });
+
+  it("finds the room in a real panic's trace, past a forged one in the panic value", () => {
+    const forged = byHash("SsOP5lUl9HTeGqd9ZMvKnxwdE8rGGq6pjprItsclBHg=");
+    expect(forged.error).toContain("Join at gno.land/r/nym-warren001/world/v1/join.gno:22");
+    expect(classify(forged, WORLD_PATH)).toEqual({ kind: "panic", realm: LIAR });
+  });
+
+  it("does not take a panic value's word for an out-of-gas or a deposit failure", () => {
+    const fake = tx(A, "x", { ok: false, error: "storage deposit processing encountered one or more errors: not enough deposit to cover the storage usage: requires 1ugnot for 1 bytes", log: "VM panic: storage deposit processing..." });
+    expect(classify(fake, WORLD_PATH).kind).toBe("refused");
+    expect(classify(tx(A, "x", { ok: false, gas: 50_000_000, wanted: 50_000_000, log: "anything" }), WORLD_PATH).kind).toBe("gas");
+    expect(classify(tx(A, "x", { ok: false, error: "insufficient coins error", log: "insufficient funds" }), WORLD_PATH).kind).toBe("other");
+  });
+
+  it("reads a describe func's panic (lookLines) as the room's", () => {
+    const log = `VM panic: trap\ndescribe at gno.land/r/test/trap/v1/trap.gno:31\n(*${WORLD_PATH}.turn).lookLines at ${WORLD_PATH}/world.gno:1296`;
+    expect(roomFrame(log, WORLD_PATH)).toBe("gno.land/r/test/trap/v1");
+  });
+});
+
+describe("thresholds and text", () => {
+  it("merges a config onto the defaults and refuses unknown keys", () => {
+    const t = mergeThresholds({ siphon: { minUgnot: 1 }, gasBomb: { norm: 9_000_000 }, evidence: 3 });
+    expect(t.siphon.minUgnot).toBe(1);
+    expect(t.gasBomb).toEqual({ ...DEFAULT_THRESHOLDS.gasBomb, norm: 9_000_000 });
+    expect(t.evidence).toBe(3);
+    expect(() => mergeThresholds({ siphon: { minBytes: 1 } })).toThrow(/siphon.minBytes/);
+    expect(() => mergeThresholds({ panics: { minRate: -1 } })).toThrow(/>= 0/);
+  });
+
+  it("escapes players' words for Markdown and quotes for the shell", () => {
+    expect(mdText("[click](https://x) **b** `c` <img> | x\nnext")).toBe("\\[click\\]\\(https://x\\) \\*\\*b\\*\\* \\`c\\` \\<img\\> \\| x next");
+    expect(mdText("a".repeat(100), 10)).toBe("aaaaaaa...");
+    expect(shq("hog")).toBe("hog");
+    expect(shq("it's $HOME")).toBe(`'it'\\''s $HOME'`);
+    expect(helpLink("https://gno.land", WORLD_PATH, "Flag", { room: "a b", reason: "x&y=z" })).toBe(
+      "https://gno.land/r/nym-warren001/world/v1$help&func=Flag&room=a%20b&reason=x%26y%3Dz",
+    );
+    expect(median([3, 1, 2])).toBe(2);
+    expect(median([4, 1, 3, 2])).toBe(3);
+  });
+});

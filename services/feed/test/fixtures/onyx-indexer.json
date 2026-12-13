@@ -1,0 +1,432 @@
+{
+ "capturedAt": "2026-12-13T22:08:23.734Z",
+ "indexer": "https://indexer.onyx.testnets.gno.land/graphql/query",
+ "latestBlockHeight": 1840184,
+ "spikeTxs": [
+  {
+   "hash": "Bu5VwlnKYMI0g+LCYqqKpsf9iC1dYcCIwgHkRoDadG0=",
+   "index": 1,
+   "success": true,
+   "block_height": 1578704,
+   "gas_wanted": 15000000,
+   "gas_used": 4298348,
+   "messages": [
+    {
+     "typeUrl": "exec",
+     "value": {
+      "__typename": "MsgCall",
+      "caller": "g1h32vs2xsguxu3pr7cayzdsgpwjhuxnhlvh882s",
+      "send": "",
+      "pkg_path": "gno.land/r/nym-warren001/spike/world/v1",
+      "func": "Do",
+      "args": [
+       "gno.land/r/nym-warren001/spike/trapdoor/v1",
+       "pull"
+      ],
+      "max_deposit": ""
+     }
+    }
+   ],
+   "response": {
+    "log": "msg:0,success:true,log:,events:[]",
+    "error": "",
+    "events": [
+     {
+      "__typename": "StorageDepositEvent",
+      "bytes_delta": 5,
+      "fee_delta": {
+       "amount": 500,
+       "denom": "ugnot"
+      },
+      "pkg_path": "gno.land/r/nym-warren001/spike/trapdoor/v1"
+     },
+     {
+      "__typename": "StorageDepositEvent",
+      "bytes_delta": 431,
+      "fee_delta": {
+       "amount": 43100,
+       "denom": "ugnot"
+      },
+      "pkg_path": "gno.land/r/nym-warren001/spike/world/v1"
+     }
+    ]
+   }
+  },
+  {
+   "hash": "teXFrOPzDSXedfMxBchb+o4hs3pSqK5ai6oOck8igSA=",
+   "index": 0,
+   "success": true,
+   "block_height": 1578711,
+   "gas_wanted": 8000000,
+   "gas_used": 4156134,
+   "messages": [
+    {
+     "typeUrl": "exec",
+     "value": {
+      "__typename": "MsgCall",
+      "caller": "g1h32vs2xsguxu3pr7cayzdsgpwjhuxnhlvh882s",
+      "send": "",
+      "pkg_path": "gno.land/r/nym-warren001/spike/world/v1",
+      "func": "Do",
+      "args": [
+       "gno.land/r/nym-warren001/spike/echo/v1",
+       "look"
+      ],
+      "max_deposit": ""
+     }
+    }
+   ],
+   "response": {
+    "log": "msg:0,success:true,log:,events:[]",
+    "error": "",
+    "events": [
+     {
+      "__typename": "StorageDepositEvent",
+      "bytes_delta": 374,
+      "fee_delta": {
+       "amount": 37400,
+       "denom": "ugnot"
+      },
+      "pkg_path": "gno.land/r/nym-warren001/spike/world/v1"
+     }
+    ]
+   }
+  },
+  {
+   "hash": "oiWaoGZbCK958zNnumCyzBlQJKmNLACMVvrZV4FXtWQ=",
+   "index": 0,
+   "success": true,
+   "block_height": 1578725,
+   "gas_wanted": 4625854,
+   "gas_used": 3854869,
+   "messages": [
+    {
+     "typeUrl": "exec",
+     "value": {
+      "__typename": "MsgCall",
+      "caller": "g1h32vs2xsguxu3pr7cayzdsgpwjhuxnhlvh882s",
+      "send": "",
+      "pkg_path": "gno.land/r/nym-warren001/spike/world/v1",
+      "func": "Do",
+      "args": [
+       "gno.land/r/nym-warren001/spike/echo/v1",
+       "look"
+      ],
+      "max_deposit": ""
+     }
+    }
+   ],
+   "response": {
+    "log": "msg:0,success:true,log:,events:[]",
+    "error": "",
+    "events": []
+   }
+  }
+ ],
+ "gameTxs": [
+  {
+   "hash": "tGZY5sAujknpLcuqEfyy2o/4g3qDxOFY8BK/ZK/Txa0=",
+   "index": 0,
+   "success": true,
+   "block_height": 1772213,
+   "gas_wanted": 6000000,
+   "gas_used": 5329950,
+   "messages": [
+    {
+     "typeUrl": "exec",
+     "value": {
+      "__typename": "MsgCall",
+      "caller": "g183anpv4prjpmupnjj35heyxkml5s8366drna2l",
+      "send": "",
+      "pkg_path": "gno.land/r/g1pz0jmxzathsvfgkykscuugcz3vjq7xg5s9p7rw/foulbrew",
+      "func": "NewTable",
+      "args": [
+       "5",
+       "false",
+       ""
+      ],
+      "max_deposit": ""
+     }
+    }
+   ],
+   "response": {
+    "log": "msg:0,success:true,log:,events:[]",
+    "error": "",
+    "events": [
+     {
+      "__typename": "GnoEvent",
+      "type": "Phase",
+      "pkg_path": "gno.land/r/g1pz0jmxzathsvfgkykscuugcz3vjq7xg5s9p7rw/foulbrew",
+      "attrs": [
+       {
+        "key": "table",
+        "value": "9"
+       },
+       {
+        "key": "phase",
+        "value": "open"
+       },
+       {
+        "key": "round",
+        "value": "0"
+       },
+       {
+        "key": "deadline",
+        "value": "1801013"
+       }
+      ]
+     },
+     {
+      "__typename": "StorageDepositEvent",
+      "bytes_delta": 2725,
+      "fee_delta": {
+       "amount": 272500,
+       "denom": "ugnot"
+      },
+      "pkg_path": "gno.land/r/g1pz0jmxzathsvfgkykscuugcz3vjq7xg5s9p7rw/foulbrew"
+     }
+    ]
+   }
+  },
+  {
+   "hash": "GfpcjQNNvozwIxW/qLOPVJbmB2wbWd226SBVn/CJxFY=",
+   "index": 0,
+   "success": true,
+   "block_height": 1772214,
+   "gas_wanted": 8000000,
+   "gas_used": 5073518,
+   "messages": [
+    {
+     "typeUrl": "exec",
+     "value": {
+      "__typename": "MsgCall",
+      "caller": "g183anpv4prjpmupnjj35heyxkml5s8366drna2l",
+      "send": "500000ugnot",
+      "pkg_path": "gno.land/r/g1pz0jmxzathsvfgkykscuugcz3vjq7xg5s9p7rw/foulbrew",
+      "func": "Sit",
+      "args": [
+       "9",
+       "5629a6631e5d20e07c87",
+       "988d31bc969ab74fe43598c1496dd6105f31a07a477ab46dc86704ceebc05151",
+       ""
+      ],
+      "max_deposit": ""
+     }
+    }
+   ],
+   "response": {
+    "log": "msg:0,success:true,log:,events:[]",
+    "error": "",
+    "events": [
+     {
+      "__typename": "TransferEvent",
+      "from": "g183anpv4prjpmupnjj35heyxkml5s8366drna2l",
+      "to": "g1f83lkl3r5fw5rqgs26nf2l6s3hhq8caf0ez5kk",
+      "coins": "500000ugnot"
+     },
+     {
+      "__typename": "StorageDepositEvent",
+      "bytes_delta": 2462,
+      "fee_delta": {
+       "amount": 246200,
+       "denom": "ugnot"
+      },
+      "pkg_path": "gno.land/r/g1pz0jmxzathsvfgkykscuugcz3vjq7xg5s9p7rw/foulbrew"
+     }
+    ]
+   }
+  },
+  {
+   "hash": "4oMWq+YuWEWreNkabuH4kVXgXqr78dg4qEjGKKg+fAk=",
+   "index": 0,
+   "success": true,
+   "block_height": 1772215,
+   "gas_wanted": 8000000,
+   "gas_used": 5480446,
+   "messages": [
+    {
+     "typeUrl": "exec",
+     "value": {
+      "__typename": "MsgCall",
+      "caller": "g1w5dgs6z60nrmkhw9nmm3van95pshd9649jc38u",
+      "send": "500000ugnot",
+      "pkg_path": "gno.land/r/g1pz0jmxzathsvfgkykscuugcz3vjq7xg5s9p7rw/foulbrew",
+      "func": "Sit",
+      "args": [
+       "9",
+       "ed25aa735b4fd9638765",
+       "a69e2dfb7fc6cb3ee384096de6741ce66f96c798efb6a1f86ca860ce57ad1470",
+       ""
+      ],
+      "max_deposit": ""
+     }
+    }
+   ],
+   "response": {
+    "log": "msg:0,success:true,log:,events:[]",
+    "error": "",
+    "events": [
+     {
+      "__typename": "TransferEvent",
+      "from": "g1w5dgs6z60nrmkhw9nmm3van95pshd9649jc38u",
+      "to": "g1f83lkl3r5fw5rqgs26nf2l6s3hhq8caf0ez5kk",
+      "coins": "500000ugnot"
+     },
+     {
+      "__typename": "StorageDepositEvent",
+      "bytes_delta": 2138,
+      "fee_delta": {
+       "amount": 213800,
+       "denom": "ugnot"
+      },
+      "pkg_path": "gno.land/r/g1pz0jmxzathsvfgkykscuugcz3vjq7xg5s9p7rw/foulbrew"
+     }
+    ]
+   }
+  },
+  {
+   "hash": "VsCYva3rtq9AX7mYpMH2nV7rPjfx/dnVr2hzrvmMglE=",
+   "index": 0,
+   "success": true,
+   "block_height": 1772219,
+   "gas_wanted": 9500000,
+   "gas_used": 7664119,
+   "messages": [
+    {
+     "typeUrl": "create_session",
+     "value": {
+      "__typename": "UnexpectedMessage"
+     }
+    },
+    {
+     "typeUrl": "exec",
+     "value": {
+      "__typename": "MsgCall",
+      "caller": "g13xzrssm3as5uqsj6vy2c92eduus5er3xgapzjv",
+      "send": "500000ugnot",
+      "pkg_path": "gno.land/r/g1pz0jmxzathsvfgkykscuugcz3vjq7xg5s9p7rw/foulbrew",
+      "func": "Sit",
+      "args": [
+       "9",
+       "8cc98a912422c3933729",
+       "09399f2cb39d300b6e9171cc959bfc1af8d9267f65472d200f587871ede7218e",
+       ""
+      ],
+      "max_deposit": ""
+     }
+    }
+   ],
+   "response": {
+    "log": "msg:0,success:true,log:,events:[]\nmsg:1,success:true,log:,events:[]",
+    "error": "",
+    "events": [
+     {
+      "__typename": "TransferEvent",
+      "from": "g13xzrssm3as5uqsj6vy2c92eduus5er3xgapzjv",
+      "to": "g1f83lkl3r5fw5rqgs26nf2l6s3hhq8caf0ez5kk",
+      "coins": "500000ugnot"
+     },
+     {
+      "__typename": "GnoEvent",
+      "type": "Phase",
+      "pkg_path": "gno.land/r/g1pz0jmxzathsvfgkykscuugcz3vjq7xg5s9p7rw/foulbrew",
+      "attrs": [
+       {
+        "key": "table",
+        "value": "9"
+       },
+       {
+        "key": "phase",
+        "value": "tickets"
+       },
+       {
+        "key": "round",
+        "value": "0"
+       },
+       {
+        "key": "deadline",
+        "value": "1772279"
+       }
+      ]
+     },
+     {
+      "__typename": "StorageDepositEvent",
+      "bytes_delta": 2233,
+      "fee_delta": {
+       "amount": 223300,
+       "denom": "ugnot"
+      },
+      "pkg_path": "gno.land/r/g1pz0jmxzathsvfgkykscuugcz3vjq7xg5s9p7rw/foulbrew"
+     }
+    ]
+   }
+  },
+  {
+   "hash": "9BbzzpCgAZfmOwcpbvlKs0wqoJT5QHPKibWo0WUa0ck=",
+   "index": 0,
+   "success": false,
+   "block_height": 1772245,
+   "gas_wanted": 9500000,
+   "gas_used": 2402591,
+   "messages": [
+    {
+     "typeUrl": "create_session",
+     "value": {
+      "__typename": "UnexpectedMessage"
+     }
+    },
+    {
+     "typeUrl": "exec",
+     "value": {
+      "__typename": "MsgCall",
+      "caller": "g13xzrssm3as5uqsj6vy2c92eduus5er3xgapzjv",
+      "send": "500000ugnot",
+      "pkg_path": "gno.land/r/g1pz0jmxzathsvfgkykscuugcz3vjq7xg5s9p7rw/foulbrew",
+      "func": "Sit",
+      "args": [
+       "10",
+       "4d919f3c2405a04aa134",
+       "f64dab4d8b70e26108a90e4c849e3e5c9d881f6fb01d1249e9d7a2e4da8fbc7e",
+       ""
+      ],
+      "max_deposit": ""
+     }
+    }
+   ],
+   "response": {
+    "log": "msg:0,success:true,log:,events:[]\nmsg:1,success:false,log:--= Error =--\nData: std.InsufficientCoinsError{abciError:std.abciError{}}\nMsg Traces:\n    0  /gnoroot/tm2/pkg/std/errors.go:110 - insufficient account funds; 415894ugnot < 500000ugnot\nStack Trace:\n    0  /gnoroot/tm2/pkg/errors/errors.go:93\n    1  /gnoroot/tm2/pkg/std/errors.go:110\n    2  /gnoroot/tm2/pkg/sdk/bank/keeper.go:393\n    3  /gnoroot/tm2/pkg/sdk/bank/keeper.go:306\n    4  /gnoroot/tm2/pkg/sdk/bank/keeper.go:191\n    5  /gnoroot/tm2/pkg/sdk/bank/keeper.go:158\n    6  /gnoroot/gno.land/pkg/sdk/vm/keeper.go:1421\n    7  /gnoroot/gno.land/pkg/sdk/vm/handler.go:56\n    8  /gnoroot/gno.land/pkg/sdk/vm/handler.go:32\n    9  /gnoroot/tm2/pkg/sdk/baseapp.go:833\n   10  /gnoroot/tm2/pkg/sdk/baseapp.go:1104\n... 16 more lines elided,events:[]",
+    "error": "insufficient coins error",
+    "events": []
+   }
+  }
+ ],
+ "addpkgs": [
+  {
+   "hash": "bpgnEya9FYk+UMUQRQrje/3Se2/ZyOQJW0zFcRnAkU4=",
+   "index": 0,
+   "success": true,
+   "block_height": 1837256,
+   "gas_wanted": 443470174,
+   "gas_used": 341130866,
+   "messages": [
+    {
+     "typeUrl": "add_package",
+     "value": {
+      "__typename": "MsgAddPackage",
+      "creator": "g1h32vs2xsguxu3pr7cayzdsgpwjhuxnhlvh882s",
+      "package": {
+       "path": "gno.land/r/nym-warren001/world/v1"
+      },
+      "max_deposit": "65496800ugnot"
+     }
+    }
+   ],
+   "response": {
+    "log": "msg:0,success:true,log:,events:[]",
+    "error": "",
+    "events": []
+   }
+  }
+ ],
+ "worldCalls": []
+}

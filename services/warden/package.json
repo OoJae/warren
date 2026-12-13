@@ -1,0 +1,31 @@
+{
+  "name": "@warren/warden",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Watches Warren's world traffic and reports rooms that abuse their visitors: gas bombs, deposit siphons, rooms that panic, and which rooms are stateless. Read-only: it never holds a key.",
+  "license": "MIT",
+  "bin": {
+    "warren-warden": "./src/cli.ts"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node src/cli.ts",
+    "build": "tsc -p .",
+    "test": "vitest run",
+    "lint": "eslint . && tsc -p ."
+  },
+  "dependencies": {
+    "@warren/feed": "*"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.11",
+    "eslint": "^10.16.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  }
+}

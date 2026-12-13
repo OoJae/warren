@@ -1,0 +1,11 @@
+{
+  "network": "local",
+  "rpc": "http://127.0.0.1:29557",
+  "gnoweb": "http://127.0.0.1:9677",
+  "state": "notifier-local-state.json",
+  "start": 1,
+  "sinks": { "console": { "type": "stdout" } },
+  "subscriptions": [
+    { "name": "the library", "rooms": ["library"], "events": ["Solved", "Enter", "Tip"], "sink": "console" }
+  ]
+}

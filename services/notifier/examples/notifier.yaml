@@ -1,0 +1,22 @@
+# The notifier, for a room owner on the Onyx testnet.
+#   DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/... node src/cli.ts --config examples/notifier.yaml
+network: onyx
+state: notifier-state.json
+start: latest
+pollSeconds: 5
+
+sinks:
+  console: { type: stdout }
+  discord: { type: discord, url: "env:DISCORD_WEBHOOK_URL", username: Warren }
+
+subscriptions:
+  # The headline ping, and the rest of what happens in your rooms.
+  - name: my rooms
+    owners: [g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5]   # your address (this is gnodev's test1)
+    events: [Solved, Enter, Tip, Dig, Flag]
+    sinks: [discord, console]
+
+  # Everything new in the world, on the console only.
+  - name: world news
+    events: [Register, Listed]
+    sink: console

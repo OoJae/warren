@@ -1,0 +1,8 @@
+{
+  "comment": "Stricter than the defaults: any 0.05 GNOT charged to visitors, one heavy command at 4x the norm.",
+  "siphon": { "minUgnot": 50000 },
+  "gasBomb": { "factor": 4, "minGas": 30000000, "minTxs": 1 },
+  "panics": { "minPanics": 3, "minRate": 0.25 },
+  "stateless": { "minCommands": 5 },
+  "evidence": 5
+}
