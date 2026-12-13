@@ -162,7 +162,23 @@ Verbs the world does not know go to the room's code: `talk to warden`, `choose 2
 
 ## Build a room
 
-**1. Write it.** A room is a realm that registers itself from its `init`. This one is the sample on the web client's Build page; with the transcript in step 4 it passes `gno test` on gno v1.8.1.
+**The quick way is the Workshop** on the web client's Build page (`/build`). It takes a room from a template to a live realm in seven steps:
+
+1. Pick a template: Door, Container, Dialogue, Riddle, Item gate, Per-player lock or Scenery.
+2. Name the room.
+3. Edit its code in the page.
+4. Sketch its scene, drawn by the same renderer the world uses.
+5. Check it. The check reads the code as the chain, the world, the kit and the templates would, and names the line that is wrong. It reads source only, so it cannot prove a room safe.
+6. Deploy it. The page simulates the deploy first and shows the gas, the fee and the storage deposit. Your wallet then signs the package: Adena, or a throwaway key on a test network. The `gnokey` commands with the same numbers are always shown as another way.
+7. Watch it go live and dig a way in from the Portal Hall. On Onyx and mainnet new code is parked for review first, and the page says so.
+
+A room's page in the client runs the same check on the deployed source.
+
+Tested end to end with a throwaway key on a local chain (`web/e2e/workshop.spec.ts`). Adena's source shows it signs package deploys, but this has not been run against the live extension.
+
+The steps below do the same by hand.
+
+**1. Write it.** A room is a realm that registers itself from its `init`. With the transcript in step 4, this one passes `gno test` on gno v1.8.1.
 
 `gnomod.toml`:
 
@@ -430,10 +446,9 @@ VITE_WARREN_NETWORK=local npm run dev -w @warren/web
 - **Mainnet**: `tools/launch.sh -n mainnet` sends the same 28 transactions, and a second run must send none. Planned before 18 December 2026.
 - **Grow the council**: add stewards (`addmember`) and raise the threshold.
 - **Not built yet**:
-  - Deploying from the browser. The Workshop on the Build page sketches a room's scene and checks it with the world's own renderer and rules; the room itself is deployed with `gnokey` or Adena.
   - A resident, warden and notifier running against a live network. The services exist ([Architecture](#architecture)) and were run on a local chain; they start on Onyx and mainnet once the world is live there.
   - A sponsored faucet drip for one-click testnet play.
-- **Confirm the Adena grant** with the live extension.
+- **Confirm Adena** with the live extension: the session grant and the Workshop's package deploy. Both follow Adena's API and source, and both are tested only against a stand-in.
 - **A successor world**, when one is needed. The stewards name it once (`SetSuccessor`, an offer the new world accepts with `AcceptSuccessor`). From then on v1 stands still: `Do` answers every command with where the Warren went, and nothing that changes the world is accepted, while `Leave`, tips and room transfers keep working. The successor takes each room's code with `Handover` (only it may call that), and the rest from `RoomJSON` and each player's `PlayerJSON`, whose `progress` lists the rooms they have been in, their visits, solves and flags, so nobody is rewarded twice. `kit.Check` accepts any world under `gno.land/r/nym-warren001/world/`, so rooms need no redeploy.
 
 ## License
