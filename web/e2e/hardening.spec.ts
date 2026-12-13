@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Page, expect, test } from "@playwright/test";
+import { GNOKEY } from "./support/chain.ts";
 import { installMockWallet } from "./support/mock-wallet.ts";
 import { MIMIC_ECHO } from "./support/story.ts";
 
@@ -51,7 +52,7 @@ test("an exit named like a command is walked, never run (WS-3)", async ({ page }
 test("a room's panic is quoted as the room's, and offers nothing to click (WS-1)", async ({ page }) => {
   test.setTimeout(240_000);
   const keys = process.env["WARREN_E2E_KEYS"] ?? "";
-  await installMockWallet(page, { rpc: `http://127.0.0.1:${rpcPort}`, chainId: "dev", keysHome: keys, gnokey: join(process.env["HOME"] ?? "", "go/bin/gnokey") }, player("bob"));
+  await installMockWallet(page, { rpc: `http://127.0.0.1:${rpcPort}`, chainId: "dev", keysHome: keys, gnokey: GNOKEY }, player("bob"));
   await page.goto("/room/threshold");
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await page.getByRole("button", { name: "Play as mock" }).click();

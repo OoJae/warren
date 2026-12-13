@@ -5,15 +5,14 @@
 
 import AxeBuilder from "@axe-core/playwright";
 import { type Page, expect, test } from "@playwright/test";
-import { join } from "node:path";
-import { type ChainEnv, qeval, sendCoins } from "./support/chain.ts";
+import { type ChainEnv, GNOKEY, qeval, sendCoins } from "./support/chain.ts";
 
 const rpcPort = process.env["WARREN_E2E_RPC_PORT"] ?? "29757";
 const rpc = `http://127.0.0.1:${rpcPort}`;
 
 function env(): ChainEnv {
   const keys = process.env["WARREN_E2E_KEYS"] ?? "";
-  return { rpc, chainId: "dev", keysHome: keys, gnokey: join(process.env["HOME"] ?? "", "go/bin/gnokey") };
+  return { rpc, chainId: "dev", keysHome: keys, gnokey: GNOKEY };
 }
 
 async function play(page: Page, line: string): Promise<void> {

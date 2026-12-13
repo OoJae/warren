@@ -34,6 +34,9 @@ function goBin(name: string): string {
   return join(gopath, "bin", name);
 }
 
+/** The gnokey the tests sign with: GNOKEY (CI sets it), else $(go env GOPATH)/bin. */
+export const GNOKEY = process.env["GNOKEY"] ?? goBin("gnokey");
+
 function run(cmd: string, args: readonly string[], stdin: string, timeoutMs = 60_000, env?: NodeJS.ProcessEnv): Promise<{ code: number; out: string }> {
   return new Promise((ok) => {
     const child = execFile(cmd, args, { timeout: timeoutMs, maxBuffer: 16 << 20, ...(env ? { env } : {}) }, (err, stdout, stderr) => {
@@ -156,7 +159,7 @@ export async function stopNode(h: NodeHandle): Promise<void> {
 export async function makeEnv(rpcPort: number, dir?: string): Promise<ChainEnv> {
   const keysHome = dir ?? (await mkdtemp(join(tmpdir(), "warren-keys-")));
   await mkdir(keysHome, { recursive: true });
-  const env: ChainEnv = { rpc: `http://127.0.0.1:${String(rpcPort)}`, chainId: "dev", keysHome, gnokey: process.env["GNOKEY"] ?? goBin("gnokey") };
+  const env: ChainEnv = { rpc: `http://127.0.0.1:${String(rpcPort)}`, chainId: "dev", keysHome, gnokey: GNOKEY };
   const r = await run(env.gnokey, ["add", "--recover", "-insecure-password-stdin", "-force", "-home", keysHome, "test1"], `${TEST1_MNEMONIC}\n\n\n`);
   if (r.code !== 0) throw new Error(`gnokey add test1: ${r.out}`);
   return env;

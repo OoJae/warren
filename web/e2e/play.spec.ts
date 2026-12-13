@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Page, expect, test } from "@playwright/test";
-import { type ChainEnv, mustCall, qeval } from "./support/chain.ts";
+import { type ChainEnv, GNOKEY, mustCall, qeval } from "./support/chain.ts";
 import { installMockWallet } from "./support/mock-wallet.ts";
 import { WISH_ECHO } from "./support/story.ts";
 
@@ -27,7 +27,7 @@ async function type(page: Page, line: string): Promise<void> {
 
 test("plays as a seeded player: speech, a receipt, a move, a refusal", async ({ page }) => {
   const keys = process.env["WARREN_E2E_KEYS"] ?? "";
-  const mock = await installMockWallet(page, { rpc: `http://127.0.0.1:${rpcPort}`, chainId: "dev", keysHome: keys, gnokey: join(process.env["HOME"] ?? "", "go/bin/gnokey") }, player("cyrus"));
+  const mock = await installMockWallet(page, { rpc: `http://127.0.0.1:${rpcPort}`, chainId: "dev", keysHome: keys, gnokey: GNOKEY }, player("cyrus"));
   await page.goto("/room/threshold");
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await page.getByRole("button", { name: "Play as mock" }).click();
@@ -75,7 +75,7 @@ test("plays as a seeded player: speech, a receipt, a move, a refusal", async ({ 
 test("two players in the commons: one hears the other's wish as the room's narration, never their own", async ({ page }) => {
   test.setTimeout(120_000);
   const keys = process.env["WARREN_E2E_KEYS"] ?? "";
-  const env: ChainEnv = { rpc: `http://127.0.0.1:${rpcPort}`, chainId: "dev", keysHome: keys, gnokey: join(process.env["HOME"] ?? "", "go/bin/gnokey") };
+  const env: ChainEnv = { rpc: `http://127.0.0.1:${rpcPort}`, chainId: "dev", keysHome: keys, gnokey: GNOKEY };
   await installMockWallet(page, env, player("dot"));
   await page.goto("/room/commons");
   await page.getByRole("button", { name: "Play", exact: true }).click();

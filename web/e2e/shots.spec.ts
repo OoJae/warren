@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Page, expect, test } from "@playwright/test";
-import { type ChainEnv, mustCall } from "./support/chain.ts";
+import { type ChainEnv, GNOKEY, mustCall } from "./support/chain.ts";
 import { installMockWallet } from "./support/mock-wallet.ts";
 
 const dir = process.env["WARREN_SHOTS_DIR"] ?? "";
@@ -22,7 +22,7 @@ function env(): { env: ChainEnv; ada: { key: string; address: string } } {
   const ada = players.find((p) => p.name === "ada");
   if (!ada) throw new Error("no ada");
   const rpcPort = process.env["WARREN_E2E_RPC_PORT"] ?? "29757";
-  return { env: { rpc: `http://127.0.0.1:${rpcPort}`, chainId: "dev", keysHome: keys, gnokey: join(process.env["HOME"] ?? "", "go/bin/gnokey") }, ada };
+  return { env: { rpc: `http://127.0.0.1:${rpcPort}`, chainId: "dev", keysHome: keys, gnokey: GNOKEY }, ada };
 }
 
 async function settle(page: Page): Promise<void> {

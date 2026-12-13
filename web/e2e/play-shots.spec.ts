@@ -4,7 +4,7 @@
 
 import { join } from "node:path";
 import { type Page, expect, test } from "@playwright/test";
-import { type ChainEnv, sendCoins } from "./support/chain.ts";
+import { type ChainEnv, GNOKEY, sendCoins } from "./support/chain.ts";
 import { installAdenaMock } from "./support/adena-mock.ts";
 
 const dir = process.env["WARREN_SHOTS_DIR"] ?? "";
@@ -14,7 +14,7 @@ const rpcPort = process.env["WARREN_E2E_RPC_PORT"] ?? "29757";
 const rpc = `http://127.0.0.1:${rpcPort}`;
 
 function env(): ChainEnv {
-  return { rpc, chainId: "dev", keysHome: process.env["WARREN_E2E_KEYS"] ?? "", gnokey: join(process.env["HOME"] ?? "", "go/bin/gnokey") };
+  return { rpc, chainId: "dev", keysHome: process.env["WARREN_E2E_KEYS"] ?? "", gnokey: GNOKEY };
 }
 
 const sizes = [

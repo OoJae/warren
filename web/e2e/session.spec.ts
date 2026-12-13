@@ -6,9 +6,8 @@
 
 import AxeBuilder from "@axe-core/playwright";
 import { type Page, expect, test } from "@playwright/test";
-import { join } from "node:path";
 import type { AdenaMessage } from "@warren/session-signer";
-import { type ChainEnv, WORLD, qeval, sendCoins } from "./support/chain.ts";
+import { type ChainEnv, GNOKEY, WORLD, qeval, sendCoins } from "./support/chain.ts";
 import { type AdenaMock, installAdenaMock } from "./support/adena-mock.ts";
 
 const rpcPort = process.env["WARREN_E2E_RPC_PORT"] ?? "29757";
@@ -16,7 +15,7 @@ const rpc = `http://127.0.0.1:${rpcPort}`;
 
 function env(): ChainEnv {
   const keys = process.env["WARREN_E2E_KEYS"] ?? "";
-  return { rpc, chainId: "dev", keysHome: keys, gnokey: join(process.env["HOME"] ?? "", "go/bin/gnokey") };
+  return { rpc, chainId: "dev", keysHome: keys, gnokey: GNOKEY };
 }
 
 async function type(page: Page, line: string): Promise<void> {
