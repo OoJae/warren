@@ -238,7 +238,7 @@ export async function addPackage(env: ChainEnv, key: string, dir: string, pkgpat
 }
 
 /** A stewards' proposal by the launch key; with the council's threshold of 1 it executes at once. */
-async function propose(env: ChainEnv, kind: string, target: string, reason: string): Promise<void> {
+export async function propose(env: ChainEnv, kind: string, target: string, reason: string): Promise<void> {
   await mustCall(env, LAUNCH_KEY, "Propose", [kind, target, reason], { pkg: STEWARDS, maxDeposit: "3000000ugnot" });
 }
 

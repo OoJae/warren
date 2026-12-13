@@ -4,12 +4,12 @@
 // shell a PlayControl (src/session/types.ts).
 
 import {
-  type AdenaMessage, type Rpc, type Simulation, type TxOutcome, type Vault, WarrenTxError, burnerId, callMessage, createRpc,
-  feeFor, gasWantedFor, newSessionKey, openVault, sessionSigner,
+  type AdenaMessage, type Rpc, type Simulation, type TxOutcome, type Vault, WarrenTxError, addPackageMessage, burnerId, callMessage,
+  createRpc, feeFor, gasWantedFor, newSessionKey, openVault, sessionSigner,
 } from "@warren/session-signer";
 import type { Network } from "../config/networks.ts";
 import type {
-  CostPreview, JoinResult, PlayControl, PlayHooks, SessionView,
+  CostPreview, DeployCost, DeployPackage, JoinResult, PlayControl, PlayHooks, SessionView,
 } from "../session/types.ts";
 import type { CommandSigner, MasterAccount, PlayMode, PlayPort } from "../wallet/types.ts";
 import { AdenaWallet } from "./adena.ts";
@@ -45,6 +45,20 @@ function mustBeWorldCall(msg: AdenaMessage, net: Network): void {
   if (msg.type !== "/vm.m_call" || msg.value.pkg_path !== net.worldPath) throw new RangeError("Warren signs world calls only");
 }
 
+/** A world call by the main key; `maxDeposit` raises the usual 0.5 GNOT cap (a Dig with its back exit stores ~4 KB). */
+function worldCall(master: string, net: Network, func: string, args: readonly string[], send: string, maxDeposit?: string): AdenaMessage {
+  const msg = callMessage(master, net.worldPath, func, args, send);
+  if (maxDeposit === undefined || msg.type !== "/vm.m_call") return msg;
+  if (!/^\d{1,12}ugnot$/u.test(maxDeposit)) throw new RangeError("a deposit cap is <n>ugnot");
+  return { type: msg.type, value: { ...msg.value, max_deposit: maxDeposit } };
+}
+
+/** The Workshop's addpkg, signed by the main key (a realm: Warren deploys rooms only). */
+function deployMessage(master: string, pkg: DeployPackage): AdenaMessage {
+  if (!pkg.path.startsWith("gno.land/r/")) throw new RangeError("the Workshop deploys realms only");
+  return addPackageMessage(master, pkg.path, pkg.name, pkg.files, pkg.maxDeposit);
+}
+
 /** Connect Adena and return the control for its account (session mode). */
 export async function connectAdena(net: Network, hooks: PlayHooks): Promise<{ control: PlayControl; account: MasterAccount; notice: string | null }> {
   const { rpc, vault: vaultP } = chain(net);
@@ -73,8 +87,8 @@ export async function connectAdena(net: Network, hooks: PlayHooks): Promise<{ co
 
   const simulateAll = async (msgs: readonly AdenaMessage[]): Promise<Simulation | null> => adena.simulate(msgs);
 
-  async function masterCall(func: string, args: readonly string[], send = "", memo = `warren: ${func.toLowerCase()}`): Promise<TxOutcome> {
-    const msg = callMessage(master, net.worldPath, func, args, send);
+  async function masterCall(func: string, args: readonly string[], send = "", memo = `warren: ${func.toLowerCase()}`, maxDeposit?: string): Promise<TxOutcome> {
+    const msg = worldCall(master, net, func, args, send, maxDeposit);
     mustBeWorldCall(msg, net);
     await simulateAll([msg]); // a refusal here is free and nothing is sent
     return adena.send([msg], memo);
@@ -151,6 +165,9 @@ export async function connectAdena(net: Network, hooks: PlayHooks): Promise<{ co
       hooks.onSession(manager.view());
     },
     masterCall,
+    // The chain simulates code only for a signed tx (gnolang/gno#6088); Adena signs its own estimate when it asks.
+    previewDeploy: () => Promise.resolve(null),
+    deploy: (pkg) => adena.send([deployMessage(master, pkg)], "warren: deploy a room"),
     async leave() {
       const msg = callMessage(master, net.worldPath, "Leave", []);
       await simulateAll([msg]);
@@ -199,8 +216,8 @@ export function burnerControl(net: Network, burner: BurnerWallet, hooks: PlayHoo
   hooks.onSession({ s: "none" });
   const noSessions = (): Promise<never> => Promise.reject(new WarrenTxError({ code: "unsupported", message: "A burner key plays without sessions: it signs every command itself." }));
 
-  async function masterCall(func: string, args: readonly string[], send = "", memo = `warren: ${func.toLowerCase()}`): Promise<TxOutcome> {
-    const msg = callMessage(master, net.worldPath, func, args, send);
+  async function masterCall(func: string, args: readonly string[], send = "", memo = `warren: ${func.toLowerCase()}`, maxDeposit?: string): Promise<TxOutcome> {
+    const msg = worldCall(master, net, func, args, send, maxDeposit);
     await burner.simulate([msg]);
     return burner.send([msg], memo);
   }
@@ -228,6 +245,12 @@ export function burnerControl(net: Network, burner: BurnerWallet, hooks: PlayHoo
     useWalletMode: () => undefined,
     useSessionMode: () => undefined,
     masterCall,
+    async previewDeploy(pkg): Promise<DeployCost> {
+      const sim = await burner.simulate([deployMessage(master, pkg)]);
+      const [cost, price] = await Promise.all([costOf(rpc, sim), rpc.gasPrice()]);
+      return { gasUsed: sim.gasUsed, feeUgnot: cost.feeUgnot, depositUgnot: sim.depositUgnot, bytes: cost.bytes, price };
+    },
+    deploy: (pkg) => burner.send([deployMessage(master, pkg)], "warren: deploy a room"),
     async leave() {
       return linesOf(await masterCall("Leave", [], "", "warren: leave the Warren"));
     },

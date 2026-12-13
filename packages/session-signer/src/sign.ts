@@ -15,7 +15,7 @@ import {
   callMessage, gasWantedFor, priceMultiple, probeGas,
 } from "./gas.ts";
 import { keyFromPrivate, pubKeyFromBase64, addressFromPubKey } from "./keys.ts";
-import { PUBKEY_SECP256K1, aminoMessage, encodeMessage, signerOf } from "./messages.ts";
+import { PUBKEY_SECP256K1, aminoMessage, carriesCode, encodeMessage, signerOf } from "./messages.ts";
 import { feeFor } from "./result.ts";
 import type { Rpc } from "./rpc.ts";
 import type { AdenaMessage, GasPrice, SessionInfo, Simulation, TxOutcome } from "./types.ts";
@@ -467,8 +467,12 @@ export function keySigner(
     const tx: UnsignedTx = { msgs, gasWanted: gas, feeUgnot: feeFor(gas, p) || 1n, memo: "" };
     try {
       // Unsigned: nothing in the request could be broadcast (a signed probe
-      // with send="…ugnot" would be a second, replayable tip).
-      return await rpc.simulate(unsignedTx(tx, key.pub));
+      // with send="…ugnot" would be a second, replayable tip). A package
+      // deploy is the exception: the chain simulates code only with a real
+      // signature (gnolang/gno#6088). That probe carries no coins, holds the
+      // same package the person is about to send and the account's current
+      // sequence, so replayed it lands instead of the real one, never beside it.
+      return await rpc.simulate(msgs.some(carriesCode) ? signTx(tx, key, { chainId, ...a }) : unsignedTx(tx, key.pub));
     } catch (e) {
       // A capped probe ran out of gas: the command needs more gas than the balance (or the fee ceiling) buys.
       if (e instanceof WarrenTxError && e.code === "out-of-gas" && gas < GAS_PROBE_MAX) {
@@ -519,12 +523,19 @@ export interface UnsignedSimOptions {
 /**
  * Simulate messages for an account we only know the public key of (an
  * Adena master, before it approves anything): the signature is left empty,
- * which `.app/simulate` accepts for m_call and session messages. Used for
- * the Join dialog's cost preview.
+ * which `.app/simulate` accepts for m_call and session messages, never for
+ * a package deploy (refused here as `unsupported`). Used for the Join
+ * dialog's cost preview.
  */
 export async function simulateUnsigned(
   rpc: Rpc, msgs: readonly AdenaMessage[], pubKeyB64: string, opts: UnsignedSimOptions = {},
 ): Promise<Simulation> {
+  if (msgs.some(carriesCode)) {
+    throw new WarrenTxError({
+      code: "unsupported", detail: "simulate requires a signature for code (gnolang/gno#6088)",
+      message: "The chain previews the cost of new code only for a signed transaction, so the wallet sizes this one itself.",
+    });
+  }
   const pub = pubKeyFromBase64(pubKeyB64);
   const address = addressFromPubKey(pub);
   for (const m of msgs) if (signerOf(m) !== address) throw new RangeError("message signer does not match the public key");

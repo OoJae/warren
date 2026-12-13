@@ -75,6 +75,7 @@ for (const s of sizes) {
       await expect(page.getByRole("heading", { name: "ada" })).toBeVisible();
       await shot(page, "09-player", s.tag);
       await page.goto("/build");
+      await expect(page.locator("#workshop")).toBeVisible(); // its own chunk
       await shot(page, "10-build", s.tag);
       await page.goto("/room/no-such-room");
       await shot(page, "11-room-not-found", s.tag);

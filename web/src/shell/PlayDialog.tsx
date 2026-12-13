@@ -48,9 +48,12 @@ export function PlayDialog(): ReactNode {
   };
 
   const connecting = play.status === "connecting" || busy;
+  // From the Workshop: the same wallets, to sign a deploy and a Dig; no Join asked for now.
+  const build = play.purpose === "build";
+  const title = build ? "Connect to build" : "Play in the Warren";
   if (framed) {
     return (
-      <Dialog open={play.dialog === "play"} title="Play in the Warren" onClose={play.closeDialog}>
+      <Dialog open={play.dialog === "play"} title={title} onClose={play.closeDialog}>
         <p className="dialog-lede">{FRAMED_MESSAGE}</p>
         <div className="dialog-actions">
           <a className="btn btn-gold btn-m" href={window.location.href} target="_blank" rel="noopener noreferrer">Open Warren ↗</a>
@@ -95,15 +98,22 @@ export function PlayDialog(): ReactNode {
     </li>
   ) : null;
   return (
-    <Dialog open={play.dialog === "play"} title="Play in the Warren" onClose={play.closeDialog}>
-      <p className="dialog-lede">
-        Join with a name, and every command you type becomes a transaction on {network.label}. Approve once; after that,
-        no pop-ups.
-      </p>
+    <Dialog open={play.dialog === "play"} title={title} onClose={play.closeDialog}>
+      {build ? (
+        <p className="dialog-lede">
+          Your room is deployed by the key you connect here: it becomes the room&apos;s owner, and pays its storage on {network.label}.
+          You can join and play with the same key later.
+        </p>
+      ) : (
+        <p className="dialog-lede">
+          Join with a name, and every command you type becomes a transaction on {network.label}. Approve once; after that,
+          no pop-ups.
+        </p>
+      )}
       <ul className="choices">
         {/* without Adena installed (A9), or with a key in this browser already, the one-click way in comes first */}
         {(adena && burner === null) || burnerChoice === null ? <>{adenaChoice}{burnerChoice}</> : <>{burnerChoice}{adenaChoice}</>}
-        {mock?.available() ? (
+        {mock?.available() && !build ? (
           <li className="choice choice-dev">
             <div className="choice-text">
               <h3>Dev mock wallet</h3>
@@ -114,10 +124,10 @@ export function PlayDialog(): ReactNode {
         ) : null}
         <li className="choice choice-quiet">
           <div className="choice-text">
-            <h3>Keep looking around</h3>
-            <p>Ghosts walk free: no wallet, no transactions. You can join any time.</p>
+            <h3>{build ? "Not yet" : "Keep looking around"}</h3>
+            <p>{build ? "Write and check your room first: nothing is sent until you deploy." : "Ghosts walk free: no wallet, no transactions. You can join any time."}</p>
           </div>
-          <Button variant="ghost" onClick={play.closeDialog}>Keep looking</Button>
+          <Button variant="ghost" onClick={play.closeDialog}>{build ? "Not now" : "Keep looking"}</Button>
         </li>
       </ul>
       {play.error ? <p className="dialog-error" role="alert">{play.error}</p> : null}

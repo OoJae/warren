@@ -3,7 +3,7 @@
 // control surface the lazily loaded play engine hands back. No secrets: keys
 // live only in the vault and inside the signers' closures.
 
-import type { TxOutcome } from "@warren/session-signer/core";
+import type { GasPrice, MemFileValue, TxOutcome } from "@warren/session-signer/core";
 import type { PlayPort, WalletAdapter, WalletKind } from "../wallet/types.ts";
 
 export type SessionWhy = "expired" | "revoked" | "wrong-scope" | "key-lost";
@@ -70,6 +70,27 @@ export interface JoinResult {
   readonly twoApprovals: boolean;
 }
 
+/** A package the Workshop deploys (docs/design-web.md §1.3). */
+export interface DeployPackage {
+  readonly path: string;
+  readonly name: string;
+  readonly files: readonly MemFileValue[];
+  /** the storage deposit cap, "<n>ugnot" */
+  readonly maxDeposit: string;
+}
+
+/** A simulated deploy: what the chain ran, what it would charge and store. */
+export interface DeployCost {
+  readonly gasUsed: bigint;
+  /** at the signer's gas sizing (×1.2 + 500k) and the chain's price */
+  readonly feeUgnot: bigint;
+  /** taken now where packages deploy at once; 0 where they are parked (taken when enabled) */
+  readonly depositUgnot: bigint;
+  readonly bytes: number;
+  /** the chain's gas price, for the gnokey command's -gas-fee */
+  readonly price: GasPrice;
+}
+
 /** The engine's handle on one connected wallet (src/play/engine.ts). */
 export interface PlayControl {
   readonly wallet: WalletKind;
@@ -97,7 +118,15 @@ export interface PlayControl {
   /** Try a session again from wallet mode. */
   useSessionMode(): void;
   /** Any world call signed by the main key (Tip, Dig, Leave…): simulated first, then the wallet's approval. */
-  masterCall(func: string, args: readonly string[], send?: string, memo?: string): Promise<TxOutcome>;
+  masterCall(func: string, args: readonly string[], send?: string, memo?: string, maxDeposit?: string): Promise<TxOutcome>;
+  /**
+   * Simulate deploying a package as the main key: gas and deposit. null when
+   * this wallet sizes it itself (Adena: the chain simulates code only for a
+   * signed transaction, and the page cannot sign for Adena).
+   */
+  previewDeploy(pkg: DeployPackage): Promise<DeployCost | null>;
+  /** Deploy a package signed by the main key (one approval in Adena). */
+  deploy(pkg: DeployPackage): Promise<TxOutcome>;
   /** Leave the Warren; with a session, it is revoked in the same approval. */
   leave(): Promise<readonly string[]>;
   /**

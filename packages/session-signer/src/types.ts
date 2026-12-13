@@ -34,8 +34,30 @@ export interface RevokeSessionValue {
   readonly session_key: AdenaKey;
 }
 
+export interface MemFileValue {
+  readonly name: string;
+  readonly body: string;
+}
+
+/** A package as MsgAddPackage carries it. `type` and `info` stay unset: the keeper stamps the type itself. */
+export interface MemPackageValue {
+  readonly name: string;
+  readonly path: string;
+  readonly files: readonly MemFileValue[];
+}
+
+export interface AddPackageValue {
+  readonly creator: string;
+  readonly package: MemPackageValue;
+  /** Always "": a package submitted under the "inert" policy may not carry coins. */
+  readonly send: string;
+  /** The storage deposit cap; under "inert" it is charged when the package is enabled. */
+  readonly max_deposit: string;
+}
+
 export type AdenaMessage =
   | { readonly type: "/vm.m_call"; readonly value: CallValue }
+  | { readonly type: "/vm.m_addpkg"; readonly value: AddPackageValue }
   | { readonly type: "/auth.m_create_session"; readonly value: CreateSessionValue }
   | { readonly type: "/auth.m_revoke_session"; readonly value: RevokeSessionValue };
 

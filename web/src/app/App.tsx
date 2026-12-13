@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { type ReactNode, Suspense, lazy } from "react";
 import { Route, Switch, useLocation } from "wouter";
 import { useSettings } from "../session/settings.ts";
 import { TopBar } from "../shell/TopBar.tsx";
@@ -13,12 +13,22 @@ import { SessionWatch } from "../shell/SessionWatch.tsx";
 import { Home } from "../shell/Home.tsx";
 import { RoomPage } from "../shell/RoomPage.tsx";
 import { PlayerPage } from "../shell/PlayerPage.tsx";
-import { BuildPage } from "../shell/BuildPage.tsx";
 import { NotFound } from "../shell/NotFound.tsx";
 import { MapPage } from "../map/MapPage.tsx";
 import { COMMAND_INPUT_ID } from "../terminal/Prompt.tsx";
 
 import { queryClient } from "./queryClient.ts";
+
+// The Workshop (its templates, lint and editor) is a chunk of its own: most visitors never build.
+const BuildPage = lazy(() => import("../shell/BuildPage.tsx").then((m) => ({ default: m.BuildPage })));
+
+function Building(): ReactNode {
+  return (
+    <Suspense fallback={<div className="page page-narrow"><p className="muted" role="status">Opening the Workshop…</p></div>}>
+      <BuildPage />
+    </Suspense>
+  );
+}
 
 function Routes(): ReactNode {
   return (
@@ -27,8 +37,8 @@ function Routes(): ReactNode {
       <Route path="/room/:slug">{(p) => <RoomPage key="room" slug={p.slug} />}</Route>
       <Route path="/player/:name">{(p) => <PlayerPage name={p.name} />}</Route>
       <Route path="/map"><MapPage /></Route>
-      <Route path="/build"><BuildPage /></Route>
-      <Route path="/build/*"><BuildPage /></Route>
+      <Route path="/build"><Building /></Route>
+      <Route path="/build/*"><Building /></Route>
       <Route><NotFound /></Route>
     </Switch>
   );

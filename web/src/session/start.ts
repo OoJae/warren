@@ -87,8 +87,14 @@ function welcome(control: PlayControl, me: Player): void {
 async function settle(control: PlayControl, notice: string | null): Promise<void> {
   const { next, me } = await nextStep(control);
   if (control.wallet === "burner") markBurner(me?.name ?? "");
+  const building = usePlay.getState().purpose === "build";
   usePlay.getState().connected({ wallet: control.wallet, adapter: control.adapter, port: control.port, control }, next);
   if (notice) system(notice);
+  if (building) {
+    // The Workshop needs the main key only: no Join or session grant now (Play offers them later), and no move.
+    if (next === "join" || next === "grant") usePlay.getState().closeDialog();
+    return;
+  }
   if (me && next === null) welcome(control, me);
   else if (me && next === "grant") navigate(roomRoute(me.slug));
 }

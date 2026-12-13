@@ -2,8 +2,8 @@
 // first-paint bundle (no chain libraries, no DOM). Keys, vault and signing
 // live behind the package root, which the web client loads with import().
 export type {
-  AdenaKey, AdenaMessage, CallValue, ChainEvent, CreateSessionValue, GasPrice, RevokeSessionValue,
-  SessionInfo, Simulation, TxOutcome,
+  AdenaKey, AdenaMessage, AddPackageValue, CallValue, ChainEvent, CreateSessionValue, GasPrice, MemFileValue, MemPackageValue,
+  RevokeSessionValue, SessionInfo, Simulation, TxOutcome,
 } from "./types.ts";
 export {
   ResultParseError, decodeDepositEvent, depositOf, feeFor, fromBase64, parseEvents, parseGnoResults, ugnotOf,

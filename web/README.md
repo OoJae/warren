@@ -99,7 +99,8 @@ To play, **Play** offers three ways in:
 - **Keep looking around**.
 
 Every command is simulated first (free, so refusals cost nothing; the
-simulation is unsigned, so a node can never broadcast it), then signed with
+simulation is unsigned, so a node can never broadcast it; a Workshop deploy
+is the one signed simulation, below), then signed with
 gas at the simulated amount × 1.2 + 500k and `max_deposit: "500000ugnot"`,
 and never at a fee over 0.25 GNOT (a session command) or when the chain's gas
 price is over 10× its floor; the terminal prints what the world said and a
@@ -131,10 +132,38 @@ with a plain message and a **Renew** link: Warren never quietly falls back to
 asking Adena for every command. If Adena cannot make sessions, Join takes two
 approvals and Warren switches to wallet mode.
 
+## Build a room: the Workshop
+
+`/build` holds the Workshop: pick a template (Door, Container, Dialogue,
+Riddle, Item gate, Per-player lock, Scenery), name the room, edit its one
+`.gno` file (`gnomod.toml` is written for you), sketch its scene, and read
+what the room lint finds: what the chain, the world, the kit and the
+templates would refuse or quietly get wrong, each with the rule it comes from
+and the line. Then deploy it with the connected key: the burner simulates the
+deploy (signed: the chain prices new code only for a signed transaction) and
+shows its gas, fee, storage and deposit cap before it signs; Adena (v1.24+)
+shows the fee in its own window. Or deploy with gnokey: both files and both
+commands (`-simulate only` first) have copy buttons, filled with the real path
+and the simulated numbers. The page then watches the package
+(`vm/qpkgmeta_json`: submitted, in review, live, dropped), links to the
+network's review board, and once the room is listed offers a way in from the
+Portal Hall. A resubmission of the exact same bytes gets a trailing
+`// resubmitted N` (a network that parks packages drops identical ones), and
+the page says so. Room pages run the same lint on a room's deployed code.
+
+Locally the Workshop deploys at once (gnodev's policy is permissionless);
+rooms with code stay unlisted until the stewards list them:
+
+```sh
+gnokey maketx call -pkgpath gno.land/r/nym-warren001/stewards/v1 -func Propose \
+  -args list -args <slug> -args "read and listed" -max-deposit 3000000ugnot \
+  -gas-fee 1000000ugnot -gas-wanted 60000000 -broadcast -chainid dev -remote 127.0.0.1:26657 test1
+```
+
 ## Tests
 
 ```sh
-npm test -w @warren/web          # vitest: parsing, routing, the session manager, Adena adapter, errors
+npm test -w @warren/web          # vitest: parsing, routing, the session manager, Adena adapter, errors, the Workshop
 npm run lint -w @warren/web      # eslint (strict, type-checked), tsc, and a check for HTML sinks
 npm run e2e -w @warren/web       # Playwright against a fresh gnodev (started and stopped by the run)
 ```
@@ -165,6 +194,12 @@ Chromium:
   click, its narration dressed as a player's speech, a solve and a title
   shown as the room's; a recovery phrase and a raw key refused at the
   prompt; Tab leaving the prompt; the app inside a frame (look-only).
+- `workshop.spec.ts`: the Workshop end to end: a template, the check (and
+  a broken line it names), the scene sketch, a burner connected for building
+  and funded from `test1`, the simulated cost, the deploy, the room live and
+  owned on chain, the stewards' listing, the Dig from the Portal Hall, and
+  the room page's code check; then all seven templates deployed with gnokey,
+  each registering.
 - `shots.spec.ts`, `play-shots.spec.ts`: screenshots at 1280 and 390 wide,
   only when `WARREN_SHOTS_DIR` is set.
 

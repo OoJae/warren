@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { network } from "../config/networks.ts";
 import type { Room } from "../world/types.ts";
@@ -10,12 +11,57 @@ import { Link } from "wouter";
 import { usePlay } from "../session/store.ts";
 import { useCommands } from "../terminal/controller.tsx";
 import { Copy } from "../ui/Copy.tsx";
+import { rpc } from "../world/client.ts";
 
 const TIPS: readonly { label: string; ugnot: bigint }[] = [
   { label: "0.1", ugnot: 100_000n },
   { label: "1", ugnot: 1_000_000n },
   { label: "5", ugnot: 5_000_000n },
 ];
+
+/**
+ * The Workshop's room lint, run on the room's deployed source (its own chunk,
+ * loaded here only). A package's code never changes, so one read a session.
+ */
+function CodeCheck(props: { room: Room }): ReactNode {
+  const { path, owner } = props.room;
+  const q = useQuery({
+    queryKey: [network.key, "code-check", path],
+    queryFn: async () => (await import("../build/check.ts")).checkRoom(rpc, path, owner),
+    staleTime: Infinity,
+    retry: 1,
+  });
+  if (q.isPending) return <p className="code-check muted">Checking its code…</p>;
+  if (q.isError) return <p className="code-check muted">Could not read its code to check it.</p>;
+  const r = q.data.report;
+  if (r === null) return null;
+  const found = r.findings.filter((f) => f.severity !== "note");
+  const clean = found.length === 0;
+  const summary = clean ? "Code check: nothing found" : `Code check: ${String(r.errors)} ${r.errors === 1 ? "error" : "errors"}, ${String(r.warnings)} ${r.warnings === 1 ? "warning" : "warnings"}`;
+  return (
+    <div className="code-check">
+      <p>
+        <Badge tone={r.errors > 0 ? "ember" : clean ? "moss" : "gold"} title="The Workshop's room lint, run on the code deployed at this path: it reads code, and cannot prove a room safe">
+          {summary}
+        </Badge>
+      </p>
+      {found.length > 0 ? (
+        <details>
+          <summary>What it found</summary>
+          <ul className="lint-list">
+            {found.map((f, i) => (
+              <li key={`${f.rule}-${String(i)}`} className={`lint-item lint-${f.severity}`}>
+                <span className="lint-sev">{f.severity === "error" ? "Error" : "Warning"}</span>
+                <span className="lint-line">{f.line > 0 ? `${f.file}:${String(f.line)}` : f.file}</span>
+                <span className="lint-msg">{f.message}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+    </div>
+  );
+}
 
 /** The room's record (docs/design-web.md §5.7). */
 export function RoomPanel(props: { room: Room; visible: boolean; isSpawn: boolean }): ReactNode {
@@ -72,6 +118,7 @@ export function RoomPanel(props: { room: Room; visible: boolean; isSpawn: boolea
           This room&apos;s own code answers your commands. Warren signs every command with a 0.5 GNOT cap on what it may store at your expense.
         </p>
       ) : null}
+      <CodeCheck room={room} />
       <div className="room-actions">
         {src ? <a className="btn btn-wood btn-s" href={src} target="_blank" rel="noopener noreferrer">Read its code ↗</a> : null}
         {page ? <a className="btn btn-ghost btn-s" href={page} target="_blank" rel="noopener noreferrer">gnoweb page ↗</a> : null}

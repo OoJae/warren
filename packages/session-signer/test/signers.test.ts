@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
-  DEFAULT_GAS_PRICE, WarrenTxError, callMessage, gasWantedFor, grantMessage, keySigner, newSessionKey, retryGasFor,
+  DEFAULT_GAS_PRICE, WarrenTxError, addPackageMessage, callMessage, gasWantedFor, grantMessage, keySigner, newSessionKey, retryGasFor,
   sessionSigner, simulateUnsigned, toBase64, type KeyPair, type Rpc,
 } from "../src/index.ts";
 import type { SessionInfo, Simulation } from "../src/types.ts";
@@ -278,6 +278,40 @@ describe("simulation requests can never be broadcast (WS-2)", () => {
     const bytes = simulate.mock.calls[0]?.[0] ?? new Uint8Array();
     expect(decodeTx(bytes).signature).toHaveLength(0);
     expect(verifies(bytes, [tip], { chainId: "dev", accountNumber: "60", sequence: "3" })).toBe(false);
+  });
+});
+
+describe("a package deploy", () => {
+  const files = [{ name: "gnomod.toml", body: 'module = "gno.land/r/x/lantern/v1"\ngno = "0.9"\n' }, { name: "lantern.gno", body: "package lantern\n" }];
+
+  it("a key signer signs its simulation (the chain demands it for code) with the sequence the real tx uses", async () => {
+    const k = newSessionKey();
+    const sent: Uint8Array[] = [];
+    const simulate = vi.fn((_tx: Uint8Array): Promise<Simulation> => Promise.resolve(sim(28_000_000n, 1_350_000n)));
+    const rpc = fakeRpc({
+      account: (a) => Promise.resolve({ address: a, accountNumber: "60", sequence: "3", ugnot: 100_000_000n, pubKeyB64: null }),
+      gasPrice: () => Promise.resolve(DEFAULT_GAS_PRICE),
+      simulate,
+      broadcastCommit: (b) => { sent.push(b); return Promise.resolve(outcome()); },
+    });
+    const m = addPackageMessage(k.address, "gno.land/r/x/lantern/v1", "lantern", files, "5000000ugnot");
+    const signer = keySigner(rpc, "dev", k);
+    expect((await signer.simulate([m])).depositUgnot).toBe(1_350_000n);
+    const probe = simulate.mock.calls[0]?.[0] ?? new Uint8Array();
+    expect(decodeTx(probe).typeUrls).toEqual(["/vm.m_addpkg"]);
+    expect(verifies(probe, [m], { chainId: "dev", accountNumber: "60", sequence: "3" })).toBe(true);
+    await signer.send([m], "");
+    expect(verifies(sent[0] ?? new Uint8Array(), [m], { chainId: "dev", accountNumber: "60", sequence: "3" })).toBe(true);
+    expect(decodeTx(sent[0] ?? new Uint8Array()).gasWanted).toBe(gasWantedFor(28_000_000n));
+  });
+
+  it("is never simulated unsigned (an Adena preview): the wallet sizes it", async () => {
+    const k = newSessionKey();
+    const simulate = vi.fn();
+    const rpc = fakeRpc({ simulate });
+    const m = addPackageMessage(k.address, "gno.land/r/x/lantern/v1", "lantern", files, "5000000ugnot");
+    expect(await failure(simulateUnsigned(rpc, [m], toBase64(k.pub)))).toMatchObject({ code: "unsupported" });
+    expect(simulate).not.toHaveBeenCalled();
   });
 });
 

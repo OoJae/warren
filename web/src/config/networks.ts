@@ -17,6 +17,8 @@ export interface Network {
   readonly gnowebUrl: string;
   readonly indexerUrl: string | null;
   readonly faucetUrl: string | null;
+  /** the package review board (GPAS) where new code is parked for review; linked, never fetched (it sends no CORS headers) */
+  readonly gpasUrl: string | null;
   readonly worldPath: typeof WORLD_PATH;
   /** burner (play without a wallet) allowed */
   readonly instantPlay: boolean;
@@ -31,6 +33,7 @@ export const ONYX: Network = {
   gnowebUrl: "https://onyx.testnets.gno.land",
   indexerUrl: "https://indexer.onyx.testnets.gno.land/graphql/query",
   faucetUrl: "https://faucet.gno.land",
+  gpasUrl: "https://gpas.onyx.testnets.gno.land",
   worldPath: WORLD_PATH,
   instantPlay: true,
 };
@@ -45,6 +48,7 @@ export const MAINNET: Network = {
   gnowebUrl: "https://gno.land",
   indexerUrl: "https://indexer.gno.land/graphql/query",
   faucetUrl: null,
+  gpasUrl: "https://gpas.gno.land",
   worldPath: WORLD_PATH,
   instantPlay: false,
 };
@@ -58,6 +62,7 @@ export const LOCAL: Network = {
   gnowebUrl: "http://127.0.0.1:8888",
   indexerUrl: null,
   faucetUrl: null,
+  gpasUrl: null,
   worldPath: WORLD_PATH,
   instantPlay: true,
 };

@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { LOCAL, MAINNET, ONYX } from "../src/config/networks.ts";
 import { decodePlayer } from "../src/world/decode.ts";
 import { validate } from "../src/scene/scene.ts";
-import { START_SPEC, exitsOf } from "../src/shell/Workshop.tsx";
-import { deployCommand } from "../src/shell/BuildPage.tsx";
+import { exitsOf } from "../src/build/SceneSketch.tsx";
+import { TEMPLATES } from "../src/build/templates.ts";
 import { fixtureJSON } from "./helpers.ts";
 
 describe("networks (design-web §3.3)", () => {
@@ -18,19 +18,14 @@ describe("networks (design-web §3.3)", () => {
 });
 
 describe("the Workshop (design-web §1.3)", () => {
-  it("starts from the sample's scene, which the world accepts", () => {
-    expect(validate(START_SPEC)).toBe("");
-    expect(validate(`${START_SPEC};prop=nonsense@1,1`)).toContain("nonsense");
+  it("starts every template from a scene the world accepts", () => {
+    for (const t of TEMPLATES) expect(validate(t.scene), t.id).toBe("");
+    expect(validate(`${TEMPLATES[0]?.scene ?? ""};prop=nonsense@1,1`)).toContain("nonsense");
   });
 
   it("reads exits as the world spells them", () => {
     expect(exitsOf("north, east;up  garden")).toEqual(["north", "east", "up", "garden"]);
     expect(exitsOf("North <b> x!")).toEqual([]);
-  });
-
-  it("gives a deploy command for this network", () => {
-    expect(deployCommand()).toContain("gnokey maketx addpkg");
-    expect(deployCommand()).toContain(`-chainid ${LOCAL.chainId}`);
   });
 });
 

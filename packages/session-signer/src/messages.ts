@@ -2,13 +2,13 @@
 // hands to window.adena.DoContract, what the local signers encode, and the
 // amino JSON each one contributes to the sign bytes.
 
-import { MsgCall, MsgCreateSession, MsgRevokeSession } from "@gnolang/gno-js-client";
+import { MsgAddPackage, MsgCall, MsgCreateSession, MsgRevokeSession } from "@gnolang/gno-js-client";
 import { PubKeySecp256k1 } from "@gnolang/tm2-js-client";
 import { secp256k1 } from "@noble/curves/secp256k1.js";
 
 import { fromBase64, toBase64 } from "./encoding.ts";
 import { isAddress, pubKeyFromBase64 } from "./keys.ts";
-import type { AdenaKey, AdenaMessage } from "./types.ts";
+import type { AdenaKey, AdenaMessage, MemFileValue } from "./types.ts";
 
 export const PUBKEY_SECP256K1 = "/tm.PubKeySecp256k1";
 /** tm2 std.MaxSpendPeriod: 30 days. */
@@ -17,6 +17,23 @@ export const MAX_SPEND_PERIOD = 30 * 24 * 60 * 60;
 export const MAX_ALLOW_PATHS = 8;
 
 const PKG_PATH = /^gno\.land\/r\/[a-z0-9_.-]+(?:\/[a-z0-9_.-]+)*$/u;
+const CODE_PATH = /^gno\.land\/[rp]\/[a-z0-9_.-]+(?:\/[a-z0-9_.-]+)*$/u;
+const PKG_NAME = /^[a-z][a-z0-9_]*$/u;
+const FILE_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/u;
+
+/**
+ * A C0 control other than tab, newline and carriage return. JSON.stringify
+ * and Go write \b and \f differently, so a body holding one would sign bytes
+ * the chain does not verify; source files have no use for them.
+ */
+function hasControl(s: string): boolean {
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c < 0x20 && c !== 0x09 && c !== 0x0a && c !== 0x0d) return true;
+  }
+  return false;
+}
+
 // "" or comma-separated "<amount><denom>" (tm2 coin syntax); never [] (the node rejects it).
 const COIN = String.raw`\d+[a-z/][a-z0-9_.:/-]{2,}`;
 const COINS = new RegExp(`^(?:${COIN}(?:,${COIN})*)?$`, "u");
@@ -72,6 +89,30 @@ export function revokeMessage(master: string, sessionPub: Uint8Array): AdenaMess
   return { type: "/auth.m_revoke_session", value: { creator: master, session_key: adenaKey(sessionPub) } };
 }
 
+/**
+ * `/vm.m_addpkg`: deploy a package as `creator`. Throws RangeError on what the
+ * chain would refuse, or on a body whose sign bytes JS and Go would write
+ * differently. `send` is always "" (a parked package may not carry coins).
+ */
+export function addPackageMessage(
+  creator: string, path: string, name: string, files: readonly MemFileValue[], maxDeposit: string,
+): AdenaMessage {
+  const m: AdenaMessage = {
+    type: "/vm.m_addpkg",
+    value: {
+      creator, send: "", max_deposit: maxDeposit,
+      package: { name, path, files: files.map((f) => ({ name: f.name, body: f.body })) },
+    },
+  };
+  checkAddPackage(m);
+  return m;
+}
+
+/** Messages the chain will only simulate with a real signature (gnolang/gno#6088). */
+export function carriesCode(m: AdenaMessage): boolean {
+  return m.type === "/vm.m_addpkg";
+}
+
 /** The account that must sign a message (caller or creator). */
 export function signerOf(m: AdenaMessage): string {
   return m.type === "/vm.m_call" ? m.value.caller : m.value.creator;
@@ -83,6 +124,24 @@ function checkCall(m: Extract<AdenaMessage, { type: "/vm.m_call" }>): void {
   if (!PKG_PATH.test(v.pkg_path)) throw new RangeError("pkg_path is not a realm path");
   if (!COINS.test(v.send) || !COINS.test(v.max_deposit)) throw new RangeError('coin fields are "" or "<n><denom>"');
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/u.test(v.func)) throw new RangeError("func is not an identifier");
+}
+
+function checkAddPackage(m: Extract<AdenaMessage, { type: "/vm.m_addpkg" }>): void {
+  const v = m.value;
+  if (!isAddress(v.creator)) throw new RangeError("creator is not an address");
+  if (v.send !== "") throw new RangeError("a package deploy sends no coins");
+  if (v.max_deposit === "" || !COINS.test(v.max_deposit)) throw new RangeError('max_deposit is "<n><denom>"');
+  const p = v.package;
+  if (!CODE_PATH.test(p.path) || p.path.length > 256) throw new RangeError("path is not a package path");
+  if (!PKG_NAME.test(p.name)) throw new RangeError("package name is not a lower-case identifier");
+  if (p.files.length === 0) throw new RangeError("a package needs files");
+  const seen = new Set<string>();
+  for (const f of p.files) {
+    if (!FILE_NAME.test(f.name) || f.name.length > 256) throw new RangeError(`bad file name ${JSON.stringify(f.name)}`);
+    if (seen.has(f.name)) throw new RangeError(`two files named ${f.name}`);
+    seen.add(f.name);
+    if (hasControl(f.body)) throw new RangeError(`${f.name} holds a control character`);
+  }
 }
 
 function int64(s: string, what: string): bigint {
@@ -99,7 +158,7 @@ function keyBytes(k: AdenaKey): Uint8Array {
 /**
  * Proto-encode a message as a tx Any. Byte-identical to Adena's
  * `encodeMessageValue` (adena-module src/utils/messages.ts) for these
- * three types, and to gno-js-client's encoders.
+ * four types, and to gno-js-client's encoders.
  */
 export function encodeMessage(m: AdenaMessage): { type_url: string; value: Uint8Array } {
   switch (m.type) {
@@ -110,6 +169,16 @@ export function encodeMessage(m: AdenaMessage): { type_url: string; value: Uint8
         caller: v.caller, send: v.send, max_deposit: v.max_deposit, pkg_path: v.pkg_path, func: v.func, args: [...v.args],
       });
       return { type_url: m.type, value: MsgCall.encode(msg).finish() };
+    }
+    case "/vm.m_addpkg": {
+      checkAddPackage(m);
+      const v = m.value;
+      // No package type: Adena's createMemPackage sets none, and the keeper stamps it.
+      const msg = MsgAddPackage.create({
+        creator: v.creator, send: v.send, max_deposit: v.max_deposit,
+        package: { name: v.package.name, path: v.package.path, files: v.package.files.map((f) => ({ name: f.name, body: f.body })) },
+      });
+      return { type_url: m.type, value: MsgAddPackage.encode(msg).finish() };
     }
     case "/auth.m_create_session": {
       const v = m.value;
@@ -154,6 +223,15 @@ export function aminoMessage(m: AdenaMessage): Record<string, unknown> {
       // gno-js-client omits an empty args list; the chain accepts that (verified with Leave()).
       if (v.args.length > 0) o["args"] = [...v.args];
       return o;
+    }
+    case "/vm.m_addpkg": {
+      const v = m.value;
+      // Go: MemPackage's type and info are omitempty and unset; send and max_deposit are always written.
+      return {
+        "@type": m.type, creator: v.creator,
+        package: { name: v.package.name, path: v.package.path, files: v.package.files.map((f) => ({ name: f.name, body: f.body })) },
+        send: v.send, max_deposit: v.max_deposit,
+      };
     }
     case "/auth.m_create_session": {
       const v = m.value;

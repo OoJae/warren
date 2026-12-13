@@ -16,6 +16,9 @@ export type PlayStatus = "ghost" | "connecting" | "connected" | "playing";
 /** The dialog on top, if any. */
 export type PlayDialogId = "play" | "join" | "grant" | "burner" | "session";
 
+/** Why a wallet is being connected: to play, or (the Workshop) only to sign a deploy and a Dig. */
+export type Purpose = "play" | "build";
+
 export interface PlayState {
   readonly status: PlayStatus;
   readonly wallet: WalletKind | null;
@@ -31,7 +34,10 @@ export interface PlayState {
   /** while connected: the step still needed before playing (reopened by "play") */
   readonly pending: PlayDialogId | null;
   readonly error: string | null;
+  readonly purpose: Purpose;
   readonly openDialog: (d?: PlayDialogId) => void;
+  /** Connect a wallet for the Workshop: no Join, no session, and the page stays where it is. */
+  readonly startBuilding: () => void;
   readonly closeDialog: () => void;
   readonly connecting: () => void;
   /** a wallet is connected; `next` is the dialog it needs before it can play */
@@ -56,7 +62,9 @@ export const usePlay = create<PlayState>()((set, get) => ({
   dialog: null,
   pending: null,
   error: null,
-  openDialog: (d = "play") => { set({ dialog: d, error: null }); },
+  purpose: "play",
+  openDialog: (d = "play") => { set({ dialog: d, error: null, ...(d === "play" ? { purpose: "play" as const } : {}) }); },
+  startBuilding: () => { set({ dialog: "play", error: null, purpose: "build" }); },
   closeDialog: () => {
     // closing the connecting step's dialog leaves the wallet connected; "play" again reopens it
     set({ dialog: null, error: null });

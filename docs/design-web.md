@@ -86,29 +86,22 @@ drop need your main key: a session key could give away what you hold*).
 that calls `RegisterRoom` from `init`), why rooms with code are reviewed
 before listing, links to gnoweb's "Build a room" section
 (`<gnoweb>/r/nym-warren001/world/v1`), the launch rooms' `$source`, and the
-repo docs. Pre-freeze, the "Soon" placeholder is gone: the **Workshop**
-(`shell/Workshop.tsx`) is a scene sketcher. A text box takes a scene spec
-(starting from the sample room's), with a state (`chest=open`) and exits;
-`scene.ts`'s `validate` checks it as the world will at `RegisterRoom`
-(*A good scene: N of 24 clauses.* or *The world would refuse it: <the
-world's reason>.*), and `svg(spec, state, exits, [])` draws the last good
-spec live as an `<img>` data URI at a crisp scale (≤ 3×), so a half-typed
-clause never blanks the picture. A *What a scene can hold* disclosure
-lists the clauses, walls, floors, and every prop and light with its
-states. Nothing is sent anywhere. Step 2 of *How it goes* now shows the
-deploy command with a **copy** button (`gnokey maketx addpkg -pkgpath
-gno.land/r/YOUR_NAMESPACE/lantern -pkgdir . -gas-wanted 100000000 -gas-fee
-100000ugnot -max-deposit 5000000ugnot -broadcast -chainid <chain> -remote
-<rpc> YOUR_KEY`), with *-simulate only* suggested first. `/build/*` stays
-reserved for a fuller Workshop (draft, preview replies, deploy from the
-wallet). Every room panel also carries **Read its
-code** (`$source`). As built (wave 4), the page's sample room uses the
-`owner(cur)` fallback from templates' README (`cur.Previous().Address()`,
-else your own address under `gno test`), and its handler answers with
-`kit.Say(...).Echo(ctx.Name+" pulls the lantern...").Show(...)`, then, once
-per player (a flag), `.Then("A lantern spark drops into your hand.")
-.Give(...).Set(...).Solve()`. Checked with gno lint, gno fmt and a test
-transcript against the current kit and world.
+repo docs. The **Workshop** (`shell/Workshop.tsx`, `build/*`; §8.2) turns a
+player into a builder in seven steps on that page: pick one of seven
+templates (Door, Container, Dialogue, Riddle, Item gate, Per-player lock,
+Scenery), name it (namespace, name, version: `gno.land/r/<ns>/<name>/v1`, the
+namespace defaulting to the connected key's address), edit its one `.gno`
+file in a line-numbered textarea (`gnomod.toml` is written for it), sketch
+its scene (the sketcher edits the source's `Scene` literal in place and draws
+it with the world's own renderer), read the **room lint** (errors, warnings
+and notes, each naming the rule it comes from and the line, a click away),
+**deploy** it (the connected key signs `/vm.m_addpkg`, after a simulation
+whose gas, fee, storage and deposit cap are on screen; or with gnokey, every
+file and both commands a copy button away), then **watch** it (submitted, in
+review, live, dropped, from `vm/qpkgmeta_json`; the network's review board
+linked) and, once it is listed, **dig a way in** from the Portal Hall. A
+room page runs the same lint on the room's deployed code (§5.7). There is
+no AI drafting. Every room panel also carries **Read its code** (`$source`).
 
 **Leave the Warren** (frees the record, burns the items, refunds the deposit):
 Settings only, typed confirmation (`leave <name>`), master-signed.
@@ -526,7 +519,7 @@ output's leading lines that equal one already shown. Indexer push MAY come later
 | `/room/:slug` | the main view; a joined player looking at another room sees *You're peeking as a ghost. You are in <room>. [Return]* |
 | `/player/:name` | profile: resident badge (*declared, not verified*), location, inventory with issuers, solves, trail chips (joined by `→`, and by `, then` before a room reached by a lift, `Player.lifts`: the world's journey wording), gnoweb journey link |
 | `/map` | world map (§5.8) and the room directory |
-| `/build`, `/build/*` | builder page and the Workshop scene sketcher (`/build/*` reserved for more) |
+| `/build`, `/build/*` | builder page and the Workshop (a lazily loaded chunk; `/build/*` reserved for more) |
 | other | a "nothing here" room |
 
 Route params are validated (`SLUG`, `NAME`) before any read.
@@ -818,7 +811,11 @@ checks byte equality with `Wallet.signTransaction`.
 1.2) + 500k, 2M, 100M)`; fee in `ugnot` from `auth/gasprice`. **Simulations
 are unsigned** (an empty signature, which `.app/simulate` accepts while still
 applying the session's allow path and spend limit): bytes handed to a node
-for a free dry run can never be broadcast by it. **Price and fee ceilings:** a
+for a free dry run can never be broadcast by it. The one exception is new
+code: since gnolang/gno#6088 `.app/simulate` runs a `/vm.m_addpkg` only when
+it is signed, so the burner signs its Workshop deploy's simulation with the
+same sequence and no coins; a node that broadcast it would deploy the very
+package the builder is about to deploy, at the cap the builder set. **Price and fee ceilings:** a
 gas price more than 10× the chain floor (1 ugnot per 1000 gas) is refused as
 `price-spike` before anything is signed; a session command's fee may not
 exceed 0.25 GNOT and a master-signed one's 1 GNOT (`maxFeeUgnot` overrides);
@@ -1104,7 +1101,12 @@ type Token = { text: string; act?: { go: string } | { examine: string } | { take
   pipeline's storage-deposit question uses the same dialog; a ghost sees *Tip the builder: play first* with a token that opens
   the Play dialog instead of dead buttons), flags
   count and **Flag** (reason ≤ 140, session OK), badges *Has code (reviewed)*
-  with the deposit note, *Open: builders may dig a portal here*.
+  with the deposit note, *Open: builders may dig a portal here*. Under the
+  note, the **code check**: the Workshop's room lint (§8.2) on the files the
+  chain holds at the room's path (`vm/qfile`, read once a session, in its
+  own lazily loaded chunk), with the owner as signer: a badge (*Code check:
+  nothing found*, or the errors and warnings) and, when there are any, a
+  disclosure listing them as text.
 
 ### 5.8 Map
 
@@ -1190,6 +1192,18 @@ no serious or critical violations (§6.4).
   `scale` (dpr 1/2/3, widths 320–1920); `still` strips every animation
   element; `mapGeometry` against a captured `MapSVG`/`RoomsJSON` pair; scene
   parity: `svg()` of captured `RoomJSON`s equals captured `SceneSVG`s.
+- Workshop (`test/workshop.test.ts`): every template lints clean, is 15–40
+  lines, starts its handler with `kit.Check` and ends it with `kit.Unknown`;
+  the launch rooms lint clean; the attack rooms in `gno/…/attacks` are caught
+  for what reading code can catch; 21 edits to a template each raise their
+  rule (and the right line); path rules, `gnomod.toml`, the `Scene` literal
+  edit; the one-line resubmission mark (`// resubmitted N`, only the room's
+  file, only its trailing line); package status phases; the deploy numbers
+  and the gnokey command; the read-only chain questions with a fake RPC
+  (validated inputs only; an absent `r/sys/*` realm reads as "no check").
+- signer: `addPackageMessage` validation, its proto encoding equals
+  gno-js-client `MsgAddPackage` (no `type` field), its amino sign bytes with
+  Go's escapes; the key signer signs its simulation of a code message.
 
 ### 6.2 E2E harness
 
@@ -1270,6 +1284,20 @@ count approvals and assert payloads.
    ghost room, playing room, map, error state, Join dialog;
    `reducedMotion: "reduce"` (which strips SMIL) and fonts awaited, so frames
    are deterministic. Baselines are per platform.
+
+9. **workshop** (`e2e/workshop.spec.ts`): on `/build`, pick the Riddle,
+   the check passes; break it (no `kit.Check`) and the check names the line;
+   the sketch rewrites the `Scene` literal; *Connect a wallet* opens
+   *Connect to build*, a burner is made and funded from `test1` and no Join
+   is asked; *Preview the cost* shows the simulated gas, fee and storage, and
+   the gnokey commands carry them; *Deploy* (after the app's own question)
+   puts the room live, unlisted, owned by the burner (`RoomJSON`); the
+   stewards list it (`Propose("list")`) and the page offers the Dig; an exit
+   the hall has already is refused in the page; the Dig lands both ways
+   (`RoomJSON("portalhall")`); the room page's code check says *nothing
+   found*. Axe at four points. A second test deploys all seven templates, as
+   the Workshop writes them, with gnokey: each registers, owned by its
+   signer, and only Scenery is listed at once.
 
 ## 7. Risks and open questions
 
@@ -1501,3 +1529,103 @@ badge, solve or title styling. `shots.spec.ts`: 01-landing-commons-ghost,
 with live narration, 15 the mobile Here sheet, 16 loading, 17 world not
 open. The web client changes no JSON: it reads the world's additive fields
 (RoomJSON log kind `echo` with `by`, PlayerJSON `lifts`).
+
+### 8.2 The Workshop as built (2026-12-14)
+
+**Files.** `src/shell/BuildPage.tsx` is loaded with `React.lazy` (App.tsx),
+so the Workshop is a chunk of its own (~13 KB gzip, plus ~13 KB shared with
+the room page's code check) and the first paint fell to 146 KB.
+`src/shell/Workshop.tsx` holds the seven steps; `src/build/` holds the rest:
+`templates.ts` (the rooms), `files.ts` (paths, `gnomod.toml`, the `Scene`
+literal), `gosrc.ts` (a Go tokenizer with automatic semicolons and a small
+declaration and literal reader), `lint.ts` (the room lint), `Editor.tsx`,
+`SceneSketch.tsx`, `Deploy.tsx`, `Watch.tsx`, `deposit.ts`, `resubmit.ts`,
+`status.ts`, `remote.ts` (read-only chain questions) and `check.ts` (the room
+page's lint). The signer gained `addPackageMessage` (`/vm.m_addpkg`, `send`
+always `""`, files checked for names and control characters) and
+`carriesCode`; `PlayControl` gained `previewDeploy`, `deploy` and a
+`maxDeposit` for `masterCall` (a Dig with its way back stores ~4 KB).
+
+**Templates.** One per template of `p/nym-warren001/templates/v1` plus
+Scenery, each 15–40 lines (unit-tested): registers from `init` with
+`Owner: cur.Previous().Address()`, builds its template in a function (the
+templates README: a package variable is stored at the builder's deposit and
+read on every command), starts its handler with `kit.Check` and ends it with
+`kit.Unknown`. Gates run before `templates.Walk`, and rooms with a gate
+declare `go`. All seven pass `gno lint` (gno v1.8.1) in a copy of the
+repository's `gno/`, and the e2e suite deploys all seven on gnodev, where
+each registers (Scenery listed at once).
+
+**The room lint** reads text and names the source of every rule. It checks
+only what the chain, the world, the kit or the templates actually enforce or
+document: the package path (the chain's `Re_name`, `rePkgName`, the package
+name equal to the last element with versions skipped, no `_test`, no
+sub-realm, ≤ 256), an address namespace that is not the signer's, a private
+`gnomod.toml`, unused imports; `RegisterRoom` present, once, from `init`,
+with `cross(cur)` and a handler and describe that exist with the world's
+signatures (`func(realm, kit.Ctx) kit.Reply` / `func(realm, kit.Ctx)
+string`), unexported (a warning: anyone could call an exported one), calling
+`kit.Check` (first, else a warning); the spec (owner literal ≠ signer, a
+title with a letter or digit, ≤ 48, a blurb ≤ 600 bytes, the scene through
+`scene.ts`'s `validate`, verbs as words, at most 16); `kit.Validate`'s rules
+on literal `Give`/`Set`/`Show`/`Go` arguments (item kind, name and note,
+flag key and value, the world's ban on the kinds a/an/the, scene states,
+exit names); the templates' rules on literal templates (exit words, a
+Door's key and issuer, a Container's prop and 3 contents, a Riddle's
+answers, a Lock's 3–8 digits, a Dialogue's node ids, options, keys, links and
+flags; gates need `go` and must run before `Walk`); and the stewards'
+checklist where reading can tell: a package variable written from the
+handler or describe or anything they call (visitors pay its storage), one
+an exported function writes and the handler reads (the owner can change the
+room after review), `UpdateRoom`. Not checked, because Gno makes it moot: an
+exported mutable package variable (another realm cannot assign it; the
+danger is the two above). Not visible to it: what a room does at run time
+with values it computes (the attack rooms `injector`, `spam`, `squatter`,
+`thief`, `usurper`, `vault`, `ventriloquist` lint clean of errors). The
+launch rooms lint clean; the attack rooms are caught for the rest.
+
+**Deploy.** The burner simulates the addpkg **signed** (§4.5) and shows gas,
+fee, bytes and deposit; the cap it sends is `tools/deploy.sh`'s: 1.5× the
+simulated storage, and where the network parks packages (`params/vm:p:
+code_submission_policy` = `inert`) at least 400 ugnot a source byte and
+5 GNOT. Then the app's own question (`ask`), then the send. Adena v1.24.0
+supports `/vm.m_addpkg` in `DoContract` (read in its source, tag
+`adena-wallet/extension-v1.24.0`: `validateTransactionMessageOfAddPkg`,
+`executor.ts`'s `case '/vm.m_addpkg'`, adena-module's `encodeMessageValue`
+building `MsgAddPackage` with no `type`, and `code-message-static-gas.ts`,
+which signs its own simulation of code since #6088), so with Adena the page
+shows the cap and Adena shows the fee before approval; `unsupported` from
+an older Adena points to gnokey. Not exercised against the live extension.
+Before any of it the page asks, read-only: the policy, `r/sys/names`'
+`IsAuthorizedAddressForNamespace` and `r/sys/cla`'s `HasValidSignature`
+(both on Onyx and mainnet; an absent realm, as on gnodev, means the chain
+skips the check), and what is at the path already. The gnokey fallback
+shows both files with copy buttons and a `-simulate only` command then the
+real one, with the simulated gas (×1.3) and cap when there was a simulation,
+generous estimates (100M gas) when not.
+
+**Status.** `vm/qpkgmeta_json` every 5 s while on its way, every minute once
+live or absent: *Submitted*, *In review* (with the chain's reason and the
+cap), *Live*, *Dropped*, or *Someone else's*. The GPAS boards
+(`gpas.onyx.testnets.gno.land`, `gpas.gno.land`) have a JSON API
+(`/api/packages`, `?path=`) but send no `Access-Control-Allow-Origin` and
+refuse `OPTIONS` (403), so the page links to `<board>/?path=<path>`
+(`Network.gpasUrl`) and fetches nothing from them; `connect-src` is
+unchanged. This browser remembers each submission (path, signer, tx, block,
+SHA-256 of the files) in `localStorage`; a network that parks packages drops
+a byte-identical resubmission silently, so when the exact bytes went to that
+path before, the room's file gains a trailing `// resubmitted N` and the
+page says so.
+
+**Dig.** Once the room is live and listed, a form digs from the Portal Hall
+(`Dig("portalhall", dir, path, back)`, master-signed, cap 1 GNOT): the page
+refuses what the world would (not open, 12 exits, an exit name in use on
+either side, not a word, not the owner's key); the world's one-exit-per-
+builder rule it cannot see answers from the simulation. A room with code
+waits for the stewards; the page says so and offers the Dig when it is
+listed.
+
+**Session.** *Connect a wallet* opens the same chooser as **Play**, titled
+*Connect to build* (`usePlay.startBuilding`, purpose `build`): no dev mock,
+and after connecting no Join or grant dialog and no move; the burner's
+funding step stays.

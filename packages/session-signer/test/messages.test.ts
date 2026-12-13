@@ -1,12 +1,12 @@
 import {
-  MsgCall, MsgCreateSession, MsgRevokeSession, decodeTxMessages, secp256k1PubKeyToAny,
+  MsgAddPackage, MsgCall, MsgCreateSession, MsgRevokeSession, decodeTxMessages, secp256k1PubKeyToAny,
 } from "@gnolang/gno-js-client";
 import { sortedJsonStringify } from "@gnolang/tm2-js-client";
 import { describe, expect, it } from "vitest";
 
 import {
-  MAX_DEPOSIT, MAX_SPEND_PERIOD, adenaKey, aminoMessage, callMessage, encodeMessage, fromBase64, grantMessage, newSessionKey,
-  revokeMessage, signerOf, toBase64, type GrantParams,
+  MAX_DEPOSIT, MAX_SPEND_PERIOD, addPackageMessage, adenaKey, aminoMessage, callMessage, carriesCode, encodeMessage, fromBase64,
+  grantMessage, newSessionKey, revokeMessage, signBytes, signerOf, toBase64, type GrantParams,
 } from "../src/index.ts";
 import type { AdenaMessage } from "../src/types.ts";
 import { MASTER, WORLD } from "./helpers.ts";
@@ -65,6 +65,68 @@ describe("callMessage", () => {
   });
 });
 
+const ROOM = "gno.land/r/nym-warren001/e2e/lantern/v1";
+const gnomod = { name: "gnomod.toml", body: `module = "${ROOM}"\ngno = "0.9"\n` };
+const roomFiles = [gnomod, { name: "lantern.gno", body: "package lantern\n\n// <b>&amp;</b> \u2028 é\nfunc init() {}\n" }];
+
+describe("addPackageMessage", () => {
+  it("is Adena's /vm.m_addpkg shape, with no coins sent and the deposit cap set", () => {
+    const m = addPackageMessage(MASTER, ROOM, "lantern", roomFiles, "5000000ugnot");
+    expect(m).toEqual({
+      type: "/vm.m_addpkg",
+      value: { creator: MASTER, send: "", max_deposit: "5000000ugnot", package: { name: "lantern", path: ROOM, files: roomFiles } },
+    });
+    expect(signerOf(m)).toBe(MASTER);
+    expect(carriesCode(m)).toBe(true);
+    expect(carriesCode(callMessage(MASTER, WORLD, "Do", ["look"]))).toBe(false);
+  });
+
+  it("refuses what the chain would refuse, and bodies JS and Go would sign differently", () => {
+    const ok = { creator: MASTER, path: ROOM, name: "lantern", files: roomFiles, deposit: "5000000ugnot" };
+    const bad: Partial<typeof ok>[] = [
+      { creator: "g1nope" },
+      { path: "gno.land/r/Bad/x" },
+      { path: "example.com/r/x" },
+      { path: "gno.land/r/" },
+      { name: "Lantern" },
+      { name: "1x" },
+      { files: [] },
+      { files: [gnomod, gnomod] },
+      { files: [{ name: "../x.gno", body: "" }] },
+      { files: [{ name: "x.gno", body: "package x\b" }] },
+      { files: [{ name: "x.gno", body: "package x\f" }] },
+      { files: [{ name: "x.gno", body: "package x\u0000" }] },
+      { deposit: "" },
+      { deposit: "5000000" },
+    ];
+    for (const b of bad) {
+      const v = { ...ok, ...b };
+      expect(() => addPackageMessage(v.creator, v.path, v.name, v.files, v.deposit), JSON.stringify(b)).toThrow(RangeError);
+    }
+    // tab, newline and carriage return are fine
+    expect(() => addPackageMessage(MASTER, ROOM, "lantern", [{ name: "a.gno", body: "package lantern\r\n\tx\n" }], "1ugnot")).not.toThrow();
+  });
+
+  it("encodes like gno-js-client's MsgAddPackage, with no package type", () => {
+    const m = addPackageMessage(MASTER, ROOM, "lantern", roomFiles, "5000000ugnot");
+    expect(encodeMessage(m).value).toEqual(MsgAddPackage.encode(MsgAddPackage.create({
+      creator: MASTER, send: "", max_deposit: "5000000ugnot", package: { name: "lantern", path: ROOM, files: roomFiles },
+    })).finish());
+    expect(MsgAddPackage.decode(encodeMessage(m).value).package?.type).toBeUndefined();
+  });
+
+  it("signs Go's escapes for <, >, & and U+2028 inside a file body", () => {
+    const m = addPackageMessage(MASTER, ROOM, "lantern", roomFiles, "5000000ugnot");
+    const bytes = new TextDecoder().decode(signBytes(
+      { msgs: [m], gasWanted: 40_000_000n, feeUgnot: 40_000n, memo: "" }, { chainId: "dev", accountNumber: "1", sequence: "2" },
+    ));
+    expect(bytes).toContain("\\u003cb\\u003e\\u0026amp;\\u003c/b\\u003e \\u2028 é");
+    expect(bytes).toContain('"max_deposit":"5000000ugnot"');
+    expect(bytes).toContain('"send":""');
+    expect(bytes).not.toContain('"type"');
+  });
+});
+
 const samples: [string, AdenaMessage][] = [
   ["m_call", callMessage(MASTER, WORLD, "Do", ["'hi <b>&</b> é"])],
   ["m_call without args", callMessage(MASTER, WORLD, "Leave", [])],
@@ -72,6 +134,7 @@ const samples: [string, AdenaMessage][] = [
   ["create_session", grantMessage(grant)],
   ["create_session without a period", grantMessage({ ...grant, spendPeriodSec: 0 })],
   ["revoke_session", revokeMessage(MASTER, key.pub)],
+  ["addpkg", addPackageMessage(MASTER, ROOM, "lantern", roomFiles, "5000000ugnot")],
 ];
 
 describe("encodeMessage and aminoMessage", () => {

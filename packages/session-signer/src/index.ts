@@ -10,8 +10,8 @@ export {
   normalizeMnemonic, pubKeyFromBase64, type KeyPair,
 } from "./keys.ts";
 export {
-  MAX_ALLOW_PATHS, MAX_SPEND_PERIOD, PUBKEY_SECP256K1, adenaKey, aminoMessage, encodeMessage, grantMessage, revokeMessage,
-  signerOf, type GrantParams,
+  MAX_ALLOW_PATHS, MAX_SPEND_PERIOD, PUBKEY_SECP256K1, adenaKey, addPackageMessage, aminoMessage, carriesCode, encodeMessage,
+  grantMessage, revokeMessage, signerOf, type GrantParams,
 } from "./messages.ts";
 export {
   broadcast, keySigner, priceSpike, retryGasFor, sessionSigner, signBytes, signTx, simulateUnsigned, unconfirmed, unsignedTx, waitForTx,
