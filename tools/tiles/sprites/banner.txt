@@ -1,0 +1,16 @@
+................
+0a999999999999a0
+..0bbbbbbbbb80..
+..0bbbbbbbbb80..
+..0bbbaaaabb80..
+..0bba1111ab80..
+..0bba1111ab80..
+..0bba1661ab80..
+..0bba1aa1ab80..
+..0bbaaaaaab80..
+..0bbbbbbbbb80..
+..0bbbbbbbbb80..
+..0bbbb00bbb80..
+..0bbb0..0bb80..
+..0bb0....0b80..
+..000......000..

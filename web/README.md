@@ -1,0 +1,173 @@
+# Warren web client
+
+The browser client for Warren: walk the world as a ghost, then join with a
+name and play from a terminal under a pixel-art scene. Every command you type
+is a transaction on the Warren world realm (`gno.land/r/nym-warren001/world/v1`).
+The design is in [`docs/design-web.md`](../docs/design-web.md); the signing
+library is [`packages/session-signer`](../packages/session-signer).
+
+## Run it locally
+
+Needs Node 22+, Go, `gnodev` / `gnokey` in `$(go env GOPATH)/bin`, bash and
+`jq` (for `tools/launch.sh`).
+
+```sh
+npm install                      # at the repo root (npm workspaces)
+
+# 1. a local chain with the Warren launched on it as on a real network
+#    (tools/launch.sh), the e2e test rooms, a few players and a little
+#    history (Ctrl+C stops it)
+WARREN_RPC_PORT=26657 WARREN_WEB_PORT=8888 npm run node:dev -w @warren/web
+
+# 2. the app against it (another terminal)
+VITE_WARREN_NETWORK=local npm run dev -w @warren/web
+# → http://127.0.0.1:5181
+```
+
+`node:dev` signs with gnodev's public `test1` key, so it is for local chains
+only. It starts gnodev outside the repository with only the example packages
+Warren imports, then runs `tools/launch.sh -n local -k test1 -T` against it
+(test1 is the launch key: the world's admin, the first steward and the owner
+of every launch room), so the local world has the launch's rooms, ways,
+spawn (the commons) and governance (the stewards). Then, as a builder and the
+stewards would, it deploys the e2e test rooms (`e2e/realms`), lists them by
+the stewards' vote, digs their portals in the portal hall (east: the lab,
+west: the hog's larder, mirror: the liar's nook) and unlists the crash room
+behind the lab; and it joins six players who play a little, the launch quest
+included. It prints where it left the seeded players' keys (`players.json`)
+and the launch's log (`launch.log`).
+
+To play locally with Adena, add the local network in Adena (chain ID `dev`,
+RPC `http://127.0.0.1:26657`), or just press **Connect Adena**: Warren asks
+Adena to add and switch to it. Fund your Adena account from `test1`:
+
+```sh
+gnokey maketx send -to <your g1 address> -send 50000000ugnot -gas-fee 10000ugnot \
+  -gas-wanted 5000000 -broadcast -chainid dev -remote 127.0.0.1:26657 test1
+```
+
+**Play on testnet without a wallet** works locally too: it shows a fresh
+address; send it a few GNOT from `test1` the same way and it joins.
+
+## Configure the network
+
+The build talks to one network, chosen at build time:
+
+| variable | default | meaning |
+| --- | --- | --- |
+| `VITE_WARREN_NETWORK` | `onyx` (`local` in `vite dev`) | `onyx` (chain `onyx-1`) or `local` (chain `dev`) |
+| `VITE_RPC_URL` | Onyx: `https://rpc.onyx.testnets.gno.land:443`; local: `http://127.0.0.1:26657` | JSON-RPC endpoint (reads, simulation, broadcast) |
+| `VITE_GNOWEB_URL` | Onyx: `https://onyx.testnets.gno.land`; local: `http://127.0.0.1:8888` | links to room source and gnoweb pages |
+| `WARREN_APP_PORT` | `5181` | port of `vite dev` / `vite preview` |
+
+Dev builds also accept `?net=local` or `?net=onyx`. Production builds carry a
+Content-Security-Policy `<meta>` whose `connect-src` is the RPC origin (plus
+the Onyx indexer), with Trusted Types required; if you proxy the RPC, set
+`VITE_RPC_URL` to the proxy. The build also writes `dist/_headers`
+(Netlify / Cloudflare Pages format): the same CSP as a header with
+`frame-ancestors 'none'`, `X-Frame-Options: DENY`, `nosniff`,
+`Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy: same-origin`
+and a `Permissions-Policy`. Other hosts should send those headers
+themselves; `vite preview` sends them. Inside another page's frame the app
+stays look-only.
+`npm run build` fails when the first paint grows past 160 KB of gzipped JS or
+the lazily loaded play chunk past 130 KB.
+
+## The session model
+
+Ghosts need nothing: rooms, the map and profiles are read-only queries.
+
+To play, **Play** offers three ways in:
+
+- **Connect Adena** (recommended). Warren connects (`AddEstablish`), puts Adena
+  on its network (`SwitchNetwork`, `AddNetwork` if Adena lacks it), and opens
+  **Join**. The Join dialog shows what joining costs before anything is
+  signed (the storage deposit, refunded when you leave, plus gas), then asks
+  Adena for **one approval** of a single transaction holding `Join(name)` and
+  `/auth.m_create_session`. The session key is made in this browser and kept
+  encrypted in IndexedDB (aside while the grant is out, as this browser's
+  session once it lands; this is no protection against anyone who can copy
+  the browser profile or run code in the page, see
+  `docs/design-web.md` §4.2), and can
+  only call the world realm (`allow_paths: ["vm/exec:gno.land/r/nym-warren001/world/v1"]`),
+  spend at most a daily allowance (default 5 GNOT, refilled every 86400 s)
+  and stops at its expiry (default 7 days). From then on commands are signed
+  by the session key: no pop-ups.
+- **Play on testnet without a wallet** (a burner). A throwaway key made in
+  this browser, funded from the faucet (or from `test1` locally). It signs
+  everything itself. Its 24 words can be revealed in the session panel.
+- **Keep looking around**.
+
+Every command is simulated first (free, so refusals cost nothing; the
+simulation is unsigned, so a node can never broadcast it), then signed with
+gas at the simulated amount × 1.2 + 500k and `max_deposit: "500000ugnot"`,
+and never at a fee over 0.25 GNOT (a session command) or when the chain's gas
+price is over 10× its floor; the terminal prints what the world said and a
+receipt (time, fee, bytes stored, and `main key` when Adena signed it). A
+command whose answer is lost reads `sent · unconfirmed` and the terminal
+keeps looking for it for two minutes; it is never reported as not sent.
+
+A line that looks like a recovery phrase (12 or more BIP-39 words in a row)
+or a raw private key (64 hex digits) is refused at the prompt: never sent,
+echoed or kept in history.
+
+Some things a session key must not do, and the world refuses them from one:
+`give` and `drop`, tipping and leaving go to Adena for an approval each, and
+the terminal says so first: *Needs your wallet: give and drop need your main key: a session key
+could give away what you hold.*
+
+The top bar's chip shows the session: `● 4.63 GNOT left today · 6d 23h`
+(gold when low, ember when it cannot play). It opens the session panel:
+what is left, when it refills and expires, the raw grant as the chain holds
+it, **Renew** (a new key and limits; the old one is revoked in the same
+approval, together with any other live session of this world, such as one
+whose key another browser holds or this one lost), **Revoke** (one approval;
+*Revoke all (n)* when the chain holds sessions of this world this browser has
+no key for), wallet mode (Adena approves every command), **Disconnect** (keeps
+the key here unless *Also revoke* landed) and **Leave the Warren**.
+
+When the session expires, is revoked elsewhere, or runs out, commands stop
+with a plain message and a **Renew** link: Warren never quietly falls back to
+asking Adena for every command. If Adena cannot make sessions, Join takes two
+approvals and Warren switches to wallet mode.
+
+## Tests
+
+```sh
+npm test -w @warren/web          # vitest: parsing, routing, the session manager, Adena adapter, errors
+npm run lint -w @warren/web      # eslint (strict, type-checked), tsc, and a check for HTML sinks
+npm run e2e -w @warren/web       # Playwright against a fresh gnodev (started and stopped by the run)
+```
+
+The e2e run starts gnodev on `WARREN_E2E_RPC_PORT` / `WARREN_E2E_WEB_PORT`
+(default 29757 / 9788) and the app on `WARREN_APP_PORT` (5181), launches and
+seeds the world as `node:dev` does (about a minute), and runs headless
+Chromium:
+
+- `ghost.spec.ts`: landing in the spawn (the commons), walking, ghost
+  commands, unlisted rooms, hostile text, the rooms' narration, scene parity,
+  the map, a journey with a lift, accessibility.
+- `session.spec.ts`: the Adena path with `window.adena` played by a local key
+  (`e2e/support/adena-mock.ts`, Adena's response shapes, broadcast with
+  `broadcast_tx_sync`): connect (add and switch network), Join and grant in
+  one approval, session play with no further approvals, a room verb,
+  `drop` through Adena, the deposit cap, a session revoked elsewhere and
+  renewed, an expired session, revoke, an Adena too old for sessions, and
+  axe on the play dialogs.
+- `burner.spec.ts`: instant play, funded from `test1`.
+- `play.spec.ts`: the pipeline with the dev mock wallet (gnokey as a seeded
+  player), the world's did-you-mean refusal, and two players in the commons:
+  one hears the other's wish live as the room's narration, and nobody hears
+  their own.
+- `hardening.spec.ts`: a hostile test room (`e2e/realms/liar`): an exit
+  named `clear` walked by its doorway and its token, the room's panics dressed
+  as the world's and the chain's words shown as the room's with nothing to
+  click, its narration dressed as a player's speech, a solve and a title
+  shown as the room's; a recovery phrase and a raw key refused at the
+  prompt; Tab leaving the prompt; the app inside a frame (look-only).
+- `shots.spec.ts`, `play-shots.spec.ts`: screenshots at 1280 and 390 wide,
+  only when `WARREN_SHOTS_DIR` is set.
+
+If a node already answers on the e2e port, the run reuses it and needs
+`WARREN_KEYS_DIR` pointing at its keys (from `npm run node:dev`). No test or
+script ever broadcasts to Onyx or mainnet.

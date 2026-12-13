@@ -1,0 +1,69 @@
+/* Warren's lantern-lit burrow (docs/design-web.md §5): the sprites' 16
+   colours in contrast-checked roles, Departure Mono on its 11 px grid, every
+   size a multiple of 2 px. */
+
+@font-face {
+  font-family: "Departure Mono";
+  src: url("/fonts/DepartureMono-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --ink: #14101a;
+  --shadow: #2b2233;
+  --dstone: #4a3b45;
+  --stone: #6e5e5c;
+  --lstone: #9a8a7c;
+  --parch: #d9c9a8;
+  --white: #fff4d6;
+  --dwood: #5a3a26;
+  --wood: #8b5a33;
+  --brass: #c08a4a;
+  --gold: #f2b84b;
+  --ember: #e0603a;
+  --dmoss: #2f5a3a;
+  --moss: #5f9a4e;
+  --night: #2c4a7a;
+  --crystal: #7fb8d8;
+
+  --font-pixel: "Departure Mono", ui-monospace, Menlo, Consolas, monospace;
+  --font-plain: ui-monospace, Menlo, Consolas, "Liberation Mono", monospace;
+  --font-term: var(--font-pixel);
+
+  /* Departure Mono's grid: 11 px and its multiples (×1.5 below 1440 px) */
+  --t-micro: 11px;
+  --t-body: 16.5px;
+  --t-term: 16.5px;
+  --t-title: 22px;
+  --t-big: 33px;
+  --lh-term: 1.45;
+
+  --topbar-h: 56px;
+  --side-w: 320px;
+  --gap: 16px;
+  --step: 4px; /* stepped corner */
+
+  color-scheme: dark;
+}
+
+@media (min-width: 1440px) and (min-height: 860px) {
+  :root {
+    --t-term: 22px;
+    --lh-term: 1.4;
+  }
+}
+
+@media (max-width: 767px) {
+  :root {
+    --topbar-h: 52px;
+    --gap: 8px;
+    --t-term: 16.5px;
+  }
+}
+
+.plain-terminal {
+  --font-term: var(--font-plain);
+  --t-term: 16px;
+}

@@ -1,0 +1,16 @@
+0 #14101a ink (outlines, void)
+1 #2b2233 deep shadow
+2 #4a3b45 dark stone
+3 #6e5e5c stone
+4 #9a8a7c light stone
+5 #d9c9a8 parchment / highlight
+6 #fff4d6 warm white (light cores)
+7 #5a3a26 dark wood
+8 #8b5a33 wood
+9 #c08a4a light wood / brass
+a #f2b84b lantern gold
+b #e0603a ember
+c #2f5a3a dark moss
+d #5f9a4e moss / leaf
+e #2c4a7a night blue
+f #7fb8d8 crystal / sky

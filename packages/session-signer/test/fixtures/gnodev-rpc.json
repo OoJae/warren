@@ -1,0 +1,1703 @@
+{
+ "_note": "Raw JSON-RPC exchanges recorded on a local gnodev (gno v1.8.1, chain-id dev) by driving this package; throwaway keys. 'exchanges' are request/response pairs per scenario, 'broadcasts' raw broadcast_tx_commit responses.",
+ "exchanges": {
+  "status": [
+   {
+    "request": {
+     "jsonrpc": "2.0",
+     "id": 2,
+     "method": "status",
+     "params": {}
+    },
+    "response": {
+     "jsonrpc": "2.0",
+     "id": 2,
+     "result": {
+      "node_info": {
+       "version_set": [
+        {
+         "Name": "abci",
+         "Version": "v1.0.0-rc.0",
+         "Optional": false
+        },
+        {
+         "Name": "app",
+         "Version": "",
+         "Optional": false
+        },
+        {
+         "Name": "bft",
+         "Version": "v1.0.0-rc.0",
+         "Optional": false
+        },
+        {
+         "Name": "blockchain",
+         "Version": "v1.0.0-rc.0",
+         "Optional": false
+        },
+        {
+         "Name": "p2p",
+         "Version": "v1.0.0-rc.0",
+         "Optional": false
+        }
+       ],
+       "net_address": "g1j688fz5yga8vwk3m3xskx7jj7n9jyfhxrk6jm5@127.0.0.1:0",
+       "network": "dev",
+       "software": "",
+       "version": "v1.0.0-rc.0",
+       "channels": "QCAhIiMw",
+       "moniker": "localhost",
+       "other": {
+        "tx_index": "off",
+        "rpc_address": "tcp://127.0.0.1:51389"
+       }
+      },
+      "sync_info": {
+       "latest_block_hash": "ZO0TIRuxhIn/C8D1A2pkWoAPG9idJzOCg1rRVbkbULM=",
+       "latest_app_hash": "Xc4nTIyoAGEnEX/uKVHFyHnd+VV9Gwd3KYJlFwP21YE=",
+       "latest_block_height": "46",
+       "latest_block_time": "2026-12-03T04:12:26.349241Z",
+       "catching_up": false
+      },
+      "validator_info": {
+       "address": "g1t9eepc5snj3pt5dpvwsuufawlau5wd7wuj4xkk",
+       "pub_key": {
+        "@type": "/tm.PubKeyEd25519",
+        "value": "7F4rAnu7Dai9REJoYMIsu8z9BuPYITAOlyh7ilu6dBc="
+       },
+       "voting_power": "10"
+      },
+      "build_version": "develop"
+     }
+    }
+   }
+  ],
+  "gasprice": [
+   {
+    "request": {
+     "jsonrpc": "2.0",
+     "id": 3,
+     "method": "abci_query",
+     "params": {
+      "path": "auth/gasprice",
+      "data": ""
+     }
+    },
+    "response": {
+     "jsonrpc": "2.0",
+     "id": 3,
+     "result": {
+      "response": {
+       "ResponseBase": {
+        "Error": null,
+        "Data": "ewogICJnYXMiOiAiMTAwMCIsCiAgInByaWNlIjogIjF1Z25vdCIKfQ==",
+        "Events": null,
+        "Log": "",
+        "Info": ""
+       },
+       "Key": null,
+       "Value": null,
+       "Proof": null,
+       "Height": "0"
+      }
+     }
+    }
+   }
+  ],
+  "account": [
+   {
+    "request": {
+     "jsonrpc": "2.0",
+     "id": 4,
+     "method": "abci_query",
+     "params": {
+      "path": "auth/accounts/g1verscrgkazd6y3cmw60l5hyvq2tcau2gwyugz0",
+      "data": ""
+     }
+    },
+    "response": {
+     "jsonrpc": "2.0",
+     "id": 4,
+     "result": {
+      "response": {
+       "ResponseBase": {
+        "Error": null,
+        "Data": "ewogICJCYXNlQWNjb3VudCI6IHsKICAgICJhZGRyZXNzIjogImcxdmVyc2NyZ2themQ2eTNjbXc2MGw1aHl2cTJ0Y2F1Mmd3eXVnejAiLAogICAgImNvaW5zIjogIjMwMDAwMDAwdWdub3QiLAogICAgInB1YmxpY19rZXkiOiBudWxsLAogICAgImFjY291bnRfbnVtYmVyIjogIjYwIiwKICAgICJzZXF1ZW5jZSI6ICIwIgogIH0sCiAgImF0dHJpYnV0ZXMiOiAiMCIKfQ==",
+        "Events": null,
+        "Log": "",
+        "Info": ""
+       },
+       "Key": null,
+       "Value": null,
+       "Proof": null,
+       "Height": "0"
+      }
+     }
+    }
+   }
+  ],
+  "account-missing": [
+   {
+    "request": {
+     "jsonrpc": "2.0",
+     "id": 5,
+     "method": "abci_query",
+     "params": {
+      "path": "auth/accounts/g1kzguup246tfsek05m2z2zsgh9yu7zdpdrucgxx",
+      "data": ""
+     }
+    },
+    "response": {
+     "jsonrpc": "2.0",
+     "id": 5,
+     "result": {
+      "response": {
+       "ResponseBase": {
+        "Error": null,
+        "Data": "bnVsbA==",
+        "Events": null,
+        "Log": "",
+        "Info": ""
+       },
+       "Key": null,
+       "Value": null,
+       "Proof": null,
+       "Height": "0"
+      }
+     }
+    }
+   }
+  ],
+  "master-join-and-grant": [
+   {
+    "request": {
+     "jsonrpc": "2.0",
+     "id": 7,
+     "method": "abci_query",
+     "params": {
+      "path": "auth/accounts/g1verscrgkazd6y3cmw60l5hyvq2tcau2gwyugz0",
+      "data": ""
+     }
+    },
+    "response": {
+     "jsonrpc": "2.0",
+     "id": 7,
+     "result": {
+      "response": {
+       "ResponseBase": {
+        "Error": null,
+        "Data": "ewogICJCYXNlQWNjb3VudCI6IHsKICAgICJhZGRyZXNzIjogImcxdmVyc2NyZ2themQ2eTNjbXc2MGw1aHl2cTJ0Y2F1Mmd3eXVnejAiLAogICAgImNvaW5zIjogIjMwMDAwMDAwdWdub3QiLAogICAgInB1YmxpY19rZXkiOiBudWxsLAogICAgImFjY291bnRfbnVtYmVyIjogIjYwIiwKICAgICJzZXF1ZW5jZSI6ICIwIgogIH0sCiAgImF0dHJpYnV0ZXMiOiAiMCIKfQ==",
+        "Events": null,
+        "Log": "",
+        "Info": ""
+       },
+       "Key": null,
+       "Value": null,
+       "Proof": null,
+       "Height": "0"
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "jsonrpc": "2.0",
+     "id": 8,
+     "method": "abci_query",
+     "params": {
+      "path": "auth/gasprice",
+      "data": ""
+     }
+    },
+    "response": {
+     "jsonrpc": "2.0",
+     "id": 8,
+     "result": {
+      "response": {
+       "ResponseBase": {
+        "Error": null,
+        "Data": "ewogICJnYXMiOiAiMTAwMCIsCiAgInByaWNlIjogIjF1Z25vdCIKfQ==",
+        "Events": null,
+        "Log": "",
+        "Info": ""
+       },
+       "Key": null,
+       "Value": null,
+       "Proof": null,
+       "Height": "0"
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "jsonrpc": "2.0",
+     "id": 9,
+     "method": "abci_query",
+     "params": {
+      "path": ".app/simulate",
+      "data": "CngKCi92bS5tX2NhbGwSagooZzF2ZXJzY3Jna2F6ZDZ5M2NtdzYwbDVoeXZxMnRjYXUyZ3d5dWd6MBoLNTAwMDAwdWdub3QiIWduby5sYW5kL3IvbnltLXdhcnJlbjAwMS93b3JsZC92MSoESm9pbjIIY2FwNjc1MDQKxAEKFi9hdXRoLm1fY3JlYXRlX3Nlc3Npb24SqQEKKGcxdmVyc2NyZ2themQ2eTNjbXc2MGw1aHl2cTJ0Y2F1Mmd3eXVnejASOgoTL3RtLlB1YktleVNlY3AyNTZrMRIjCiECp43z/6Zr2uM3htLbkUfM8W8C/GltqAGxWN5jlXMBOmcY1JrRsQ0iKXZtL2V4ZWM6Z25vLmxhbmQvci9ueW0td2FycmVuMDAxL3dvcmxkL3YxKgw1MDAwMDAwdWdub3QwgMYKEhEIgNClTBIKODAwMDB1Z25vdBp+CjoKEy90bS5QdWJLZXlTZWNwMjU2azESIwohAxpebSOTTCSZpjwknyf5RlJrtSCdRORvYtWGyoiBDuVdEkDvNM0AiMLImtLRpEGtEnIZLknRNUyc1TMx+nBm/7G3eW6PxVd7BUP+F8pt+oerEisz0mBhdTDcj1ceEJ3Oq804"
+     }
+    },
+    "response": {
+     "jsonrpc": "2.0",
+     "id": 9,
+     "result": {
+      "response": {
+       "ResponseBase": {
+        "Error": null,
+        "Data": null,
+        "Events": null,
+        "Log": "",
+        "Info": ""
+       },
+       "Key": null,
+       "Value": "CucFEoQDKCJXZWxjb21lIHRvIHRoZSBXYXJyZW4sIGNhcDY3NTA0IVxuPT0gVGhlIFRocmVzaG9sZCA9PVxuQSByb3VuZCBoYWxsIG9mIHdvcm4gc3RvbmUsIHdhcm0gd2l0aCB0b3JjaGxpZ2h0LCB3aGVyZSBldmVyeSB0cmF2ZWxsZXIgZmlyc3QgYXJyaXZlcy4gSXRzIGRvb3JzIGxlYWQgdG8gcm9vbXMgdGhhdCBvdGhlciBwbGF5ZXJzIGhhdmUgYnVpbHQuIFdhbGsgdGhyb3VnaCBvbmUgd2l0aCBuLCBzLCBlIG9yIHcuIFR5cGUgbG9vayB0byBzZWUgd2hlcmUgeW91IGFyZSwgJ2hlbGxvIHRvIGdyZWV0IHdob2V2ZXIgaXMgaGVyZSwgYW5kIGhlbHAgZm9yIGV2ZXJ5dGhpbmcgZWxzZS5cbkV4aXRzOiBub25lXG56ZWQ5ODAgc2F5czogaGVsbG8gZnJvbSBteSBzaWduZXIiIHN0cmluZykKChpICgkvdG0uRXZlbnQSOwoESm9pbhIQCgRuYW1lEghjYXA2NzUwNBohZ25vLmxhbmQvci9ueW0td2FycmVuMDAxL3dvcmxkL3YxGnwKCS90bS5FdmVudBJvCgVFbnRlchIpCgRyb29tEiFnbm8ubGFuZC9yL255bS13YXJyZW4wMDEvd29ybGQvdjESEAoEbmFtZRIIY2FwNjc1MDQSBgoEZnJvbRohZ25vLmxhbmQvci9ueW0td2FycmVuMDAxL3dvcmxkL3YxGk4KFy90bS5TdG9yYWdlRGVwb3NpdEV2ZW50EjMI7CYSCzI0ODYwMHVnbm90GiFnbm8ubGFuZC9yL255bS13YXJyZW4wMDEvd29ybGQvdjEiQ21zZzowLHN1Y2Nlc3M6dHJ1ZSxsb2c6LGV2ZW50czpbXQptc2c6MSxzdWNjZXNzOnRydWUsbG9nOixldmVudHM6W10qAQoQgNClTBjsoJwN",
+       "Proof": null,
+       "Height": "0"
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "jsonrpc": "2.0",
+     "id": 10,
+     "method": "abci_query",
+     "params": {
+      "path": "auth/accounts/g1verscrgkazd6y3cmw60l5hyvq2tcau2gwyugz0",
+      "data": ""
+     }
+    },
+    "response": {
+     "jsonrpc": "2.0",
+     "id": 10,
+     "result": {
+      "response": {
+       "ResponseBase": {
+        "Error": null,
+        "Data": "ewogICJCYXNlQWNjb3VudCI6IHsKICAgICJhZGRyZXNzIjogImcxdmVyc2NyZ2themQ2eTNjbXc2MGw1aHl2cTJ0Y2F1Mmd3eXVnejAiLAogICAgImNvaW5zIjogIjMwMDAwMDAwdWdub3QiLAogICAgInB1YmxpY19rZXkiOiBudWxsLAogICAgImFjY291bnRfbnVtYmVyIjogIjYwIiwKICAgICJzZXF1ZW5jZSI6ICIwIgogIH0sCiAgImF0dHJpYnV0ZXMiOiAiMCIKfQ==",
+        "Events": null,
+        "Log": "",
+        "Info": ""
+       },
+       "Key": null,
+       "Value": null,
+       "Proof": null,
+       "Height": "0"
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "jsonrpc": "2.0",
+     "id": 11,
+     "method": "broadcast_tx_commit",
+     "params": {
+      "tx": "CngKCi92bS5tX2NhbGwSagooZzF2ZXJzY3Jna2F6ZDZ5M2NtdzYwbDVoeXZxMnRjYXUyZ3d5dWd6MBoLNTAwMDAwdWdub3QiIWduby5sYW5kL3IvbnltLXdhcnJlbjAwMS93b3JsZC92MSoESm9pbjIIY2FwNjc1MDQKxAEKFi9hdXRoLm1fY3JlYXRlX3Nlc3Npb24SqQEKKGcxdmVyc2NyZ2themQ2eTNjbXc2MGw1aHl2cTJ0Y2F1Mmd3eXVnejASOgoTL3RtLlB1YktleVNlY3AyNTZrMRIjCiECp43z/6Zr2uM3htLbkUfM8W8C/GltqAGxWN5jlXMBOmcY1JrRsQ0iKXZtL2V4ZWM6Z25vLmxhbmQvci9ueW0td2FycmVuMDAxL3dvcmxkL3YxKgw1MDAwMDAwdWdub3QwgMYKEhEIkN+rEBIKMTcxMzZ1Z25vdBp+CjoKEy90bS5QdWJLZXlTZWNwMjU2azESIwohAxpebSOTTCSZpjwknyf5RlJrtSCdRORvYtWGyoiBDuVdEkC/9rXBBqRMKg7h8yDDoCOR5Rg5XSo5dbN8mtFG3fNQxXr+aHf0JRN8HAn38HcFsNy2klop28VNCuNOsCXHJfs6IiV3YXJyZW46IGpvaW4gYW5kIGdyYW50IGEgcGxheSBzZXNzaW9u"
+     }
+    },
+    "response": {
+     "jsonrpc": "2.0",
+     "id": 11,
+     "result": {
+      "check_tx": {
+       "ResponseBase": {
+        "Error": null,
+        "Data": null,
+        "Events": null,
+        "Log": "",
+        "Info": ""
+       },
+       "GasWanted": "17135560",
+       "GasUsed": "624912"
+      },
+      "deliver_tx": {
+       "ResponseBase": {
+        "Error": null,
+        "Data": "KCJXZWxjb21lIHRvIHRoZSBXYXJyZW4sIGNhcDY3NTA0IVxuPT0gVGhlIFRocmVzaG9sZCA9PVxuQSByb3VuZCBoYWxsIG9mIHdvcm4gc3RvbmUsIHdhcm0gd2l0aCB0b3JjaGxpZ2h0LCB3aGVyZSBldmVyeSB0cmF2ZWxsZXIgZmlyc3QgYXJyaXZlcy4gSXRzIGRvb3JzIGxlYWQgdG8gcm9vbXMgdGhhdCBvdGhlciBwbGF5ZXJzIGhhdmUgYnVpbHQuIFdhbGsgdGhyb3VnaCBvbmUgd2l0aCBuLCBzLCBlIG9yIHcuIFR5cGUgbG9vayB0byBzZWUgd2hlcmUgeW91IGFyZSwgJ2hlbGxvIHRvIGdyZWV0IHdob2V2ZXIgaXMgaGVyZSwgYW5kIGhlbHAgZm9yIGV2ZXJ5dGhpbmcgZWxzZS5cbkV4aXRzOiBub25lXG56ZWQ5ODAgc2F5czogaGVsbG8gZnJvbSBteSBzaWduZXIiIHN0cmluZykKCg==",
+        "Events": [
+         {
+          "@type": "/tm.Event",
+          "type": "Join",
+          "attrs": [
+           {
+            "key": "name",
+            "value": "cap67504"
+           }
+          ],
+          "pkg_path": "gno.land/r/nym-warren001/world/v1"
+         },
+         {
+          "@type": "/tm.Event",
+          "type": "Enter",
+          "attrs": [
+           {
+            "key": "room",
+            "value": "gno.land/r/nym-warren001/world/v1"
+           },
+           {
+            "key": "name",
+            "value": "cap67504"
+           },
+           {
+            "key": "from",
+            "value": ""
+           }
+          ],
+          "pkg_path": "gno.land/r/nym-warren001/world/v1"
+         },
+         {
+          "@type": "/tm.StorageDepositEvent",
+          "bytes_delta": "2486",
+          "fee_delta": "248600ugnot",
+          "pkg_path": "gno.land/r/nym-warren001/world/v1"
+         }
+        ],
+        "Log": "msg:0,success:true,log:,events:[]\nmsg:1,success:true,log:,events:[]",
+        "Info": "\n"
+       },
+       "GasWanted": "17135560",
+       "GasUsed": "13863356"
+      },
+      "hash": "IfL1w66Z42FoI2Zsj4AIJVC4KQmddjIHR5ztp9r3Fyw=",
+      "height": "47"
+     }
+    }
+   }
+  ],
+  "session": [
+   {
+    "request": {
+     "jsonrpc": "2.0",
+     "id": 12,
+     "method": "abci_query",
+     "params": {
+      "path": "auth/accounts/g1verscrgkazd6y3cmw60l5hyvq2tcau2gwyugz0/session/g1y9xth4el2mqlejsw34nlsztzteephqqdxghcp4",
+      "data": ""
+     }
+    },
+    "response": {
+     "jsonrpc": "2.0",
+     "id": 12,
+     "result": {
+      "response": {
+       "ResponseBase": {
+        "Error": null,
+        "Data": "ewogICJCYXNlU2Vzc2lvbkFjY291bnQiOiB7CiAgICAiQmFzZUFjY291bnQiOiB7CiAgICAgICJhZGRyZXNzIjogImcxeTl4dGg0ZWwybXFsZWpzdzM0bmxzenR6dGVlcGhxcWR4Z2hjcDQiLAogICAgICAiY29pbnMiOiAiIiwKICAgICAgInB1YmxpY19rZXkiOiB7CiAgICAgICAgIkB0eXBlIjogIi90bS5QdWJLZXlTZWNwMjU2azEiLAogICAgICAgICJ2YWx1ZSI6ICJBcWVOOC8rbWE5cmpONGJTMjVGSHpQRnZBdnhwYmFnQnNWamVZNVZ6QVRwbiIKICAgICAgfSwKICAgICAgImFjY291bnRfbnVtYmVyIjogIjYxIiwKICAgICAgInNlcXVlbmNlIjogIjAiCiAgICB9LAogICAgIm1hc3Rlcl9hZGRyZXNzIjogImcxdmVyc2NyZ2themQ2eTNjbXc2MGw1aHl2cTJ0Y2F1Mmd3eXVnejAiLAogICAgImV4cGlyZXNfYXQiOiAiMTc5Njg3NTk0NiIsCiAgICAic3BlbmRfbGltaXQiOiAiNTAwMDAwMHVnbm90IiwKICAgICJzcGVuZF9wZXJpb2QiOiAiODY0MDAiLAogICAgInNwZW5kX3Jlc2V0IjogIjE3OTYyNzE4OTQiCiAgfSwKICAiYWxsb3dfcGF0aHMiOiBbCiAgICAidm0vZXhlYzpnbm8ubGFuZC9yL255bS13YXJyZW4wMDEvd29ybGQvdjEiCiAgXQp9",
+        "Events": null,
+        "Log": "",
+        "Info": ""
+       },
+       "Key": null,
+       "Value": null,
+       "Proof": null,
+       "Height": "0"
+      }
+     }
+    }
+   }
+  ],
+  "session-missing": [
+   {
+    "request": {
+     "jsonrpc": "2.0",
+     "id": 13,
+     "method": "abci_query",
+     "params": {
+      "path": "auth/accounts/g1verscrgkazd6y3cmw60l5hyvq2tcau2gwyugz0/session/g1tquvyvay7clr4w4gphcynx0udxknexk38z496u",
+      "data": ""
+     }
+    },
+    "response": {
+     "jsonrpc": "2.0",
+     "id": 13,
+     "result": {
+      "response": {
+       "ResponseBase": {
+        "Error": {
+         "@type": "/std.SessionNotFoundError"
+        },
+        "Data": null,
+        "Events": null,
+        "Log": "--= Error =--\nData: std.SessionNotFoundError{abciError:std.abciError{}}\nMsg Traces:\n    0  gno/tm2/pkg/std/errors.go:157 - session not found\nStack Trace:\n    0  gno/tm2/pkg/errors/errors.go:93\n    1  gno/tm2/pkg/std/errors.go:157\n    2  gno/tm2/pkg/sdk/auth/handler.go:249\n    3  gno/tm2/pkg/sdk/auth/handler.go:219\n    4  gno/tm2/pkg/sdk/auth/handler.go:166\n    5  gno/tm2/pkg/sdk/baseapp.go:641\n    6  gno/tm2/pkg/sdk/baseapp.go:473\n    7  gno/tm2/pkg/bft/abci/client/local_client.go:193\n    8  gno/tm2/pkg/bft/appconn/app_conn.go:144\n    9  gno/tm2/pkg/bft/rpc/core/abci.go:31\n   10  /opt/homebrew/Cellar/go/1.27.0/libexec/src/reflect/value.go:586\n... 16 more lines elided",
+        "Info": ""
+       },
+       "Key": null,
+       "Value": null,
+       "Proof": null,
+       "Height": "0"
+      }
+     }
+    }
+   }
+  ],
+  "sessions": [
+   {
+    "request": {
+     "jsonrpc": "2.0",
+     "id": 14,
+     "method": "abci_query",
+     "params": {
+      "path": "auth/accounts/g1verscrgkazd6y3cmw60l5hyvq2tcau2gwyugz0/sessions",
+      "data": ""
+     }
+    },
+    "response": {
+     "jsonrpc": "2.0",
+     "id": 14,
+     "result": {
+      "response": {
+       "ResponseBase": {
+        "Error": null,
+        "Data": "WwogIHsKICAgICJAdHlwZSI6ICIvZ25vLlNlc3Npb25BY2NvdW50IiwKICAgICJCYXNlU2Vzc2lvbkFjY291bnQiOiB7CiAgICAgICJCYXNlQWNjb3VudCI6IHsKICAgICAgICAiYWRkcmVzcyI6ICJnMXk5eHRoNGVsMm1xbGVqc3czNG5sc3p0enRlZXBocXFkeGdoY3A0IiwKICAgICAgICAiY29pbnMiOiAiIiwKICAgICAgICAicHVibGljX2tleSI6IHsKICAgICAgICAgICJAdHlwZSI6ICIvdG0uUHViS2V5U2VjcDI1NmsxIiwKICAgICAgICAgICJ2YWx1ZSI6ICJBcWVOOC8rbWE5cmpONGJTMjVGSHpQRnZBdnhwYmFnQnNWamVZNVZ6QVRwbiIKICAgICAgICB9LAogICAgICAgICJhY2NvdW50X251bWJlciI6ICI2MSIsCiAgICAgICAgInNlcXVlbmNlIjogIjAiCiAgICAgIH0sCiAgICAgICJtYXN0ZXJfYWRkcmVzcyI6ICJnMXZlcnNjcmdrYXpkNnkzY213NjBsNWh5dnEydGNhdTJnd3l1Z3owIiwKICAgICAgImV4cGlyZXNfYXQiOiAiMTc5Njg3NTk0NiIsCiAgICAgICJzcGVuZF9saW1pdCI6ICI1MDAwMDAwdWdub3QiLAogICAgICAic3BlbmRfcGVyaW9kIjogIjg2NDAwIiwKICAgICAgInNwZW5kX3Jlc2V0IjogIjE3OTYyNzE4OTQiCiAgICB9LAogICAgImFsbG93X3BhdGhzIjogWwogICAgICAidm0vZXhlYzpnbm8ubGFuZC9yL255bS13YXJyZW4wMDEvd29ybGQvdjEiCiAgICBdCiAgfQpd",
+        "Events": null,
+        "Log": "",
+        "Info": ""
+       },
+       "Key": null,
+       "Value": null,
+       "Proof": null,
+       "Height": "0"
+      }
+     }
+    }
+   }
+  ],
+  "simulate-look": [
+   {
+    "request": {
+     "jsonrpc": "2.0",
+     "id": 15,
+     "method": "abci_query",
+     "params": {
+      "path": "auth/accounts/g1verscrgkazd6y3cmw60l5hyvq2tcau2gwyugz0/session/g1y9xth4el2mqlejsw34nlsztzteephqqdxghcp4",
+      "data": ""
+     }
+    },
+    "response": {
+     "jsonrpc": "2.0",
+     "id": 15,
+     "result": {
+      "response": {
+       "ResponseBase": {
+        "Error": null,
+        "Data": "ewogICJCYXNlU2Vzc2lvbkFjY291bnQiOiB7CiAgICAiQmFzZUFjY291bnQiOiB7CiAgICAgICJhZGRyZXNzIjogImcxeTl4dGg0ZWwybXFsZWpzdzM0bmxzenR6dGVlcGhxcWR4Z2hjcDQiLAogICAgICAiY29pbnMiOiAiIiwKICAgICAgInB1YmxpY19rZXkiOiB7CiAgICAgICAgIkB0eXBlIjogIi90bS5QdWJLZXlTZWNwMjU2azEiLAogICAgICAgICJ2YWx1ZSI6ICJBcWVOOC8rbWE5cmpONGJTMjVGSHpQRnZBdnhwYmFnQnNWamVZNVZ6QVRwbiIKICAgICAgfSwKICAgICAgImFjY291bnRfbnVtYmVyIjogIjYxIiwKICAgICAgInNlcXVlbmNlIjogIjAiCiAgICB9LAogICAgIm1hc3Rlcl9hZGRyZXNzIjogImcxdmVyc2NyZ2themQ2eTNjbXc2MGw1aHl2cTJ0Y2F1Mmd3eXVnejAiLAogICAgImV4cGlyZXNfYXQiOiAiMTc5Njg3NTk0NiIsCiAgICAic3BlbmRfbGltaXQiOiAiNTAwMDAwMHVnbm90IiwKICAgICJzcGVuZF9wZXJpb2QiOiAiODY0MDAiLAogICAgInNwZW5kX3Jlc2V0IjogIjE3OTYyNzE4OTQiCiAgfSwKICAiYWxsb3dfcGF0aHMiOiBbCiAgICAidm0vZXhlYzpnbm8ubGFuZC9yL255bS13YXJyZW4wMDEvd29ybGQvdjEiCiAgXQp9",
+        "Events": null,
+        "Log": "",
+        "Info": ""
+       },
+       "Key": null,
+       "Value": null,
+       "Proof": null,
+       "Height": "0"
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "jsonrpc": "2.0",
+     "id": 16,
+     "method": "status",
+     "params": {}
+    },
+    "response": {
+     "jsonrpc": "2.0",
+     "id": 16,
+     "result": {
+      "node_info": {
+       "version_set": [
+        {
+         "Name": "abci",
+         "Version": "v1.0.0-rc.0",
+         "Optional": false
+        },
+        {
+         "Name": "app",
+         "Version": "",
+         "Optional": false
+        },
+        {
+         "Name": "bft",
+         "Version": "v1.0.0-rc.0",
+         "Optional": false
+        },
+        {
+         "Name": "blockchain",
+         "Version": "v1.0.0-rc.0",
+         "Optional": false
+        },
+        {
+         "Name": "p2p",
+         "Version": "v1.0.0-rc.0",
+         "Optional": false
+        }
+       ],
+       "net_address": "g1j688fz5yga8vwk3m3xskx7jj7n9jyfhxrk6jm5@127.0.0.1:0",
+       "network": "dev",
+       "software": "",
+       "version": "v1.0.0-rc.0",
+       "channels": "QCAhIiMw",
+       "moniker": "localhost",
+       "other": {
+        "tx_index": "off",
+        "rpc_address": "tcp://127.0.0.1:51389"
+       }
+      },
+      "sync_info": {
+       "latest_block_hash": "CxfGM5677QnJtdyQq0jfwDFz6/i0autumdFUR14zpj0=",
+       "latest_app_hash": "3f+cbJAKmgDD+33vPg50cagvUDNfPaDxO85U/x+ERek=",
+       "latest_block_height": "47",
+       "latest_block_time": "2026-12-03T04:24:54.312871Z",
+       "catching_up": false
+      },
+      "validator_info": {
+       "address": "g1t9eepc5snj3pt5dpvwsuufawlau5wd7wuj4xkk",
+       "pub_key": {
+        "@type": "/tm.PubKeyEd25519",
+        "value": "7F4rAnu7Dai9REJoYMIsu8z9BuPYITAOlyh7ilu6dBc="
+       },
+       "voting_power": "10"
+      },
+      "build_version": "develop"
+     }
+    }
+   },
+   {
+    "request": {
+     "jsonrpc": "2.0",
+     "id": 17,
+     "method": "abci_query",
+     "params": {
+      "path": "auth/gasprice",
+      "data": ""
+     }
+    },
+    "response": {
+     "jsonrpc": "2.0",
+     "id": 17,
+     "result": {
+      "response": {
+       "ResponseBase": {
+        "Error": null,
+        "Data": "ewogICJnYXMiOiAiMTAwMCIsCiAgInByaWNlIjogIjF1Z25vdCIKfQ==",
+        "Events": null,
+        "Log": "",
+        "Info": ""
+       },
+       "Key": null,
+       "Value": null,
+       "Proof": null,
+       "Height": "0"
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "jsonrpc": "2.0",
+     "id": 18,
+     "method": "abci_query",
+     "params": {
+      "path": ".app/simulate",
+      "data": "CnIKCi92bS5tX2NhbGwSZAooZzF2ZXJzY3Jna2F6ZDZ5M2NtdzYwbDVoeXZxMnRjYXUyZ3d5dWd6MBoLNTAwMDAwdWdub3QiIWduby5sYW5kL3IvbnltLXdhcnJlbjAwMS93b3JsZC92MSoCRG8yBGxvb2sSEQiA0KVMEgo4MDAwMHVnbm90GqgBCjoKEy90bS5QdWJLZXlTZWNwMjU2azESIwohAqeN8/+ma9rjN4bS25FHzPFvAvxpbagBsVjeY5VzATpnEkBAzixXV7vIEFYXlS0F3ae0wQYOcpe36uHgkX0huOftUByI6WeTokWg/KQfi7en1np9/kAfo4LnC9Iu5rxyQK5dGihnMXk5eHRoNGVsMm1xbGVqc3czNG5sc3p0enRlZXBocXFkeGdoY3A0"
+     }
+    },
+    "response": {
+     "jsonrpc": "2.0",
+     "id": 18,
+     "result": {
+      "response": {
+       "ResponseBase": {
+        "Error": null,
+        "Data": null,
+        "Events": null,
+        "Log": "",
+        "Info": ""
+       },
+       "Key": null,
+       "Value": "CrIDEr8CKCI9PSBUaGUgVGhyZXNob2xkID09XG5BIHJvdW5kIGhhbGwgb2Ygd29ybiBzdG9uZSwgd2FybSB3aXRoIHRvcmNobGlnaHQsIHdoZXJlIGV2ZXJ5IHRyYXZlbGxlciBmaXJzdCBhcnJpdmVzLiBJdHMgZG9vcnMgbGVhZCB0byByb29tcyB0aGF0IG90aGVyIHBsYXllcnMgaGF2ZSBidWlsdC4gV2FsayB0aHJvdWdoIG9uZSB3aXRoIG4sIHMsIGUgb3Igdy4gVHlwZSBsb29rIHRvIHNlZSB3aGVyZSB5b3UgYXJlLCAnaGVsbG8gdG8gZ3JlZXQgd2hvZXZlciBpcyBoZXJlLCBhbmQgaGVscCBmb3IgZXZlcnl0aGluZyBlbHNlLlxuRXhpdHM6IG5vbmUiIHN0cmluZykKChpLChcvdG0uU3RvcmFnZURlcG9zaXRFdmVudBIwCCQSCTE4MDB1Z25vdBohZ25vLmxhbmQvci9ueW0td2FycmVuMDAxL3dvcmxkL3YxIiFtc2c6MCxzdWNjZXNzOnRydWUsbG9nOixldmVudHM6W10QgNClTBig/bsJ",
+       "Proof": null,
+       "Height": "0"
+      }
+     }
+    }
+   }
+  ],
+  "send-look": [
+   {
+    "request": {
+     "jsonrpc": "2.0",
+     "id": 19,
+     "method": "broadcast_tx_commit",
+     "params": {
+      "tx": "CnIKCi92bS5tX2NhbGwSZAooZzF2ZXJzY3Jna2F6ZDZ5M2NtdzYwbDVoeXZxMnRjYXUyZ3d5dWd6MBoLNTAwMDAwdWdub3QiIWduby5sYW5kL3IvbnltLXdhcnJlbjAwMS93b3JsZC92MSoCRG8yBGxvb2sSEQi0tOsLEgoxMjQxNXVnbm90GqgBCjoKEy90bS5QdWJLZXlTZWNwMjU2azESIwohAqeN8/+ma9rjN4bS25FHzPFvAvxpbagBsVjeY5VzATpnEkCNZDk5Ba+hws8Bo9ySphhuUGbOwPhQeUit5q+I/Pqlk0m0asw8i1aNLB3UcCI7+LZ9CVp6rlZO16apW1B81LMMGihnMXk5eHRoNGVsMm1xbGVqc3czNG5sc3p0enRlZXBocXFkeGdoY3A0"
+     }
+    },
+    "response": {
+     "jsonrpc": "2.0",
+     "id": 19,
+     "result": {
+      "check_tx": {
+       "ResponseBase": {
+        "Error": null,
+        "Data": null,
+        "Events": null,
+        "Log": "",
+        "Info": ""
+       },
+       "GasWanted": "12414234",
+       "GasUsed": "938440"
+      },
+      "deliver_tx": {
+       "ResponseBase": {
+        "Error": null,
+        "Data": "KCI9PSBUaGUgVGhyZXNob2xkID09XG5BIHJvdW5kIGhhbGwgb2Ygd29ybiBzdG9uZSwgd2FybSB3aXRoIHRvcmNobGlnaHQsIHdoZXJlIGV2ZXJ5IHRyYXZlbGxlciBmaXJzdCBhcnJpdmVzLiBJdHMgZG9vcnMgbGVhZCB0byByb29tcyB0aGF0IG90aGVyIHBsYXllcnMgaGF2ZSBidWlsdC4gV2FsayB0aHJvdWdoIG9uZSB3aXRoIG4sIHMsIGUgb3Igdy4gVHlwZSBsb29rIHRvIHNlZSB3aGVyZSB5b3UgYXJlLCAnaGVsbG8gdG8gZ3JlZXQgd2hvZXZlciBpcyBoZXJlLCBhbmQgaGVscCBmb3IgZXZlcnl0aGluZyBlbHNlLlxuRXhpdHM6IG5vbmUiIHN0cmluZykKCg==",
+        "Events": [
+         {
+          "@type": "/tm.StorageDepositEvent",
+          "bytes_delta": "18",
+          "fee_delta": "1800ugnot",
+          "pkg_path": "gno.land/r/nym-warren001/world/v1"
+         }
+        ],
+        "Log": "msg:0,success:true,log:,events:[]",
+        "Info": ""
+       },
+       "GasWanted": "12414234",
+       "GasUsed": "9928528"
+      },
+      "hash": "n/ajp+rbvyiOl9/Q7YOr4o+x837+V0hk6RCRh9jeaAs=",
+      "height": "48"
+     }
+    }
+   }
+  ],
+  "tx-by-hash": [
+   {
+    "request": {
+     "jsonrpc": "2.0",
+     "id": 20,
+     "method": "tx",
+     "params": {
+      "hash": "n/ajp+rbvyiOl9/Q7YOr4o+x837+V0hk6RCRh9jeaAs="
+     }
+    },
+    "response": {
+     "jsonrpc": "2.0",
+     "id": 20,
+     "result": {
+      "hash": "n/ajp+rbvyiOl9/Q7YOr4o+x837+V0hk6RCRh9jeaAs=",
+      "height": "48",
+      "index": 0,
+      "tx_result": {
+       "ResponseBase": {
+        "Error": null,
+        "Data": "KCI9PSBUaGUgVGhyZXNob2xkID09XG5BIHJvdW5kIGhhbGwgb2Ygd29ybiBzdG9uZSwgd2FybSB3aXRoIHRvcmNobGlnaHQsIHdoZXJlIGV2ZXJ5IHRyYXZlbGxlciBmaXJzdCBhcnJpdmVzLiBJdHMgZG9vcnMgbGVhZCB0byByb29tcyB0aGF0IG90aGVyIHBsYXllcnMgaGF2ZSBidWlsdC4gV2FsayB0aHJvdWdoIG9uZSB3aXRoIG4sIHMsIGUgb3Igdy4gVHlwZSBsb29rIHRvIHNlZSB3aGVyZSB5b3UgYXJlLCAnaGVsbG8gdG8gZ3JlZXQgd2hvZXZlciBpcyBoZXJlLCBhbmQgaGVscCBmb3IgZXZlcnl0aGluZyBlbHNlLlxuRXhpdHM6IG5vbmUiIHN0cmluZykKCg==",
+        "Events": [
+         {
+          "@type": "/tm.StorageDepositEvent",
+          "bytes_delta": "18",
+          "fee_delta": "1800ugnot",
+          "pkg_path": "gno.land/r/nym-warren001/world/v1"
+         }
+        ],
+        "Log": "msg:0,success:true,log:,events:[]",
+        "Info": ""
+       },
+       "GasWanted": "12414234",
+       "GasUsed": "9928528"
+      },
+      "tx": "CnIKCi92bS5tX2NhbGwSZAooZzF2ZXJzY3Jna2F6ZDZ5M2NtdzYwbDVoeXZxMnRjYXUyZ3d5dWd6MBoLNTAwMDAwdWdub3QiIWduby5sYW5kL3IvbnltLXdhcnJlbjAwMS93b3JsZC92MSoCRG8yBGxvb2sSEQi0tOsLEgoxMjQxNXVnbm90GqgBCjoKEy90bS5QdWJLZXlTZWNwMjU2azESIwohAqeN8/+ma9rjN4bS25FHzPFvAvxpbagBsVjeY5VzATpnEkCNZDk5Ba+hws8Bo9ySphhuUGbOwPhQeUit5q+I/Pqlk0m0asw8i1aNLB3UcCI7+LZ9CVp6rlZO16apW1B81LMMGihnMXk5eHRoNGVsMm1xbGVqc3czNG5sc3p0enRlZXBocXFkeGdoY3A0"
+     }
+    }
+   }
+  ],
+  "simulate-say": [
+   {
+    "request": {
+     "jsonrpc": "2.0",
+     "id": 21,
+     "method": "abci_query",
+     "params": {
+      "path": ".app/simulate",
+      "data": "CoUBCgovdm0ubV9jYWxsEncKKGcxdmVyc2NyZ2themQ2eTNjbXc2MGw1aHl2cTJ0Y2F1Mmd3eXVnejAaCzUwMDAwMHVnbm90IiFnbm8ubGFuZC9yL255bS13YXJyZW4wMDEvd29ybGQvdjEqAkRvMhcnaGVsbG8gZnJvbSB0aGUgY2FwdHVyZRIRCIDQpUwSCjgwMDAwdWdub3QaqAEKOgoTL3RtLlB1YktleVNlY3AyNTZrMRIjCiECp43z/6Zr2uM3htLbkUfM8W8C/GltqAGxWN5jlXMBOmcSQOnbFYZ72Mbre2hJan2jtFlGYGxMZLXC9Y4bxXtN3nyPbVC41gcXG1D1ULkJoxVy8SXYuU5VEyon7OVfFMRFLEQaKGcxeTl4dGg0ZWwybXFsZWpzdzM0bmxzenR6dGVlcGhxcWR4Z2hjcDQ="
+     }
+    },
+    "response": {
+     "jsonrpc": "2.0",
+     "id": 21,
+     "result": {
+      "response": {
+       "ResponseBase": {
+        "Error": null,
+        "Data": null,
+        "Events": null,
+        "Log": "",
+        "Info": ""
+       },
+       "Key": null,
+       "Value": "CrUCEiwoIllvdSBzYXk6IGhlbGxvIGZyb20gdGhlIGNhcHR1cmUiIHN0cmluZykKChqTAQoJL3RtLkV2ZW50EoUBCgNTYXkSKQoEcm9vbRIhZ25vLmxhbmQvci9ueW0td2FycmVuMDAxL3dvcmxkL3YxEhAKBG5hbWUSCGNhcDY3NTA0Eh4KBHRleHQSFmhlbGxvIGZyb20gdGhlIGNhcHR1cmUaIWduby5sYW5kL3IvbnltLXdhcnJlbjAwMS93b3JsZC92MRpMChcvdG0uU3RvcmFnZURlcG9zaXRFdmVudBIxCIIBEgk2NTAwdWdub3QaIWduby5sYW5kL3IvbnltLXdhcnJlbjAwMS93b3JsZC92MSIhbXNnOjAsc3VjY2Vzczp0cnVlLGxvZzosZXZlbnRzOltdEIDQpUwY4ozsCg==",
+       "Proof": null,
+       "Height": "0"
+      }
+     }
+    }
+   }
+  ],
+  "send-say": [
+   {
+    "request": {
+     "jsonrpc": "2.0",
+     "id": 22,
+     "method": "broadcast_tx_commit",
+     "params": {
+      "tx": "CoUBCgovdm0ubV9jYWxsEncKKGcxdmVyc2NyZ2themQ2eTNjbXc2MGw1aHl2cTJ0Y2F1Mmd3eXVnejAaCzUwMDAwMHVnbm90IiFnbm8ubGFuZC9yL255bS13YXJyZW4wMDEvd29ybGQvdjEqAkRvMhcnaGVsbG8gZnJvbSB0aGUgY2FwdHVyZRIRCNDgvg0SCjE0MTQ2dWdub3QaqAEKOgoTL3RtLlB1YktleVNlY3AyNTZrMRIjCiECp43z/6Zr2uM3htLbkUfM8W8C/GltqAGxWN5jlXMBOmcSQIDkB4YGKdshLeib49IPRK/8/8FjkAd/63WYUGD+A3IhUWBR5n4+5xBIvCJS6/efMbZOtN6eUruA1YkdRhe6eS8aKGcxeTl4dGg0ZWwybXFsZWpzdzM0bmxzenR6dGVlcGhxcWR4Z2hjcDQ="
+     }
+    },
+    "response": {
+     "jsonrpc": "2.0",
+     "id": 22,
+     "result": {
+      "check_tx": {
+       "ResponseBase": {
+        "Error": null,
+        "Data": null,
+        "Events": null,
+        "Log": "",
+        "Info": ""
+       },
+       "GasWanted": "14145576",
+       "GasUsed": "938878"
+      },
+      "deliver_tx": {
+       "ResponseBase": {
+        "Error": null,
+        "Data": "KCJZb3Ugc2F5OiBoZWxsbyBmcm9tIHRoZSBjYXB0dXJlIiBzdHJpbmcpCgo=",
+        "Events": [
+         {
+          "@type": "/tm.Event",
+          "type": "Say",
+          "attrs": [
+           {
+            "key": "room",
+            "value": "gno.land/r/nym-warren001/world/v1"
+           },
+           {
+            "key": "name",
+            "value": "cap67504"
+           },
+           {
+            "key": "text",
+            "value": "hello from the capture"
+           }
+          ],
+          "pkg_path": "gno.land/r/nym-warren001/world/v1"
+         },
+         {
+          "@type": "/tm.StorageDepositEvent",
+          "bytes_delta": "65",
+          "fee_delta": "6500ugnot",
+          "pkg_path": "gno.land/r/nym-warren001/world/v1"
+         }
+        ],
+        "Log": "msg:0,success:true,log:,events:[]",
+        "Info": ""
+       },
+       "GasWanted": "14145576",
+       "GasUsed": "11371299"
+      },
+      "hash": "dmCKfcTj+mPTll+Cs2G/QAfkIxbK5VMoeuIKmnxM9ZQ=",
+      "height": "49"
+     }
+    }
+   }
+  ],
+  "tx-not-found": [
+   {
+    "request": {
+     "jsonrpc": "2.0",
+     "id": 23,
+     "method": "tx",
+     "params": {
+      "hash": "ApT1g9Qbnw0Ce7vXa2W0hWBo4jJ1bKbtm5KnCwlA6cM="
+     }
+    },
+    "response": {
+     "jsonrpc": "2.0",
+     "id": 23,
+     "error": {
+      "code": -32603,
+      "message": "Internal error",
+      "data": "Could not find tx result for hash #0294F583D41B9F0D027BBBD76B65B4856068E232756CA6ED9B92A70B0940E9C3"
+     }
+    }
+   }
+  ],
+  "simulate-session-join": [
+   {
+    "request": {
+     "jsonrpc": "2.0",
+     "id": 24,
+     "method": "abci_query",
+     "params": {
+      "path": ".app/simulate",
+      "data": "CncKCi92bS5tX2NhbGwSaQooZzF2ZXJzY3Jna2F6ZDZ5M2NtdzYwbDVoeXZxMnRjYXUyZ3d5dWd6MBoLNTAwMDAwdWdub3QiIWduby5sYW5kL3IvbnltLXdhcnJlbjAwMS93b3JsZC92MSoESm9pbjIHc29tZW9uZRIRCIDQpUwSCjgwMDAwdWdub3QaqAEKOgoTL3RtLlB1YktleVNlY3AyNTZrMRIjCiECp43z/6Zr2uM3htLbkUfM8W8C/GltqAGxWN5jlXMBOmcSQPXJ92adES2xcuK2dHbSVER02eSIZCl1zUb/WyrD0N1zdcevdWehpEwxbuZ3tnh87oA0ZatJKYhNMgdjarXamx8aKGcxeTl4dGg0ZWwybXFsZWpzdzM0bmxzenR6dGVlcGhxcWR4Z2hjcDQ="
+     }
+    },
+    "response": {
+     "jsonrpc": "2.0",
+     "id": 24,
+     "result": {
+      "response": {
+       "ResponseBase": {
+        "Error": null,
+        "Data": null,
+        "Events": null,
+        "Log": "",
+        "Info": ""
+       },
+       "Key": null,
+       "Value": "CvIGClQKES9hYmNpLlN0cmluZ0Vycm9yEj8KPXdhcnJlbjogYSBzZXNzaW9uIGtleSBjYW5ub3QgZG8gdGhpczsgc2lnbiB3aXRoIHlvdXIgbWFpbiBrZXkihQZtc2c6MCxzdWNjZXNzOmZhbHNlLGxvZzotLT0gRXJyb3IgPS0tCkRhdGE6IGVycm9ycy5GbXRFcnJvcntmb3JtYXQ6IndhcnJlbjogYSBzZXNzaW9uIGtleSBjYW5ub3QgZG8gdGhpczsgc2lnbiB3aXRoIHlvdXIgbWFpbiBrZXkiLCBhcmdzOltdaW50ZXJmYWNlIHt9KG5pbCl9Ck1zZyBUcmFjZXM6CiAgICAwICBnbm8vdG0yL3BrZy9lcnJvcnMvZXJyb3JzLmdvOjEwMyAtIFZNIHBhbmljOiB3YXJyZW46IGEgc2Vzc2lvbiBrZXkgY2Fubm90IGRvIHRoaXM7IHNpZ24gd2l0aCB5b3VyIG1haW4ga2V5ClN0YWNrdHJhY2U6CnBhbmljOiB3YXJyZW46IGEgc2Vzc2lvbiBrZXkgY2Fubm90IGRvIHRoaXM7IHNpZ24gd2l0aCB5b3VyIG1haW4ga2V5CnJlcXVpcmVNYXN0ZXIgYXQgZ25vLmxhbmQvci9ueW0td2FycmVuMDAxL3dvcmxkL3YxL2F1dGguZ25vOjUxCkpvaW4gYXQgZ25vLmxhbmQvci9ueW0td2FycmVuMDAxL3dvcmxkL3YxL2pvaW4uZ25vOjE2CgoKU3RhY2sgVHJhY2U6CiAgICAwICBnbm8vdG0yL3BrZy9lcnJvcnMvZXJyb3JzLmdvOjg4CiAgICAxICBnbm8vdG0yL3BrZy9lcnJvcnMvZXJyb3JzLmdvOjEwMwogICAgMiAgZ25vL2duby5sYW5kL3BrZy9zZGsvdm0va2VlcGVyLmdvOjE1NjcKICAgIDMgIGduby9nbm8ubGFuZC9wa2cvc2RrL3ZtL2tlZXBlci5nbzoxNTIxCiAgICA0ICAvb3B0L2hvbWVicmV3L0NlbGxhci9nby8xLjI3LjAvbGliZXhlYy9zcmMvcnVudGltZS9wYW5pYy5nbzo4NTkKLi4uIDI5IG1vcmUgbGluZXMgZWxpZGVkLGV2ZW50czpbXSoSdm0udmVyc2lvbj1kZXZlbG9wEIDQpUwY7rqQBA==",
+       "Proof": null,
+       "Height": "0"
+      }
+     }
+    }
+   }
+  ],
+  "simulate-session-drop": [
+   {
+    "request": {
+     "jsonrpc": "2.0",
+     "id": 25,
+     "method": "abci_query",
+     "params": {
+      "path": ".app/simulate",
+      "data": "CncKCi92bS5tX2NhbGwSaQooZzF2ZXJzY3Jna2F6ZDZ5M2NtdzYwbDVoeXZxMnRjYXUyZ3d5dWd6MBoLNTAwMDAwdWdub3QiIWduby5sYW5kL3IvbnltLXdhcnJlbjAwMS93b3JsZC92MSoCRG8yCWRyb3AgbGFtcBIRCIDQpUwSCjgwMDAwdWdub3QaqAEKOgoTL3RtLlB1YktleVNlY3AyNTZrMRIjCiECp43z/6Zr2uM3htLbkUfM8W8C/GltqAGxWN5jlXMBOmcSQLPJrMVRUJtalT7xN+LFoQoN4582gEsHuyCBdsuqRlRTGk8i6ov19t6JxyNaPtf8Sp3ijmRZvGkzR6l5DUAwtgcaKGcxeTl4dGg0ZWwybXFsZWpzdzM0bmxzenR6dGVlcGhxcWR4Z2hjcDQ="
+     }
+    },
+    "response": {
+     "jsonrpc": "2.0",
+     "id": 25,
+     "result": {
+      "response": {
+       "ResponseBase": {
+        "Error": null,
+        "Data": null,
+        "Events": null,
+        "Log": "",
+        "Info": ""
+       },
+       "Key": null,
+       "Value": "Cu8GClQKES9hYmNpLlN0cmluZ0Vycm9yEj8KPXdhcnJlbjogYSBzZXNzaW9uIGtleSBjYW5ub3QgZG8gdGhpczsgc2lnbiB3aXRoIHlvdXIgbWFpbiBrZXkiggZtc2c6MCxzdWNjZXNzOmZhbHNlLGxvZzotLT0gRXJyb3IgPS0tCkRhdGE6IGVycm9ycy5GbXRFcnJvcntmb3JtYXQ6IndhcnJlbjogYSBzZXNzaW9uIGtleSBjYW5ub3QgZG8gdGhpczsgc2lnbiB3aXRoIHlvdXIgbWFpbiBrZXkiLCBhcmdzOltdaW50ZXJmYWNlIHt9KG5pbCl9Ck1zZyBUcmFjZXM6CiAgICAwICBnbm8vdG0yL3BrZy9lcnJvcnMvZXJyb3JzLmdvOjEwMyAtIFZNIHBhbmljOiB3YXJyZW46IGEgc2Vzc2lvbiBrZXkgY2Fubm90IGRvIHRoaXM7IHNpZ24gd2l0aCB5b3VyIG1haW4ga2V5ClN0YWNrdHJhY2U6CnBhbmljOiB3YXJyZW46IGEgc2Vzc2lvbiBrZXkgY2Fubm90IGRvIHRoaXM7IHNpZ24gd2l0aCB5b3VyIG1haW4ga2V5CnJlcXVpcmVNYXN0ZXIgYXQgZ25vLmxhbmQvci9ueW0td2FycmVuMDAxL3dvcmxkL3YxL2F1dGguZ25vOjUxCmRyb3BDbWQgYXQgZ25vLmxhbmQvci9ueW0td2FycmVuMDAxL3dvcmxkL3YxL2J1aWx0aW5zLmdubzoyMDEKZGlzcGF0Y2ggYXQgZ25vLmxhbmQvci9ueW0td2FycmVuMDAxL3dvcmxkL3YxL2RvLmdubzo5OApEbyBhdCBnbm8ubGFuZC9yL255bS13YXJyZW4wMDEvd29ybGQvdjEvZG8uZ25vOjU3CgoKU3RhY2sgVHJhY2U6CiAgICAwICBnbm8vdG0yL3BrZy9lcnJvcnMvZXJyb3JzLmdvOjg4CiAgICAxICBnbm8vdG0yL3BrZy9lcnJvcnMvZXJyb3JzLmdvOjEwMwogICAgMiAgZ25vL2duby5sYW5kL3BrZy9zZGsvdm0va2VlcGVyLmdvOjE1NjcKLi4uIDMxIG1vcmUgbGluZXMgZWxpZGVkLGV2ZW50czpbXSoSdm0udmVyc2lvbj1kZXZlbG9wEIDQpUwY1vDRBw==",
+       "Proof": null,
+       "Height": "0"
+      }
+     }
+    }
+   }
+  ],
+  "simulate-not-allowed": [
+   {
+    "request": {
+     "jsonrpc": "2.0",
+     "id": 27,
+     "method": "status",
+     "params": {}
+    },
+    "response": {
+     "jsonrpc": "2.0",
+     "id": 27,
+     "result": {
+      "node_info": {
+       "version_set": [
+        {
+         "Name": "abci",
+         "Version": "v1.0.0-rc.0",
+         "Optional": false
+        },
+        {
+         "Name": "app",
+         "Version": "",
+         "Optional": false
+        },
+        {
+         "Name": "bft",
+         "Version": "v1.0.0-rc.0",
+         "Optional": false
+        },
+        {
+         "Name": "blockchain",
+         "Version": "v1.0.0-rc.0",
+         "Optional": false
+        },
+        {
+         "Name": "p2p",
+         "Version": "v1.0.0-rc.0",
+         "Optional": false
+        }
+       ],
+       "net_address": "g1j688fz5yga8vwk3m3xskx7jj7n9jyfhxrk6jm5@127.0.0.1:0",
+       "network": "dev",
+       "software": "",
+       "version": "v1.0.0-rc.0",
+       "channels": "QCAhIiMw",
+       "moniker": "localhost",
+       "other": {
+        "tx_index": "off",
+        "rpc_address": "tcp://127.0.0.1:51389"
+       }
+      },
+      "sync_info": {
+       "latest_block_hash": "6G+GqguP7qRvTRNk0/lmVOt6ktqCGwdZ4aWyhXFgMZM=",
+       "latest_app_hash": "adKVlmsjoGmlCVKYqMWu/4B7Sn9zGOdapfwmf9RtPfk=",
+       "latest_block_height": "49",
+       "latest_block_time": "2026-12-03T04:24:54.516889Z",
+       "catching_up": false
+      },
+      "validator_info": {
+       "address": "g1t9eepc5snj3pt5dpvwsuufawlau5wd7wuj4xkk",
+       "pub_key": {
+        "@type": "/tm.PubKeyEd25519",
+        "value": "7F4rAnu7Dai9REJoYMIsu8z9BuPYITAOlyh7ilu6dBc="
+       },
+       "voting_power": "10"
+      },
+      "build_version": "develop"
+     }
+    }
+   },
+   {
+    "request": {
+     "jsonrpc": "2.0",
+     "id": 26,
+     "method": "abci_query",
+     "params": {
+      "path": "auth/accounts/g1verscrgkazd6y3cmw60l5hyvq2tcau2gwyugz0/session/g1y9xth4el2mqlejsw34nlsztzteephqqdxghcp4",
+      "data": ""
+     }
+    },
+    "response": {
+     "jsonrpc": "2.0",
+     "id": 26,
+     "result": {
+      "response": {
+       "ResponseBase": {
+        "Error": null,
+        "Data": "ewogICJCYXNlU2Vzc2lvbkFjY291bnQiOiB7CiAgICAiQmFzZUFjY291bnQiOiB7CiAgICAgICJhZGRyZXNzIjogImcxeTl4dGg0ZWwybXFsZWpzdzM0bmxzenR6dGVlcGhxcWR4Z2hjcDQiLAogICAgICAiY29pbnMiOiAiIiwKICAgICAgInB1YmxpY19rZXkiOiB7CiAgICAgICAgIkB0eXBlIjogIi90bS5QdWJLZXlTZWNwMjU2azEiLAogICAgICAgICJ2YWx1ZSI6ICJBcWVOOC8rbWE5cmpONGJTMjVGSHpQRnZBdnhwYmFnQnNWamVZNVZ6QVRwbiIKICAgICAgfSwKICAgICAgImFjY291bnRfbnVtYmVyIjogIjYxIiwKICAgICAgInNlcXVlbmNlIjogIjIiCiAgICB9LAogICAgIm1hc3Rlcl9hZGRyZXNzIjogImcxdmVyc2NyZ2themQ2eTNjbXc2MGw1aHl2cTJ0Y2F1Mmd3eXVnejAiLAogICAgImV4cGlyZXNfYXQiOiAiMTc5Njg3NTk0NiIsCiAgICAic3BlbmRfbGltaXQiOiAiNTAwMDAwMHVnbm90IiwKICAgICJzcGVuZF9wZXJpb2QiOiAiODY0MDAiLAogICAgInNwZW5kX3VzZWQiOiAiMzQ4NjF1Z25vdCIsCiAgICAic3BlbmRfcmVzZXQiOiAiMTc5NjI3MTg5NCIKICB9LAogICJhbGxvd19wYXRocyI6IFsKICAgICJ2bS9leGVjOmduby5sYW5kL3IvbnltLXdhcnJlbjAwMS93b3JsZC92MSIKICBdCn0=",
+        "Events": null,
+        "Log": "",
+        "Info": ""
+       },
+       "Key": null,
+       "Value": null,
+       "Proof": null,
+       "Height": "0"
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "jsonrpc": "2.0",
+     "id": 28,
+     "method": "abci_query",
+     "params": {
+      "path": "auth/gasprice",
+      "data": ""
+     }
+    },
+    "response": {
+     "jsonrpc": "2.0",
+     "id": 28,
+     "result": {
+      "response": {
+       "ResponseBase": {
+        "Error": null,
+        "Data": "ewogICJnYXMiOiAiMTAwMCIsCiAgInByaWNlIjogIjF1Z25vdCIKfQ==",
+        "Events": null,
+        "Log": "",
+        "Info": ""
+       },
+       "Key": null,
+       "Value": null,
+       "Proof": null,
+       "Height": "0"
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "jsonrpc": "2.0",
+     "id": 29,
+     "method": "abci_query",
+     "params": {
+      "path": ".app/simulate",
+      "data": "CnoKCi92bS5tX2NhbGwSbAooZzF2ZXJzY3Jna2F6ZDZ5M2NtdzYwbDVoeXZxMnRjYXUyZ3d5dWd6MBoLNTAwMDAwdWdub3QiKWduby5sYW5kL3IvbnltLXdhcnJlbjAwMS9maXh0dXJlcy9iYXJlL3YxKgZSZW5kZXIyABIRCIDQpUwSCjgwMDAwdWdub3QaqAEKOgoTL3RtLlB1YktleVNlY3AyNTZrMRIjCiECp43z/6Zr2uM3htLbkUfM8W8C/GltqAGxWN5jlXMBOmcSQKrKNGBAgy39XkEA8WHFUIoTPxqGU5nFARw/I8HKrpD0Bay61k0qqY+Z6g074XPXAVwKF69n/vMcoNfXzPDBN20aKGcxeTl4dGg0ZWwybXFsZWpzdzM0bmxzenR6dGVlcGhxcWR4Z2hjcDQ="
+     }
+    },
+    "response": {
+     "jsonrpc": "2.0",
+     "id": 29,
+     "result": {
+      "response": {
+       "ResponseBase": {
+        "Error": null,
+        "Data": null,
+        "Events": null,
+        "Log": "",
+        "Info": ""
+       },
+       "Key": null,
+       "Value": "CqAGCh0KGy9zdGQuU2Vzc2lvbk5vdEFsbG93ZWRFcnJvciL+BS0tPSBFcnJvciA9LS0KRGF0YTogc3RkLlNlc3Npb25Ob3RBbGxvd2VkRXJyb3J7YWJjaUVycm9yOnN0ZC5hYmNpRXJyb3J7fX0KTXNnIFRyYWNlczoKICAgIDAgIGduby90bTIvcGtnL3N0ZC9lcnJvcnMuZ286MTY1IC0gbXNnIHZtL2V4ZWMgKHBhdGggImduby5sYW5kL3IvbnltLXdhcnJlbjAwMS9maXh0dXJlcy9iYXJlL3YxIikgbm90IHBlcm1pdHRlZCBieSBzZXNzaW9uIEFsbG93UGF0aHMgW3ZtL2V4ZWM6Z25vLmxhbmQvci9ueW0td2FycmVuMDAxL3dvcmxkL3YxXQpTdGFjayBUcmFjZToKICAgIDAgIGduby90bTIvcGtnL2Vycm9ycy9lcnJvcnMuZ286OTMKICAgIDEgIGduby90bTIvcGtnL3N0ZC9lcnJvcnMuZ286MTY1CiAgICAyICBnbm8vZ25vLmxhbmQvcGtnL2dub2xhbmQvYXBwLmdvOjE2NzYKICAgIDMgIGduby9nbm8ubGFuZC9wa2cvZ25vbGFuZC9hcHAuZ286MjUyCiAgICA0ICBnbm8vdG0yL3BrZy9zZGsvYmFzZWFwcC5nbzoxMDU3CiAgICA1ICBnbm8vdG0yL3BrZy9zZGsvaGVscGVycy5nbzoxMjcKICAgIDYgIGduby90bTIvcGtnL3Nkay9iYXNlYXBwLmdvOjUwMwogICAgNyAgZ25vL3RtMi9wa2cvc2RrL2Jhc2VhcHAuZ286NDY2CiAgICA4ICBnbm8vdG0yL3BrZy9iZnQvYWJjaS9jbGllbnQvbG9jYWxfY2xpZW50LmdvOjE5MwogICAgOSAgZ25vL3RtMi9wa2cvYmZ0L2FwcGNvbm4vYXBwX2Nvbm4uZ286MTQ0CiAgIDEwICBnbm8vdG0yL3BrZy9iZnQvcnBjL2NvcmUvYWJjaS5nbzozMQouLi4gMTcgbW9yZSBsaW5lcyBlbGlkZWQ=",
+       "Proof": null,
+       "Height": "0"
+      }
+     }
+    }
+   }
+  ],
+  "broadcast-out-of-gas": [
+   {
+    "request": {
+     "jsonrpc": "2.0",
+     "id": 32,
+     "method": "broadcast_tx_commit",
+     "params": {
+      "tx": "CnIKCi92bS5tX2NhbGwSZAooZzF2ZXJzY3Jna2F6ZDZ5M2NtdzYwbDVoeXZxMnRjYXUyZ3d5dWd6MBoLNTAwMDAwdWdub3QiIWduby5sYW5kL3IvbnltLXdhcnJlbjAwMS93b3JsZC92MSoCRG8yBGxvb2sSDwiAiXoSCTEwMDB1Z25vdBqoAQo6ChMvdG0uUHViS2V5U2VjcDI1NmsxEiMKIQKnjfP/pmva4zeG0tuRR8zxbwL8aW2oAbFY3mOVcwE6ZxJA8bysAA66ZWg1dS14gjlRi0k/ROcfoSgeWgmEz0R4tjs1rrZMhAAxvHQITA/Hjd6yYtYs+VwlrB2ygtOSZKBvnhooZzF5OXh0aDRlbDJtcWxlanN3MzRubHN6dHp0ZWVwaHFxZHhnaGNwNA=="
+     }
+    },
+    "response": {
+     "jsonrpc": "2.0",
+     "id": 32,
+     "result": {
+      "check_tx": {
+       "ResponseBase": {
+        "Error": null,
+        "Data": null,
+        "Events": null,
+        "Log": "",
+        "Info": ""
+       },
+       "GasWanted": "1000000",
+       "GasUsed": "938658"
+      },
+      "deliver_tx": {
+       "ResponseBase": {
+        "Error": {
+         "@type": "/std.OutOfGasError"
+        },
+        "Data": null,
+        "Events": null,
+        "Log": "gas used (1045326) exceeds tx's gas wanted (1000000) during operation: ReadPerByte; simulate with consensus maximum (10000000000) to get real transaction usage",
+        "Info": ""
+       },
+       "GasWanted": "1000000",
+       "GasUsed": "1045326"
+      },
+      "hash": "uGtLlyUEgyAwWSgSR4JR+zt4cFhtZ44z2AnG+TAXeJQ=",
+      "height": "50"
+     }
+    }
+   }
+  ],
+  "broadcast-stale-sequence": [
+   {
+    "request": {
+     "jsonrpc": "2.0",
+     "id": 33,
+     "method": "broadcast_tx_commit",
+     "params": {
+      "tx": "CnIKCi92bS5tX2NhbGwSZAooZzF2ZXJzY3Jna2F6ZDZ5M2NtdzYwbDVoeXZxMnRjYXUyZ3d5dWd6MBoLNTAwMDAwdWdub3QiIWduby5sYW5kL3IvbnltLXdhcnJlbjAwMS93b3JsZC92MSoCRG8yBGxvb2sSDwiAiXoSCTEwMDB1Z25vdBqoAQo6ChMvdG0uUHViS2V5U2VjcDI1NmsxEiMKIQKnjfP/pmva4zeG0tuRR8zxbwL8aW2oAbFY3mOVcwE6ZxJA8bysAA66ZWg1dS14gjlRi0k/ROcfoSgeWgmEz0R4tjs1rrZMhAAxvHQITA/Hjd6yYtYs+VwlrB2ygtOSZKBvnhooZzF5OXh0aDRlbDJtcWxlanN3MzRubHN6dHp0ZWVwaHFxZHhnaGNwNA=="
+     }
+    },
+    "response": {
+     "jsonrpc": "2.0",
+     "id": 33,
+     "result": {
+      "check_tx": {
+       "ResponseBase": {
+        "Error": {
+         "@type": "/std.UnauthorizedError"
+        },
+        "Data": null,
+        "Events": null,
+        "Log": "--= Error =--\nData: std.UnauthorizedError{abciError:std.abciError{}}\nMsg Traces:\n    0  gno/tm2/pkg/std/errors.go:86 - signature verification failed; verify correct account, sequence, and chain-id\nStack Trace:\n    0  gno/tm2/pkg/errors/errors.go:93\n    1  gno/tm2/pkg/std/errors.go:86\n    2  gno/tm2/pkg/sdk/auth/ante.go:363\n    3  gno/gno.land/pkg/gnoland/app.go:242\n    4  gno/tm2/pkg/sdk/baseapp.go:1057\n    5  gno/tm2/pkg/sdk/baseapp.go:709\n    6  gno/tm2/pkg/bft/abci/client/local_client.go:103\n    7  gno/tm2/pkg/bft/appconn/app_conn.go:115\n    8  gno/tm2/pkg/bft/mempool/clist_mempool.go:284\n    9  gno/tm2/pkg/bft/mempool/clist_mempool.go:214\n   10  gno/tm2/pkg/bft/rpc/core/mempool.go:88\n... 17 more lines elided",
+        "Info": ""
+       },
+       "GasWanted": "0",
+       "GasUsed": "0"
+      },
+      "deliver_tx": {
+       "ResponseBase": {
+        "Error": null,
+        "Data": null,
+        "Events": null,
+        "Log": "",
+        "Info": ""
+       },
+       "GasWanted": "0",
+       "GasUsed": "0"
+      },
+      "hash": "uGtLlyUEgyAwWSgSR4JR+zt4cFhtZ44z2AnG+TAXeJQ=",
+      "height": "0"
+     }
+    }
+   }
+  ],
+  "simulate-out-of-gas": [
+   {
+    "request": {
+     "jsonrpc": "2.0",
+     "id": 34,
+     "method": "abci_query",
+     "params": {
+      "path": ".app/simulate",
+      "data": "CnIKCi92bS5tX2NhbGwSZAooZzF2ZXJzY3Jna2F6ZDZ5M2NtdzYwbDVoeXZxMnRjYXUyZ3d5dWd6MBoLNTAwMDAwdWdub3QiIWduby5sYW5kL3IvbnltLXdhcnJlbjAwMS93b3JsZC92MSoCRG8yBGxvb2sSDwiAiXoSCTEwMDB1Z25vdBqoAQo6ChMvdG0uUHViS2V5U2VjcDI1NmsxEiMKIQKnjfP/pmva4zeG0tuRR8zxbwL8aW2oAbFY3mOVcwE6ZxJA5Mz16CDDXQ9JPF212ykmyRlkwAgWGbS8vFJjrxtbZUEg3jRbCY141ejx/imPSz5/4x4mMqbXYlfXVKQ9ffVE1hooZzF5OXh0aDRlbDJtcWxlanN3MzRubHN6dHp0ZWVwaHFxZHhnaGNwNA=="
+     }
+    },
+    "response": {
+     "jsonrpc": "2.0",
+     "id": 34,
+     "result": {
+      "response": {
+       "ResponseBase": {
+        "Error": null,
+        "Data": null,
+        "Events": null,
+        "Log": "",
+        "Info": ""
+       },
+       "Key": null,
+       "Value": "CrgBChQKEi9zdGQuT3V0T2ZHYXNFcnJvciKfAWdhcyB1c2VkICgxMDQ1MzI2KSBleGNlZWRzIHR4J3MgZ2FzIHdhbnRlZCAoMTAwMDAwMCkgZHVyaW5nIG9wZXJhdGlvbjogUmVhZFBlckJ5dGU7IHNpbXVsYXRlIHdpdGggY29uc2Vuc3VzIG1heGltdW0gKDEwMDAwMDAwMDAwKSB0byBnZXQgcmVhbCB0cmFuc2FjdGlvbiB1c2FnZRCAiXoYnM1/",
+       "Proof": null,
+       "Height": "0"
+      }
+     }
+    }
+   }
+  ],
+  "simulate-spend-limit": [
+   {
+    "request": {
+     "jsonrpc": "2.0",
+     "id": 35,
+     "method": "abci_query",
+     "params": {
+      "path": ".app/simulate",
+      "data": "CnIKCi92bS5tX2NhbGwSZAooZzF2ZXJzY3Jna2F6ZDZ5M2NtdzYwbDVoeXZxMnRjYXUyZ3d5dWd6MBoLNTAwMDAwdWdub3QiIWduby5sYW5kL3IvbnltLXdhcnJlbjAwMS93b3JsZC92MSoCRG8yBGxvb2sSFAiA8IXaLBIMNjAwMDAwMHVnbm90GqgBCjoKEy90bS5QdWJLZXlTZWNwMjU2azESIwohAqeN8/+ma9rjN4bS25FHzPFvAvxpbagBsVjeY5VzATpnEkBSNHKGUe7gFzmXxJH5HFVD4htYLUA9IKfB0P2Yp89GPRHJwNVxNOJjaSjLBAWPXlbXiBFsRZJpz9P7AMNed7MsGihnMXk5eHRoNGVsMm1xbGVqc3czNG5sc3p0enRlZXBocXFkeGdoY3A0"
+     }
+    },
+    "response": {
+     "jsonrpc": "2.0",
+     "id": 35,
+     "result": {
+      "response": {
+       "ResponseBase": {
+        "Error": null,
+        "Data": null,
+        "Events": null,
+        "Log": "",
+        "Info": ""
+       },
+       "Key": null,
+       "Value": "Cu4FCh0KGy9zdGQuU2Vzc2lvbk5vdEFsbG93ZWRFcnJvciLMBS0tPSBFcnJvciA9LS0KRGF0YTogc3RkLlNlc3Npb25Ob3RBbGxvd2VkRXJyb3J7YWJjaUVycm9yOnN0ZC5hYmNpRXJyb3J7fX0KTXNnIFRyYWNlczoKICAgIDAgIGduby90bTIvcGtnL3N0ZC9lcnJvcnMuZ286MTY1IC0gc2Vzc2lvbiBzcGVuZCBsaW1pdCB3b3VsZCBiZSBleGNlZWRlZDogYXR0ZW1wdGVkPTYwMDAwMDB1Z25vdCwgdXNlZD0zNTg2MXVnbm90LCBsaW1pdD01MDAwMDAwdWdub3QKU3RhY2sgVHJhY2U6CiAgICAwICBnbm8vdG0yL3BrZy9lcnJvcnMvZXJyb3JzLmdvOjkzCiAgICAxICBnbm8vdG0yL3BrZy9zdGQvZXJyb3JzLmdvOjE2NQogICAgMiAgZ25vL3RtMi9wa2cvc2RrL2F1dGgvc3BlbmQuZ286MTAzCiAgICAzICBnbm8vdG0yL3BrZy9zZGsvYXV0aC9hbnRlLmdvOjE5OQogICAgNCAgZ25vL2duby5sYW5kL3BrZy9nbm9sYW5kL2FwcC5nbzoyNDIKICAgIDUgIGduby90bTIvcGtnL3Nkay9iYXNlYXBwLmdvOjEwNTcKICAgIDYgIGduby90bTIvcGtnL3Nkay9oZWxwZXJzLmdvOjEyNwogICAgNyAgZ25vL3RtMi9wa2cvc2RrL2Jhc2VhcHAuZ286NTAzCiAgICA4ICBnbm8vdG0yL3BrZy9zZGsvYmFzZWFwcC5nbzo0NjYKICAgIDkgIGduby90bTIvcGtnL2JmdC9hYmNpL2NsaWVudC9sb2NhbF9jbGllbnQuZ286MTkzCiAgIDEwICBnbm8vdG0yL3BrZy9iZnQvYXBwY29ubi9hcHBfY29ubi5nbzoxNDQKLi4uIDE4IG1vcmUgbGluZXMgZWxpZGVk",
+       "Proof": null,
+       "Height": "0"
+      }
+     }
+    }
+   }
+  ],
+  "broadcast-world-refusal": [
+   {
+    "request": {
+     "jsonrpc": "2.0",
+     "id": 37,
+     "method": "broadcast_tx_commit",
+     "params": {
+      "tx": "CncKCi92bS5tX2NhbGwSaQooZzF2ZXJzY3Jna2F6ZDZ5M2NtdzYwbDVoeXZxMnRjYXUyZ3d5dWd6MBoLNTAwMDAwdWdub3QiIWduby5sYW5kL3IvbnltLXdhcnJlbjAwMS93b3JsZC92MSoESm9pbjIHYW5vdGhlchIRCICOzhwSCjMwMDAwdWdub3Qafgo6ChMvdG0uUHViS2V5U2VjcDI1NmsxEiMKIQMaXm0jk0wkmaY8JJ8n+UZSa7UgnUTkb2LVhsqIgQ7lXRJAPYSoQBM/IYtrp2eqX8HXIAY8lHp/1hwEBjZLku48JXVTAgY9PIlSR4BQmfqUkKl5ViCf3WeprqZ4OQHlqGRq6Q=="
+     }
+    },
+    "response": {
+     "jsonrpc": "2.0",
+     "id": 37,
+     "result": {
+      "check_tx": {
+       "ResponseBase": {
+        "Error": null,
+        "Data": null,
+        "Events": null,
+        "Log": "",
+        "Info": ""
+       },
+       "GasWanted": "30000000",
+       "GasUsed": "623576"
+      },
+      "deliver_tx": {
+       "ResponseBase": {
+        "Error": {
+         "@type": "/abci.StringError",
+         "value": "warren: this account has already joined, as cap67504"
+        },
+        "Data": "",
+        "Events": null,
+        "Log": "msg:0,success:false,log:--= Error =--\nData: errors.FmtError{format:\"warren: this account has already joined, as cap67504\", args:[]interface {}(nil)}\nMsg Traces:\n    0  gno/tm2/pkg/errors/errors.go:103 - VM panic: warren: this account has already joined, as cap67504\nStacktrace:\npanic: warren: this account has already joined, as cap67504\nJoin at gno.land/r/nym-warren001/world/v1/join.gno:22\n\n\nStack Trace:\n    0  gno/tm2/pkg/errors/errors.go:88\n    1  gno/tm2/pkg/errors/errors.go:103\n    2  gno/gno.land/pkg/sdk/vm/keeper.go:1567\n    3  gno/gno.land/pkg/sdk/vm/keeper.go:1521\n    4  /opt/homebrew/Cellar/go/1.27.0/libexec/src/runtime/panic.go:859\n    5  gno/gnovm/pkg/gnolang/machine.go:1891\n... 26 more lines elided,events:[]",
+        "Info": "vm.version=develop"
+       },
+       "GasWanted": "30000000",
+       "GasUsed": "5569415"
+      },
+      "hash": "QpB/qZwBv9ZhvUAuQ4/e1Cv0AXXaZTJGptLJZoQ+gbI=",
+      "height": "51"
+     }
+    }
+   }
+  ],
+  "master-revoke": [
+   {
+    "request": {
+     "jsonrpc": "2.0",
+     "id": 38,
+     "method": "abci_query",
+     "params": {
+      "path": "auth/accounts/g1verscrgkazd6y3cmw60l5hyvq2tcau2gwyugz0",
+      "data": ""
+     }
+    },
+    "response": {
+     "jsonrpc": "2.0",
+     "id": 38,
+     "result": {
+      "response": {
+       "ResponseBase": {
+        "Error": null,
+        "Data": "ewogICJCYXNlQWNjb3VudCI6IHsKICAgICJhZGRyZXNzIjogImcxdmVyc2NyZ2themQ2eTNjbXc2MGw1aHl2cTJ0Y2F1Mmd3eXVnejAiLAogICAgImNvaW5zIjogIjI5NjY4NDAzdWdub3QiLAogICAgInB1YmxpY19rZXkiOiB7CiAgICAgICJAdHlwZSI6ICIvdG0uUHViS2V5U2VjcDI1NmsxIiwKICAgICAgInZhbHVlIjogIkF4cGViU09UVENTWnBqd2tueWY1UmxKcnRTQ2RST1J2WXRXR3lvaUJEdVZkIgogICAgfSwKICAgICJhY2NvdW50X251bWJlciI6ICI2MCIsCiAgICAic2VxdWVuY2UiOiAiMiIKICB9LAogICJhdHRyaWJ1dGVzIjogIjAiCn0=",
+        "Events": null,
+        "Log": "",
+        "Info": ""
+       },
+       "Key": null,
+       "Value": null,
+       "Proof": null,
+       "Height": "0"
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "jsonrpc": "2.0",
+     "id": 39,
+     "method": "abci_query",
+     "params": {
+      "path": ".app/simulate",
+      "data": "CoABChYvYXV0aC5tX3Jldm9rZV9zZXNzaW9uEmYKKGcxdmVyc2NyZ2themQ2eTNjbXc2MGw1aHl2cTJ0Y2F1Mmd3eXVnejASOgoTL3RtLlB1YktleVNlY3AyNTZrMRIjCiECp43z/6Zr2uM3htLbkUfM8W8C/GltqAGxWN5jlXMBOmcSEQiA0KVMEgo4MDAwMHVnbm90Gn4KOgoTL3RtLlB1YktleVNlY3AyNTZrMRIjCiEDGl5tI5NMJJmmPCSfJ/lGUmu1IJ1E5G9i1YbKiIEO5V0SQIS4AnrQ383HNi3kydlzKUf47K/rqaxHSZxpyKypi727elanAYu3OUYNgjCcrQ1slM+HpWIFgt831HjOxhgEKvQ="
+     }
+    },
+    "response": {
+     "jsonrpc": "2.0",
+     "id": 39,
+     "result": {
+      "response": {
+       "ResponseBase": {
+        "Error": null,
+        "Data": null,
+        "Events": null,
+        "Log": "",
+        "Info": ""
+       },
+       "Key": null,
+       "Value": "CiMiIW1zZzowLHN1Y2Nlc3M6dHJ1ZSxsb2c6LGV2ZW50czpbXRCA0KVMGJSNcg==",
+       "Proof": null,
+       "Height": "0"
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "jsonrpc": "2.0",
+     "id": 40,
+     "method": "abci_query",
+     "params": {
+      "path": "auth/accounts/g1verscrgkazd6y3cmw60l5hyvq2tcau2gwyugz0",
+      "data": ""
+     }
+    },
+    "response": {
+     "jsonrpc": "2.0",
+     "id": 40,
+     "result": {
+      "response": {
+       "ResponseBase": {
+        "Error": null,
+        "Data": "ewogICJCYXNlQWNjb3VudCI6IHsKICAgICJhZGRyZXNzIjogImcxdmVyc2NyZ2themQ2eTNjbXc2MGw1aHl2cTJ0Y2F1Mmd3eXVnejAiLAogICAgImNvaW5zIjogIjI5NjY4NDAzdWdub3QiLAogICAgInB1YmxpY19rZXkiOiB7CiAgICAgICJAdHlwZSI6ICIvdG0uUHViS2V5U2VjcDI1NmsxIiwKICAgICAgInZhbHVlIjogIkF4cGViU09UVENTWnBqd2tueWY1UmxKcnRTQ2RST1J2WXRXR3lvaUJEdVZkIgogICAgfSwKICAgICJhY2NvdW50X251bWJlciI6ICI2MCIsCiAgICAic2VxdWVuY2UiOiAiMiIKICB9LAogICJhdHRyaWJ1dGVzIjogIjAiCn0=",
+        "Events": null,
+        "Log": "",
+        "Info": ""
+       },
+       "Key": null,
+       "Value": null,
+       "Proof": null,
+       "Height": "0"
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "jsonrpc": "2.0",
+     "id": 41,
+     "method": "broadcast_tx_commit",
+     "params": {
+      "tx": "CoABChYvYXV0aC5tX3Jldm9rZV9zZXNzaW9uEmYKKGcxdmVyc2NyZ2themQ2eTNjbXc2MGw1aHl2cTJ0Y2F1Mmd3eXVnejASOgoTL3RtLlB1YktleVNlY3AyNTZrMRIjCiECp43z/6Zr2uM3htLbkUfM8W8C/GltqAGxWN5jlXMBOmcSEAiAkvQBEgkyMDAwdWdub3Qafgo6ChMvdG0uUHViS2V5U2VjcDI1NmsxEiMKIQMaXm0jk0wkmaY8JJ8n+UZSa7UgnUTkb2LVhsqIgQ7lXRJAGvs9DSJxhQDr6QxJC4aJAw6hwH0qok6liN9Mj73yIrRBd+DXyZ7rlqGaUezpgFjftljV+IFstBXkf2kCM+Kp7yIOd2FycmVuOiByZXZva2U="
+     }
+    },
+    "response": {
+     "jsonrpc": "2.0",
+     "id": 41,
+     "result": {
+      "check_tx": {
+       "ResponseBase": {
+        "Error": null,
+        "Data": null,
+        "Events": null,
+        "Log": "",
+        "Info": ""
+       },
+       "GasWanted": "2000000",
+       "GasUsed": "623826"
+      },
+      "deliver_tx": {
+       "ResponseBase": {
+        "Error": null,
+        "Data": "",
+        "Events": [],
+        "Log": "msg:0,success:true,log:,events:[]",
+        "Info": ""
+       },
+       "GasWanted": "2000000",
+       "GasUsed": "934880"
+      },
+      "hash": "f8YaFikCc3l77wjQY6OTxIn24noNbX3p5REWZCVrpdY=",
+      "height": "52"
+     }
+    }
+   }
+  ],
+  "simulate-after-revoke": [
+   {
+    "request": {
+     "jsonrpc": "2.0",
+     "id": 42,
+     "method": "abci_query",
+     "params": {
+      "path": ".app/simulate",
+      "data": "CnIKCi92bS5tX2NhbGwSZAooZzF2ZXJzY3Jna2F6ZDZ5M2NtdzYwbDVoeXZxMnRjYXUyZ3d5dWd6MBoLNTAwMDAwdWdub3QiIWduby5sYW5kL3IvbnltLXdhcnJlbjAwMS93b3JsZC92MSoCRG8yBGxvb2sSEQiA0KVMEgo4MDAwMHVnbm90GqgBCjoKEy90bS5QdWJLZXlTZWNwMjU2azESIwohAqeN8/+ma9rjN4bS25FHzPFvAvxpbagBsVjeY5VzATpnEkBXwFJ9LQuOn7JbrzipVWU4GMMyA2P1LQgRBuhqmIh9YF627+5ifM3daArsOglPKqRD/Bj4FHjxPSt989qQOLcpGihnMXk5eHRoNGVsMm1xbGVqc3czNG5sc3p0enRlZXBocXFkeGdoY3A0"
+     }
+    },
+    "response": {
+     "jsonrpc": "2.0",
+     "id": 42,
+     "result": {
+      "response": {
+       "ResponseBase": {
+        "Error": null,
+        "Data": null,
+        "Events": null,
+        "Log": "",
+        "Info": ""
+       },
+       "Key": null,
+       "Value": "CpEFChgKFi9zdGQuVW5hdXRob3JpemVkRXJyb3Ii9AQtLT0gRXJyb3IgPS0tCkRhdGE6IHN0ZC5VbmF1dGhvcml6ZWRFcnJvcnthYmNpRXJyb3I6c3RkLmFiY2lFcnJvcnt9fQpNc2cgVHJhY2VzOgogICAgMCAgZ25vL3RtMi9wa2cvc3RkL2Vycm9ycy5nbzo4NiAtIHVua25vd24gc2Vzc2lvbgpTdGFjayBUcmFjZToKICAgIDAgIGduby90bTIvcGtnL2Vycm9ycy9lcnJvcnMuZ286OTMKICAgIDEgIGduby90bTIvcGtnL3N0ZC9lcnJvcnMuZ286ODYKICAgIDIgIGduby90bTIvcGtnL3Nkay9hdXRoL2FudGUuZ286MTcxCiAgICAzICBnbm8vZ25vLmxhbmQvcGtnL2dub2xhbmQvYXBwLmdvOjI0MgogICAgNCAgZ25vL3RtMi9wa2cvc2RrL2Jhc2VhcHAuZ286MTA1NwogICAgNSAgZ25vL3RtMi9wa2cvc2RrL2hlbHBlcnMuZ286MTI3CiAgICA2ICBnbm8vdG0yL3BrZy9zZGsvYmFzZWFwcC5nbzo1MDMKICAgIDcgIGduby90bTIvcGtnL3Nkay9iYXNlYXBwLmdvOjQ2NgogICAgOCAgZ25vL3RtMi9wa2cvYmZ0L2FiY2kvY2xpZW50L2xvY2FsX2NsaWVudC5nbzoxOTMKICAgIDkgIGduby90bTIvcGtnL2JmdC9hcHBjb25uL2FwcF9jb25uLmdvOjE0NAogICAxMCAgZ25vL3RtMi9wa2cvYmZ0L3JwYy9jb3JlL2FiY2kuZ286MzEKLi4uIDE3IG1vcmUgbGluZXMgZWxpZGVk",
+       "Proof": null,
+       "Height": "0"
+      }
+     }
+    }
+   }
+  ]
+ },
+ "broadcasts": {
+  "deliver-spend-limit": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "check_tx": {
+     "ResponseBase": {
+      "Error": null,
+      "Data": null,
+      "Events": null,
+      "Log": "",
+      "Info": ""
+     },
+     "GasWanted": "15000000",
+     "GasUsed": "939068"
+    },
+    "deliver_tx": {
+     "ResponseBase": {
+      "Error": {
+       "@type": "/abci.StringError",
+       "value": "storage deposit processing encountered one or more errors: lockStorageDeposit failed for realm gno.land/r/nym-warren001/world/v1: unable to lock deposit gno.land/r/nym-warren001/world/v1, session not allowed error"
+      },
+      "Data": "",
+      "Events": null,
+      "Log": "msg:0,success:false,log:&fmt.wrapError{msg:\"storage deposit processing encountered one or more errors: lockStorageDeposit failed for realm gno.land/r/nym-warren001/world/v1: unable to lock deposit gno.land/r/nym-warren001/world/v1, session not allowed error\", err:(*errors.joinError)(0x6a58af83c990)},events:[]",
+      "Info": "vm.version=develop"
+     },
+     "GasWanted": "15000000",
+     "GasUsed": "13401791"
+    },
+    "hash": "LRZrbiWkUb2s6bkDAy9W3tw09DeoUwko+HQMr/NgD5M=",
+    "height": "27"
+   }
+  },
+  "check-session-expired": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "check_tx": {
+     "ResponseBase": {
+      "Error": {
+       "@type": "/std.SessionExpiredError"
+      },
+      "Data": null,
+      "Events": null,
+      "Log": "--= Error =--\nData: std.SessionExpiredError{abciError:std.abciError{}}\nMsg Traces:\n    0  gno/tm2/pkg/std/errors.go:153 - session expired: expires_at=1796271141, block_time=1796271142\nStack Trace:\n    0  gno/tm2/pkg/errors/errors.go:93\n    1  gno/tm2/pkg/std/errors.go:153\n    2  gno/tm2/pkg/sdk/auth/ante.go:175\n    3  gno/gno.land/pkg/gnoland/app.go:242\n    4  gno/tm2/pkg/sdk/baseapp.go:1057\n    5  gno/tm2/pkg/sdk/baseapp.go:709\n    6  gno/tm2/pkg/bft/abci/client/local_client.go:103\n    7  gno/tm2/pkg/bft/appconn/app_conn.go:115\n    8  gno/tm2/pkg/bft/mempool/clist_mempool.go:284\n    9  gno/tm2/pkg/bft/mempool/clist_mempool.go:214\n   10  gno/tm2/pkg/bft/rpc/core/mempool.go:88\n... 17 more lines elided",
+      "Info": ""
+     },
+     "GasWanted": "0",
+     "GasUsed": "0"
+    },
+    "deliver_tx": {
+     "ResponseBase": {
+      "Error": null,
+      "Data": null,
+      "Events": null,
+      "Log": "",
+      "Info": ""
+     },
+     "GasWanted": "0",
+     "GasUsed": "0"
+    },
+    "hash": "qHgnlPClDk62/hQ2NcGaeZk9TfAH8D3txKXjmb0cPCU=",
+    "height": "0"
+   }
+  },
+  "check-insufficient-funds": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "check_tx": {
+     "ResponseBase": {
+      "Error": {
+       "@type": "/std.InsufficientFundsError"
+      },
+      "Data": null,
+      "Events": null,
+      "Log": "--= Error =--\nData: std.InsufficientFundsError{abciError:std.abciError{}}\nMsg Traces:\n    0  gno/tm2/pkg/std/errors.go:90 - insufficient funds to pay for fees; 10000ugnot < 30000ugnot\nStack Trace:\n    0  gno/tm2/pkg/errors/errors.go:93\n    1  gno/tm2/pkg/std/errors.go:90\n    2  gno/tm2/pkg/sdk/auth/ante.go:527\n    3  gno/tm2/pkg/sdk/auth/ante.go:213\n    4  gno/gno.land/pkg/gnoland/app.go:242\n    5  gno/tm2/pkg/sdk/baseapp.go:1057\n    6  gno/tm2/pkg/sdk/baseapp.go:709\n    7  gno/tm2/pkg/bft/abci/client/local_client.go:103\n    8  gno/tm2/pkg/bft/appconn/app_conn.go:115\n    9  gno/tm2/pkg/bft/mempool/clist_mempool.go:284\n   10  gno/tm2/pkg/bft/mempool/clist_mempool.go:214\n... 18 more lines elided",
+      "Info": ""
+     },
+     "GasWanted": "0",
+     "GasUsed": "0"
+    },
+    "deliver_tx": {
+     "ResponseBase": {
+      "Error": null,
+      "Data": null,
+      "Events": null,
+      "Log": "",
+      "Info": ""
+     },
+     "GasWanted": "0",
+     "GasUsed": "0"
+    },
+    "hash": "CPqpy16CDA6PX2Ob0bIQfEPf22/7iVMNsEgi0UHCyB8=",
+    "height": "0"
+   }
+  },
+  "check-insufficient-fee": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "check_tx": {
+     "ResponseBase": {
+      "Error": {
+       "@type": "/std.InsufficientFeeError"
+      },
+      "Data": null,
+      "Events": null,
+      "Log": "--= Error =--\nData: std.InsufficientFeeError{abciError:std.abciError{}}\nMsg Traces:\n    0  gno/tm2/pkg/std/errors.go:137 - insufficient fees; got: {Gas-Wanted: 30000000, Gas-Fee 1ugnot}, fee required: 1ugnot/1000gas as block gas price\nStack Trace:\n    0  gno/tm2/pkg/errors/errors.go:93\n    1  gno/tm2/pkg/std/errors.go:137\n    2  gno/tm2/pkg/sdk/auth/ante.go:567\n    3  gno/tm2/pkg/sdk/auth/ante.go:85\n    4  gno/gno.land/pkg/gnoland/app.go:242\n    5  gno/tm2/pkg/sdk/baseapp.go:1057\n    6  gno/tm2/pkg/sdk/baseapp.go:709\n    7  gno/tm2/pkg/bft/abci/client/local_client.go:103\n    8  gno/tm2/pkg/bft/appconn/app_conn.go:115\n    9  gno/tm2/pkg/bft/mempool/clist_mempool.go:284\n   10  gno/tm2/pkg/bft/mempool/clist_mempool.go:214\n... 18 more lines elided",
+      "Info": ""
+     },
+     "GasWanted": "0",
+     "GasUsed": "0"
+    },
+    "deliver_tx": {
+     "ResponseBase": {
+      "Error": null,
+      "Data": null,
+      "Events": null,
+      "Log": "",
+      "Info": ""
+     },
+     "GasWanted": "0",
+     "GasUsed": "0"
+    },
+    "hash": "NWWpnkrEqPpq6tvZf3GNyIgVoql0kS/NPn+yoksEYYU=",
+    "height": "0"
+   }
+  },
+  "deliver-too-many-sessions": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "check_tx": {
+     "ResponseBase": {
+      "Error": null,
+      "Data": null,
+      "Events": null,
+      "Log": "",
+      "Info": ""
+     },
+     "GasWanted": "5000000",
+     "GasUsed": "624346"
+    },
+    "deliver_tx": {
+     "ResponseBase": {
+      "Error": {
+       "@type": "/std.SessionLimitError"
+      },
+      "Data": "",
+      "Events": null,
+      "Log": "msg:0,success:false,log:--= Error =--\nData: std.SessionLimitError{abciError:std.abciError{}}\nMsg Traces:\n    0  gno/tm2/pkg/std/errors.go:161 - too many sessions: count=16, max=16\nStack Trace:\n    0  gno/tm2/pkg/errors/errors.go:93\n    1  gno/tm2/pkg/std/errors.go:161\n    2  gno/tm2/pkg/sdk/auth/handler.go:78\n    3  gno/tm2/pkg/sdk/auth/handler.go:30\n    4  gno/tm2/pkg/sdk/baseapp.go:833\n    5  gno/tm2/pkg/sdk/baseapp.go:1104\n    6  gno/tm2/pkg/sdk/baseapp.go:720\n    7  gno/tm2/pkg/bft/abci/client/local_client.go:95\n    8  gno/tm2/pkg/bft/appconn/app_conn.go:74\n    9  gno/tm2/pkg/bft/state/execution.go:341\n   10  gno/tm2/pkg/bft/state/execution.go:178\n... 11 more lines elided,events:[]",
+      "Info": ""
+     },
+     "GasWanted": "5000000",
+     "GasUsed": "885006"
+    },
+    "hash": "g011AMytOuTDaaM/NOsxnHLA6COGYDyjZQtIWWKzeT4=",
+    "height": "42"
+   }
+  },
+  "deliver-deposit-cap": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "check_tx": {
+     "ResponseBase": {
+      "Error": null,
+      "Data": null,
+      "Events": null,
+      "Log": "",
+      "Info": ""
+     },
+     "GasWanted": "30000000",
+     "GasUsed": "623786"
+    },
+    "deliver_tx": {
+     "ResponseBase": {
+      "Error": {
+       "@type": "/abci.StringError",
+       "value": "storage deposit processing encountered one or more errors: not enough deposit to cover the storage usage: requires 9300ugnot for 93 bytes"
+      },
+      "Data": "",
+      "Events": null,
+      "Log": "msg:0,success:false,log:&fmt.wrapError{msg:\"storage deposit processing encountered one or more errors: not enough deposit to cover the storage usage: requires 9300ugnot for 93 bytes\", err:(*errors.joinError)(0x6a58b5546378)},events:[]",
+      "Info": "vm.version=develop"
+     },
+     "GasWanted": "30000000",
+     "GasUsed": "11249849"
+    },
+    "hash": "tkOh0q+2HQfFrsy6vL89U4CCeE35+bqTsHb6AvbD/GU=",
+    "height": "14"
+   }
+  },
+  "deliver-grant-expired": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "check_tx": {
+     "ResponseBase": {
+      "Error": null,
+      "Data": null,
+      "Events": null,
+      "Log": "",
+      "Info": ""
+     },
+     "GasWanted": "5000000",
+     "GasUsed": "624346"
+    },
+    "deliver_tx": {
+     "ResponseBase": {
+      "Error": {
+       "@type": "/std.UnauthorizedError"
+      },
+      "Data": "",
+      "Events": null,
+      "Log": "msg:0,success:false,log:--= Error =--\nData: std.UnauthorizedError{abciError:std.abciError{}}\nMsg Traces:\n    0  gno/tm2/pkg/std/errors.go:86 - session already expired: expires_at=1796271132, block_time=1796271144\nStack Trace:\n    0  gno/tm2/pkg/errors/errors.go:93\n    1  gno/tm2/pkg/std/errors.go:86\n    2  gno/tm2/pkg/sdk/auth/handler.go:50\n    3  gno/tm2/pkg/sdk/auth/handler.go:30\n    4  gno/tm2/pkg/sdk/baseapp.go:833\n    5  gno/tm2/pkg/sdk/baseapp.go:1104\n    6  gno/tm2/pkg/sdk/baseapp.go:720\n    7  gno/tm2/pkg/bft/abci/client/local_client.go:95\n    8  gno/tm2/pkg/bft/appconn/app_conn.go:74\n    9  gno/tm2/pkg/bft/state/execution.go:341\n   10  gno/tm2/pkg/bft/state/execution.go:178\n... 11 more lines elided,events:[]",
+      "Info": ""
+     },
+     "GasWanted": "5000000",
+     "GasUsed": "624346"
+    },
+    "hash": "VJn6ZS7/1C1xdhKo0AmkEhFOZ0z1qIhvCOalnoU+Iok=",
+    "height": "25"
+   }
+  },
+  "deliver-leave": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "check_tx": {
+     "ResponseBase": {
+      "Error": null,
+      "Data": null,
+      "Events": null,
+      "Log": "",
+      "Info": ""
+     },
+     "GasWanted": "30000000",
+     "GasUsed": "623496"
+    },
+    "deliver_tx": {
+     "ResponseBase": {
+      "Error": null,
+      "Data": "Cgo=",
+      "Events": [
+       {
+        "@type": "/tm.Event",
+        "type": "Leave",
+        "attrs": [
+         {
+          "key": "name",
+          "value": "exp3880"
+         }
+        ],
+        "pkg_path": "gno.land/r/nym-warren001/world/v1"
+       },
+       {
+        "@type": "/tm.StorageUnlockEvent",
+        "bytes_delta": "-2246",
+        "fee_refund": "224600ugnot",
+        "pkg_path": "gno.land/r/nym-warren001/world/v1",
+        "refund_withheld": false
+       }
+      ],
+      "Log": "msg:0,success:true,log:,events:[]",
+      "Info": ""
+     },
+     "GasWanted": "30000000",
+     "GasUsed": "9399150"
+    },
+    "hash": "1Ung9Jy/XpVLt6aUNcYVKmbdj87C115HHRFIVNqsCLU=",
+    "height": "44"
+   }
+  }
+ }
+}

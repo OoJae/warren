@@ -1,0 +1,43 @@
+{
+ "hash": "ekaZpH+Bn2Wgw0pMuO2keW5djiCOKpc37H/5xpbe1lE=",
+ "height": "103",
+ "index": 0,
+ "tx_result": {
+  "ResponseBase": {
+   "Error": null,
+   "Data": "KCI9PSBFMkUgTGFiID09XG5BIHRlc3QgYmVuY2ggdW5kZXIgYSBsYW50ZXJuLiBBIGxldmVyIGp1dHMgZnJvbSB0aGUgd2FsbCBiZXNpZGUgYSBsb2NrZWQgY2hlc3QuXG5FeGl0czogd2VzdCwgZWFzdCIgc3RyaW5nKQoK",
+   "Events": [
+    {
+     "@type": "/tm.Event",
+     "type": "Enter",
+     "attrs": [
+      {
+       "key": "room",
+       "value": "gno.land/r/nym-warren001/e2e/lab/v1"
+      },
+      {
+       "key": "name",
+       "value": "eli"
+      },
+      {
+       "key": "from",
+       "value": "gno.land/r/nym-warren001/world/v1"
+      }
+     ],
+     "pkg_path": "gno.land/r/nym-warren001/world/v1"
+    },
+    {
+     "@type": "/tm.StorageDepositEvent",
+     "bytes_delta": "67",
+     "fee_delta": "6700ugnot",
+     "pkg_path": "gno.land/r/nym-warren001/world/v1"
+    }
+   ],
+   "Log": "msg:0,success:true,log:,events:[]",
+   "Info": ""
+  },
+  "GasWanted": "80000000",
+  "GasUsed": "14047554"
+ },
+ "tx": "Cm8KCi92bS5tX2NhbGwSYQooZzEycjVxMjVyZnA4ODB6dTRmaDN5YWd4ZDl6cjByMnF4aGdrd3hkcxoLNTAwMDAwdWdub3QiIWduby5sYW5kL3IvbnltLXdhcnJlbjAwMS93b3JsZC92MSoCRG8yAWUSEwiA0KVMEgwxMDAwMDAwdWdub3Qafgo6ChMvdG0uUHViS2V5U2VjcDI1NmsxEiMKIQIiQKT86SDr5dRicKPFrgAs3hhhvn6imsHJMUHNcK6j4BJA8suzBTidcrbwQnAEcas3WzC8LG2iKduPwXG3lguSchETyZMaFSuhzdZaQQITc2P/ZTO48VbqJEdxCLmI8IfldQ=="
+}

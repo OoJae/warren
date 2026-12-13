@@ -1,0 +1,113 @@
+import { type ReactNode, useState } from "react";
+import { useLocation } from "wouter";
+import { FRAMED_MESSAGE, framed } from "../app/framed.ts";
+import { network } from "../config/networks.ts";
+import { usePlay } from "../session/store.ts";
+import { startAdena } from "../session/start.ts";
+import { connector } from "../wallet/registry.ts";
+import { hasAdena } from "../wallet/adenaApi.ts";
+import { Button } from "../ui/Button.tsx";
+import { Dialog } from "../ui/Dialog.tsx";
+import { useTerminal } from "../terminal/store.ts";
+import { cleanName } from "../text/sanitize.ts";
+import { reads } from "../world/client.ts";
+import { roomRoute } from "../world/links.ts";
+
+/**
+ * The Play chooser (docs/design-web.md §5.10): Adena (recommended), play
+ * on testnet without a wallet (a burner), keep looking around; the dev mock
+ * appears only in dev and e2e builds that inject it.
+ */
+export function PlayDialog(): ReactNode {
+  const play = usePlay();
+  const [, navigate] = useLocation();
+  const [busy, setBusy] = useState(false);
+  const mock = connector("mock");
+  const adena = hasAdena();
+
+  const startMock = (): void => {
+    const c = connector("mock");
+    if (!c || framed) return;
+    setBusy(true);
+    play.connecting();
+    c.connect(network).then(async ({ adapter, port }) => {
+      play.playing(adapter, port);
+      const me = await reads.player(port.master).catch(() => null);
+      const say = useTerminal.getState().append;
+      if (me) {
+        say([{ lane: "client", kind: "system", text: `Welcome back, ${cleanName(me.name)}.` }]);
+        navigate(roomRoute(me.slug));
+      } else {
+        say([{ lane: "client", kind: "hint", text: "Connected. Choose a name to join: type join <name>." }]);
+      }
+    }, (e: unknown) => {
+      play.failed(e instanceof Error ? e.message : "Could not connect.");
+    }).finally(() => { setBusy(false); });
+  };
+
+  const connecting = play.status === "connecting" || busy;
+  if (framed) {
+    return (
+      <Dialog open={play.dialog === "play"} title="Play in the Warren" onClose={play.closeDialog}>
+        <p className="dialog-lede">{FRAMED_MESSAGE}</p>
+        <div className="dialog-actions">
+          <a className="btn btn-gold btn-m" href={window.location.href} target="_blank" rel="noopener noreferrer">Open Warren ↗</a>
+          <Button variant="ghost" onClick={play.closeDialog}>Keep looking</Button>
+        </div>
+      </Dialog>
+    );
+  }
+  const adenaChoice = (
+    <li className="choice" key="adena">
+      <div className="choice-text">
+        <h3>Connect Adena {adena ? <span className="rec">recommended</span> : null}</h3>
+        <p>Your Adena wallet grants this page a play session: a key that can only send commands to the Warren world, with a daily allowance and an expiry.</p>
+      </div>
+      {adena ? (
+        <Button variant="gold" disabled={connecting} onClick={() => { void startAdena(); }}>
+          {play.status === "connecting" && play.wallet === null ? "Waiting for Adena…" : "Connect Adena"}
+        </Button>
+      ) : (
+        <a className="btn btn-wood btn-m" href="https://adena.app" target="_blank" rel="noopener noreferrer">Install Adena ↗</a>
+      )}
+    </li>
+  );
+  const burnerChoice = network.instantPlay ? (
+    <li className="choice" key="burner">
+      <div className="choice-text">
+        <h3>Play on testnet without a wallet</h3>
+        <p>A throwaway key made in this browser, funded from the free testnet faucet. As safe as this tab, and only for {network.label}.</p>
+      </div>
+      <Button variant={adena ? "wood" : "gold"} disabled={connecting} onClick={() => { play.openDialog("burner"); }}>Make my key</Button>
+    </li>
+  ) : null;
+  return (
+    <Dialog open={play.dialog === "play"} title="Play in the Warren" onClose={play.closeDialog}>
+      <p className="dialog-lede">
+        Join with a name, and every command you type becomes a transaction on {network.label}. Approve once; after that,
+        no pop-ups.
+      </p>
+      <ul className="choices">
+        {/* without Adena installed, the one-click way in comes first (A9) */}
+        {adena || burnerChoice === null ? <>{adenaChoice}{burnerChoice}</> : <>{burnerChoice}{adenaChoice}</>}
+        {mock?.available() ? (
+          <li className="choice choice-dev">
+            <div className="choice-text">
+              <h3>Dev mock wallet</h3>
+              <p>Signs as a seeded test player on the local chain. Dev and e2e builds only.</p>
+            </div>
+            <Button variant="wood" disabled={connecting} onClick={startMock}>Play as mock</Button>
+          </li>
+        ) : null}
+        <li className="choice choice-quiet">
+          <div className="choice-text">
+            <h3>Keep looking around</h3>
+            <p>Ghosts walk free: no wallet, no transactions. You can join any time.</p>
+          </div>
+          <Button variant="ghost" onClick={play.closeDialog}>Keep looking</Button>
+        </li>
+      </ul>
+      {play.error ? <p className="dialog-error" role="alert">{play.error}</p> : null}
+    </Dialog>
+  );
+}

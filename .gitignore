@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+.env
+.env.*
+/tmp/
+tools/tiles/out/
+buildplan.md
+.playwright-mcp/

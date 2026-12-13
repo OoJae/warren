@@ -1,0 +1,70 @@
+import { type ReactNode, useState } from "react";
+import { Link, useLocation } from "wouter";
+import { network } from "../config/networks.ts";
+import { usePlay } from "../session/store.ts";
+import { useSettings } from "../session/settings.ts";
+import { useWorld } from "../world/queries.ts";
+import { Button } from "../ui/Button.tsx";
+import { SessionChip } from "./SessionChip.tsx";
+
+function Lantern(): ReactNode {
+  return <img className="wordmark-icon" src="/favicon.svg" alt="" aria-hidden="true" width={32} height={32} />;
+}
+
+function Settings(): ReactNode {
+  const s = useSettings();
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="settings">
+      <button type="button" className="icon-btn" aria-expanded={open} aria-controls="settings-menu" aria-label="Settings" onClick={() => { setOpen(!open); }}>
+        <span aria-hidden="true">⚙</span>
+      </button>
+      {open ? (
+        <div className="menu" id="settings-menu">
+          <label className="check"><input type="checkbox" checked={s.typewriter} onChange={(e) => { s.set({ typewriter: e.target.checked }); }} /> Typewriter</label>
+          <label className="check"><input type="checkbox" checked={s.pixelFont} onChange={(e) => { s.set({ pixelFont: e.target.checked }); }} /> Pixel font in the terminal</label>
+          <label className="check"><input type="checkbox" checked={s.motion === "reduce"} onChange={(e) => { s.set({ motion: e.target.checked ? "reduce" : "system" }); }} /> Reduce motion</label>
+          <label className="check"><input type="checkbox" checked={s.receipts} onChange={(e) => { s.set({ receipts: e.target.checked }); }} /> Receipts</label>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function TopBar(): ReactNode {
+  const world = useWorld().data;
+  const play = usePlay();
+  const [loc] = useLocation();
+  return (
+    <header className="topbar">
+      <Link href="/" className="wordmark" aria-label="Warren, home">
+        <Lantern />
+        <span className="wordmark-text">WARREN</span>
+      </Link>
+      <span className={`net net-${network.key}`} title={`${network.label} (${network.chainId})`}>
+        <span className="net-dot" aria-hidden="true" />
+        <span className="net-long">{network.label}</span>
+        <span className="net-short">{network.shortLabel}</span>
+      </span>
+      {world ? (
+        <p className="counts" aria-label="The world right now">
+          <span><b>{world.rooms}</b> rooms</span>
+          <span><b>{world.players}</b> players</span>
+          <span><b>{world.items}</b> things</span>
+        </p>
+      ) : <p className="counts" />}
+      <nav className="nav" aria-label="Main">
+        <Link href="/map" className={loc === "/map" ? "nav-a nav-on" : "nav-a"}>Map</Link>
+        <Link href="/build" className={loc.startsWith("/build") ? "nav-a nav-on" : "nav-a"}>Build</Link>
+      </nav>
+      <Settings />
+      {play.status === "playing" || play.status === "connected" ? (
+        <SessionChip />
+      ) : (
+        <Button variant="gold" className="play-btn" onClick={() => { play.openDialog(); }} disabled={play.status === "connecting"}>
+          {play.status === "connecting" ? "Connecting…" : "Play"}
+        </Button>
+      )}
+    </header>
+  );
+}

@@ -1,0 +1,16 @@
+....00....00....
+...0ff0..0ff0...
+...0f10..01f0...
+...0f10..01f0...
+...0ff0000ff0...
+..0ffffffffff0..
+..0ff111111ff0..
+..0f11611611f0..
+..0f11611611f0..
+..0ff111111ff0..
+..0ffffaaffff0..
+..0fffffffff10..
+.0ffffffffffff0.
+.0fffffffffff10.
+.0fffffffffff10.
+..0077000077011.

@@ -1,0 +1,29 @@
+{
+  "name": "warren",
+  "private": true,
+  "description": "Warren: a shared text and pixel-art world where every room is a realm a different player deployed.",
+  "workspaces": [
+    "packages/*",
+    "web"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "e2e": "npm run e2e -w @warren/web"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "overrides": {
+    "eslint-plugin-jsx-a11y": {
+      "eslint": "$eslint"
+    },
+    "eslint-plugin-react": {
+      "eslint": "$eslint"
+    }
+  },
+  "devDependencies": {
+    "eslint": "^10.16.0"
+  }
+}

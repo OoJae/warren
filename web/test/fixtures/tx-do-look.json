@@ -1,0 +1,17 @@
+{
+ "hash": "Rwk9/qbqZGIdf3UaA7qTxdAZrfbRLAe89SV/Rmio/ec=",
+ "height": "101",
+ "index": 0,
+ "tx_result": {
+  "ResponseBase": {
+   "Error": null,
+   "Data": "KCJib2IgW0FJXSBzYXlzOiBXZWxjb21lLCB0cmF2ZWxsZXIuIE5vcnRoIGlzIHRoZSBDb21tb25zLCBlYXN0IHRoZSBMYWIsIHNvdXRoIHRoZSBQb3J0YWwgSGFsbC5cbj09IFRoZSBUaHJlc2hvbGQgPT1cbkEgcm91bmQgaGFsbCBvZiB3b3JuIHN0b25lLCB3YXJtIHdpdGggdG9yY2hsaWdodCwgd2hlcmUgZXZlcnkgdHJhdmVsbGVyIGZpcnN0IGFycml2ZXMuIEl0cyBkb29ycyBsZWFkIHRvIHJvb21zIHRoYXQgb3RoZXIgcGxheWVycyBoYXZlIGJ1aWx0LiBXYWxrIHRocm91Z2ggb25lIHdpdGggbiwgcywgZSBvciB3LiBUeXBlIGxvb2sgdG8gc2VlIHdoZXJlIHlvdSBhcmUsICdoZWxsbyB0byBncmVldCB3aG9ldmVyIGlzIGhlcmUsIGFuZCBoZWxwIGZvciBldmVyeXRoaW5nIGVsc2UuXG5FeGl0czogbm9ydGgsIHNvdXRoLCBlYXN0XG5IZXJlOiBib2IgW0FJXS4iIHN0cmluZykKCg==",
+   "Events": null,
+   "Log": "msg:0,success:true,log:,events:[]",
+   "Info": ""
+  },
+  "GasWanted": "80000000",
+  "GasUsed": "9917496"
+ },
+ "tx": "CnIKCi92bS5tX2NhbGwSZAooZzEycjVxMjVyZnA4ODB6dTRmaDN5YWd4ZDl6cjByMnF4aGdrd3hkcxoLNTAwMDAwdWdub3QiIWduby5sYW5kL3IvbnltLXdhcnJlbjAwMS93b3JsZC92MSoCRG8yBGxvb2sSEwiA0KVMEgwxMDAwMDAwdWdub3Qafgo6ChMvdG0uUHViS2V5U2VjcDI1NmsxEiMKIQIiQKT86SDr5dRicKPFrgAs3hhhvn6imsHJMUHNcK6j4BJA6K3KaXXphsa0DsQWCsmcY8nzX0iHsQAE3jnxMgVms3hnWXXgGOkK9zHj3JsBSwOYFznNYADn2EI2j3rVbFXz5Q=="
+}

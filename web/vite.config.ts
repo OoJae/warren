@@ -1,0 +1,88 @@
+/// <reference types="vitest/config" />
+import { defineConfig, loadEnv, type Plugin } from "vite";
+import react from "@vitejs/plugin-react";
+import { fileURLToPath } from "node:url";
+
+const ONYX = { rpc: "https://rpc.onyx.testnets.gno.land:443", indexer: "https://indexer.onyx.testnets.gno.land", gnoweb: "https://onyx.testnets.gno.land" };
+const LOCAL = { rpc: "http://127.0.0.1:26657", gnoweb: "http://127.0.0.1:8888" };
+const WORLD = "r/nym-warren001/world/v1";
+
+/** The no-JS fallback's link: the world's gnoweb page on this build's network. */
+function noscriptLink(env: Record<string, string>, dev: boolean): Plugin {
+  const net = env["VITE_WARREN_NETWORK"] ?? (dev ? "local" : "onyx");
+  const gnoweb = env["VITE_GNOWEB_URL"] ?? (net === "local" ? LOCAL.gnoweb : ONYX.gnoweb);
+  const url = `${new URL(gnoweb).origin}/${WORLD}`;
+  return { name: "warren-noscript", transformIndexHtml: (html) => html.replace("%WARREN_GNOWEB_WORLD%", url) };
+}
+
+/**
+ * The Content-Security-Policy (docs/design-web.md §3.12). Production builds
+ * carry it as a <meta>, and emit `_headers` (Netlify / Cloudflare Pages
+ * format) with it as a header plus what a <meta> cannot say: frame-ancestors,
+ * X-Frame-Options, nosniff, the referrer and opener policies. `vite preview`
+ * sends the same headers. Dev builds skip it: Vite's dev server injects
+ * inline scripts.
+ *
+ * Trusted Types: the app writes no HTML from strings (no innerHTML, no
+ * dangerouslySetInnerHTML; scripts/no-html-sinks.mjs checks), so every DOM
+ * XSS sink is closed outright with no policy allowed.
+ */
+function policies(env: Record<string, string>): { meta: string; header: string; headers: Record<string, string> } {
+  const net = env["VITE_WARREN_NETWORK"] ?? "onyx";
+  const rpc = env["VITE_RPC_URL"] ?? (net === "local" ? LOCAL.rpc : ONYX.rpc);
+  const connect = ["'self'", new URL(rpc).origin, ...(net === "onyx" ? [ONYX.indexer] : [])];
+  const base = [
+    "default-src 'self'", "script-src 'self'", "style-src 'self'", "img-src 'self' data:", "font-src 'self'",
+    `connect-src ${connect.join(" ")}`, "base-uri 'none'", "form-action 'none'", "object-src 'none'",
+    "frame-src 'none'", "worker-src 'none'", "manifest-src 'self'", "media-src 'none'",
+    "require-trusted-types-for 'script'", "trusted-types 'none'",
+  ];
+  const header = [...base, "frame-ancestors 'none'"].join("; ");
+  return {
+    meta: base.join("; "),
+    header,
+    headers: {
+      "Content-Security-Policy": header,
+      "X-Frame-Options": "DENY",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer",
+      "Cross-Origin-Opener-Policy": "same-origin",
+      "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), hid=(), bluetooth=()",
+    },
+  };
+}
+
+function csp(env: Record<string, string>): Plugin {
+  const p = policies(env);
+  return {
+    name: "warren-csp",
+    apply: "build",
+    transformIndexHtml: (html) => html.replace("<!--CSP-->", `<meta http-equiv="Content-Security-Policy" content="${p.meta}" />`),
+    generateBundle() {
+      const lines = Object.entries(p.headers).map(([k, v]) => `  ${k}: ${v}`);
+      this.emitFile({ type: "asset", fileName: "_headers", source: `/*\n${lines.join("\n")}\n` });
+    },
+  };
+}
+
+export default defineConfig(({ mode, command }) => {
+  const env = loadEnv(mode, process.cwd(), "VITE_");
+  const { headers } = policies(env);
+  return {
+    plugins: [react(), csp(env), noscriptLink(env, command === "serve")],
+    // The signer's chain libraries (loaded only when a visitor starts to play)
+    // import Node's `crypto` for one function and read `global`
+    // (docs/design-web.md §3.2, §4.1).
+    resolve: {
+      alias: { crypto: fileURLToPath(new URL("../packages/session-signer/src/shims/crypto.ts", import.meta.url)) },
+    },
+    define: { global: "globalThis" },
+    server: { port: Number(process.env["WARREN_APP_PORT"] ?? "5181"), strictPort: true, host: "127.0.0.1" },
+    preview: { port: Number(process.env["WARREN_APP_PORT"] ?? "5181"), strictPort: true, host: "127.0.0.1", headers },
+    build: { target: "es2022", sourcemap: true, assetsInlineLimit: 0 },
+    test: {
+      include: ["src/**/*.test.{ts,tsx}", "test/**/*.test.{ts,tsx}"],
+      environment: "node",
+    },
+  };
+});
