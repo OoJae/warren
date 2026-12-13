@@ -7,8 +7,8 @@
 # usage: tools/deploy.sh [-n onyx|mainnet|local] [-k key] [-H gnokey-home] [-T] <pkgdir>...
 #
 # -T leaves out *_test.gno and *_filetest.gno. gnokey uploads them and the
-# chain parses them, which costs gas (measured on gnodev: kit 32.5M -> 22.0M,
-# scene 234M -> 138M), but they add nothing to the storage deposit; with them,
+# chain parses them, which costs gas (measured on gnodev: scene 256.0M with
+# them, 148.2M without), but they add nothing to the storage deposit; with them,
 # gnoweb shows each package's tests next to its code.
 #
 # For each package:
@@ -76,7 +76,7 @@ floor_for() {
 wait_live() {
   local t=0 st meta
   while :; do
-    st=$(pkg_status "$1")
+    st=$(pkg_status "$1" || true) # an RPC hiccup is "no answer", not the end
     [ "$st" = live ] && { [ "$t" -gt 0 ] && log "   live after ~${t}s"; return 0; }
     if [ "$t" -ge "$WAIT" ]; then
       meta=$(query vm/qpkgmeta_json "$1" || true)
@@ -96,12 +96,12 @@ for dir in "$@"; do
   [ -f "$dir/gnomod.toml" ] || die "no gnomod.toml in $dir"
   mod=$(sed -nE 's/^module *= *"(.*)"/\1/p' "$dir/gnomod.toml")
   [ -n "$mod" ] || die "no module in $dir/gnomod.toml"
-  st=$(pkg_status "$mod")
+  st=$(pkg_status "$mod" || true)
   case $st in
     live|inert)
       # The world's admin, the first steward and every launch room's owner
       # are whoever submitted the package: never build on someone else's.
-      creator=$(pkg_creator "$mod")
+      creator=$(pkg_creator "$mod" || true)
       [ "$creator" = "$ADDR" ] || die "$mod is $st but was submitted by ${creator:-an unknown account}, not by $KEY ($ADDR)" ;;
   esac
   case $st in
