@@ -65,9 +65,10 @@ describe("vault", () => {
     const v = await openVault({ indexedDB: idb });
     const k = newSessionKey();
     await v.saveSession("dev", MASTER, k, grant);
-    const listed = JSON.stringify(await v.list());
-    expect(listed).not.toContain(toBase64(k.priv));
-    expect(listed).not.toContain("ct");
+    const entries = await v.list();
+    expect(JSON.stringify(entries)).not.toContain(toBase64(k.priv));
+    // no ciphertext field in the listing (not a substring test: a random g1 address can contain "ct")
+    for (const e of entries) expect(Object.keys(e)).not.toContain("ct");
     v.close();
 
     const db = await raw(idb, "warren-keys");
