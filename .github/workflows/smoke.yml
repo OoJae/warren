@@ -1,0 +1,50 @@
+name: smoke
+
+# Nightly, and on demand: read the Warren's packages on Onyx and mainnet over
+# JSON-RPC (vm/qpkgmeta_json, vm/qfile, vm/qeval, vm/qrender) and write a
+# receipt: each package live, inert or absent; the reads of the live ones;
+# the world's WorldJSON() when it is live. No keys and no transactions.
+#
+# It fails only when a package is live and one of its reads breaks. A
+# package still parked (inert) or not deployed (absent) is reported, not
+# failed, and so is a network that does not answer (with a warning).
+
+on:
+  schedule:
+    - cron: "23 5 * * *" # 05:23 UTC, daily
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: smoke
+  cancel-in-progress: false
+
+jobs:
+  live:
+    name: Onyx and mainnet, read-only
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+          package-manager-cache: false
+
+      # The receipt goes to the job summary and to the artifact below.
+      - name: Read the Warren on Onyx and mainnet
+        run: node tools/ci/smoke.mjs onyx mainnet --out "$RUNNER_TEMP/smoke"
+
+      - name: Upload the receipt
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: smoke-receipt-${{ github.run_id }}
+          path: ${{ runner.temp }}/smoke/
+          if-no-files-found: error
+          retention-days: 90

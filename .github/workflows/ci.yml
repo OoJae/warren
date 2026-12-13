@@ -1,0 +1,255 @@
+name: ci
+
+# Every check that runs locally (README, "Tests"), on every push and pull
+# request:
+#   toolchain  gno, gnokey and gnodev built from the gno tag Warren targets
+#              (tools/ci/gno-toolchain.sh), cached; the gno and e2e jobs
+#              restore that cache
+#   gno        gno test, gno lint and gno fmt over gno/
+#   tiles      the generated sprite tables are current
+#   web        build, unit tests and lint of both npm workspaces
+#   e2e        the session signer's integration tests, then Playwright, each
+#              against a fresh local gnodev
+# Nothing here talks to Onyx or mainnet; .github/workflows/smoke.yml does,
+# read-only.
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NODE_VERSION: "26"
+
+jobs:
+  toolchain:
+    name: gno toolchain
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Cache key
+        id: key
+        run: |
+          echo "key=gno-toolchain-$(tools/ci/gno-toolchain.sh version)-${RUNNER_OS}-${RUNNER_ARCH}-${{ hashFiles('tools/ci/gno-toolchain.sh') }}" >> "$GITHUB_OUTPUT"
+
+      # lookup-only: on a hit there is nothing to do here, and the gno and
+      # e2e jobs download it themselves. On a miss the post step saves what
+      # the steps below built.
+      - name: Look up the cached toolchain
+        id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/gno-toolchain
+          key: ${{ steps.key.outputs.key }}
+          lookup-only: true
+
+      - name: Fetch gno
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: tools/ci/gno-toolchain.sh fetch "$RUNNER_TEMP/gno-toolchain"
+
+      - name: Set up Go (the version gno's go.mod names)
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: ${{ runner.temp }}/gno-toolchain/gno/go.mod
+          # The Go module and build caches; the script pins the gno tag.
+          cache-dependency-path: tools/ci/gno-toolchain.sh
+
+      - name: Build gno, gnokey and gnodev
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: tools/ci/gno-toolchain.sh build "$RUNNER_TEMP/gno-toolchain"
+
+  gno:
+    name: gno test, lint, fmt
+    needs: toolchain
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Restore the gno toolchain
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/gno-toolchain
+          key: ${{ needs.toolchain.outputs.key }}
+          fail-on-cache-miss: true
+
+      # GNOROOT is the gno checkout: its gnovm/stdlibs, and examples/ for the
+      # gno.land/p/nt/* packages Warren imports.
+      - name: Put gno on PATH
+        id: gno
+        run: |
+          echo "$RUNNER_TEMP/gno-toolchain/bin" >> "$GITHUB_PATH"
+          echo "GNOROOT=$RUNNER_TEMP/gno-toolchain/gno" >> "$GITHUB_ENV"
+
+      - run: gno version
+
+      - name: gno test
+        working-directory: gno
+        run: gno test ./p/nym-warren001/... ./r/nym-warren001/...
+
+      - name: gno lint
+        if: ${{ !cancelled() && steps.gno.outcome == 'success' }}
+        working-directory: gno
+        run: gno lint ./p/nym-warren001/... ./r/nym-warren001/...
+
+      - name: gno fmt
+        if: ${{ !cancelled() && steps.gno.outcome == 'success' }}
+        working-directory: gno
+        run: gno fmt -diff ./p/nym-warren001/... ./r/nym-warren001/...
+
+      # The e2e test rooms are Gno too. They sit outside the gno/ workspace,
+      # so gno lint cannot resolve their imports; the e2e job deploys them,
+      # which type-checks them.
+      - name: gno fmt (e2e test rooms)
+        if: ${{ !cancelled() && steps.gno.outcome == 'success' }}
+        run: gno fmt -diff ./web/e2e/realms/...
+
+      # gno lint writes a gnomod.toml where one is missing: nothing should.
+      - name: The checks left the tree as it was
+        if: ${{ !cancelled() && steps.gno.outcome == 'success' }}
+        run: |
+          git status --porcelain
+          test -z "$(git status --porcelain)"
+
+  tiles:
+    name: tiles are current
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+
+      - run: node tools/tiles/gen.mjs --check
+
+  web:
+    name: web build, test, lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: npm ci
+        id: install
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Unit tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm test
+
+      - name: Lint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run lint
+
+  e2e:
+    name: e2e on gnodev
+    needs: toolchain
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Restore the gno toolchain
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/gno-toolchain
+          key: ${{ needs.toolchain.outputs.key }}
+          fail-on-cache-miss: true
+
+      # The test setups start gnodev and sign with gnokey from GNODEV and
+      # GNOKEY (default: $(go env GOPATH)/bin); tools/launch.sh also needs
+      # bash and jq, which the runner has.
+      - name: Put gnodev and gnokey on PATH
+        run: |
+          bin=$RUNNER_TEMP/gno-toolchain/bin
+          echo "$bin" >> "$GITHUB_PATH"
+          {
+            echo "GNOROOT=$RUNNER_TEMP/gno-toolchain/gno"
+            echo "GNODEV=$bin/gnodev"
+            echo "GNOKEY=$bin/gnokey"
+          } >> "$GITHUB_ENV"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - run: npm ci
+
+      - name: Playwright version
+        id: playwright
+        run: echo "version=$(node -p 'require("@playwright/test/package.json").version')" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright's Chromium
+        id: browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}-chromium
+
+      - name: Install Chromium (unless cached) and its system libraries
+        id: chromium
+        working-directory: web
+        env:
+          CACHED: ${{ steps.browsers.outputs.cache-hit }}
+        run: |
+          if [ "$CACHED" = true ]; then
+            npx playwright install-deps chromium
+          else
+            npx playwright install --with-deps chromium
+          fi
+
+      # Session grants, limits, expiry and revocation, and the world refusing
+      # a session key's Join, on a gnodev of its own (127.0.0.1:29657).
+      - name: Session signer integration tests
+        run: npm run test:integration -w @warren/session-signer
+
+      # Starts gnodev (127.0.0.1:29757), launches the Warren on it with
+      # tools/launch.sh, seeds the test rooms and players, then runs
+      # headless Chromium against the Vite dev server.
+      - name: Playwright
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
+        run: npm run e2e
+
+      - name: Keep the traces and gnodev logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-${{ github.run_attempt }}
+          path: |
+            web/test-results/
+            /tmp/warren-gnodev-*/*.log
+          if-no-files-found: ignore
+          retention-days: 14
