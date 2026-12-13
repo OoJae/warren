@@ -11,8 +11,8 @@ import (
 
 // Text checks and escaping. Interpreted loops cost a few thousand gas per
 // byte on this VM, so the common case (plain ASCII) is tested natively with
-// markdown.MatchCharsetN, as the world does (world/v1 text.gno and
-// render_text.gno, whose unexported helpers these mirror).
+// markdown.MatchCharsetN, as the world does (world/v1 world.gno and
+// render.gno, whose unexported helpers these mirror).
 
 // Character classes for markdown.MatchCharsetN: lo bit i is byte i (0-63),
 // hi bit i is byte 64+i.

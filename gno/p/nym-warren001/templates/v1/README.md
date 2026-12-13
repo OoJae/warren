@@ -95,7 +95,7 @@ What a bystander then sees:
 ```
 
 At most `kit.MaxEchoes` (2) lines a reply, cut to `kit.MaxEchoLen` (140)
-bytes. The world keeps each in the room's log at the deposit of the player
+bytes, mid-word, so keep echoes shorter. The world keeps each in the room's log at the deposit of the player
 who acted (the line's length and some 50 bytes more: on gnodev a wish at the
 commons, a 94-byte echo, stored 142 bytes), so echo what the others should
 notice, not every command. The launch rooms echo a wish at the fountain (commons), the
@@ -278,8 +278,12 @@ var scope = templates.Lock{
 - **Gates need the `go` verb.** A room that does not declare `go` is moved by
   the world directly, and its gates never see the command.
 - **Gates fail closed.** Door, ItemGate and Lock (with `Move`) check their exit
-  on every move, so a gate whose exit could never match (`"North"`, `""`)
-  panics instead of quietly letting `Walk` wave everyone through.
+  on every move, so a gate whose exit could never match (`"North"`, `"n"`,
+  `""`) panics instead of quietly letting `Walk` wave everyone through. Name
+  exits as the world does: `north`, `up`, never `n` or `u`.
+- **`move` means `go`.** The grammar reads `move`, `walk` and `travel` as `go`
+  whatever follows (`move rug` is `go rug`), so a room cannot have a verb
+  `move`: use `push`, `shift` or `lift`.
 
 ## Testing
 

@@ -217,6 +217,47 @@ func TestCleanFastPath(t *testing.T) {
 	}
 }
 
+// TestCleanLong checks Clean against slowClean on pseudo-random text longer
+// than max, where the fast path for a printable-ASCII prefix cuts it.
+func TestCleanLong(t *testing.T) {
+	pieces := []string{"a", "Z", "7", " ", " ", "~", "!", "\n", "\x00", "\x7f", "é", "\u202e", "\u2028", "日", "\xff", "\u00a0"}
+	seed := uint32(1)
+	next := func(n int) int {
+		seed = seed*1664525 + 1013904223
+		return int(seed>>16) % n
+	}
+	for i := 0; i < 400; i++ {
+		b := ""
+		ascii := next(2) == 0 // half the cases are printable ASCII up to the cut
+		for n := next(48); n > 0; n-- {
+			if ascii {
+				b += pieces[next(6)]
+			} else {
+				b += pieces[next(len(pieces))]
+			}
+		}
+		for _, max := range []int{1 + next(8), 1 + next(40), 280} {
+			if got, want := Clean(b, max), slowClean(b, max); got != want {
+				t.Errorf("Clean(%q, %d) = %q, want %q", b, max, got, want)
+			}
+		}
+	}
+	long := strings.Repeat("The logbook lies open. ", 13) // 299 bytes
+	if got := Clean(long, MaxLineLen); got != strings.TrimSpace(long[:MaxLineLen]) {
+		t.Errorf("Clean of a long line = %q", got)
+	}
+}
+
+func TestQuoteRune(t *testing.T) {
+	s := strings.Repeat("a", 63) + "é" + "tail" // é spans bytes 63 and 64
+	if got, want := quote(s), "\""+strings.Repeat("a", 63)+"...\""; got != want {
+		t.Errorf("quote cut a rune: %q, want %q", got, want)
+	}
+	if got := quote("short"); got != "\"short\"" {
+		t.Errorf("quote(short) = %q", got)
+	}
+}
+
 func TestIsWordNative(t *testing.T) {
 	// The definition IsWord's native matcher must agree with.
 	slow := func(s string, max int) bool {

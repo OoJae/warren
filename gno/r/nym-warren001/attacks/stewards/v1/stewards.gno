@@ -23,3 +23,8 @@ func Unlist(cur realm, room string) {
 func List(cur realm, room string) {
 	world.SetListed(cross(cur), room, true)
 }
+
+// Succeed offers the succession to the world at path, for anyone.
+func Succeed(cur realm, path string) {
+	world.SetSuccessor(cross(cur), path)
+}

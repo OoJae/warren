@@ -4,6 +4,7 @@ import { FRAMED_MESSAGE, framed } from "../app/framed.ts";
 import { network } from "../config/networks.ts";
 import { usePlay } from "../session/store.ts";
 import { startAdena } from "../session/start.ts";
+import { useBurnerHint } from "../session/burnerHint.ts";
 import { connector } from "../wallet/registry.ts";
 import { hasAdena } from "../wallet/adenaApi.ts";
 import { Button } from "../ui/Button.tsx";
@@ -20,6 +21,7 @@ import { roomRoute } from "../world/links.ts";
  */
 export function PlayDialog(): ReactNode {
   const play = usePlay();
+  const burner = useBurnerHint((s) => s.hint);
   const [, navigate] = useLocation();
   const [busy, setBusy] = useState(false);
   const mock = connector("mock");
@@ -75,10 +77,21 @@ export function PlayDialog(): ReactNode {
   const burnerChoice = network.instantPlay ? (
     <li className="choice" key="burner">
       <div className="choice-text">
-        <h3>Play on testnet without a wallet</h3>
-        <p>A throwaway key made in this browser, funded from the free testnet faucet. As safe as this tab, and only for {network.label}.</p>
+        {burner === null ? (
+          <>
+            <h3>Play on testnet without a wallet</h3>
+            <p>A throwaway key made in this browser, funded from the free testnet faucet. As safe as this tab, and only for {network.label}.</p>
+          </>
+        ) : (
+          <>
+            <h3>Your key in this browser</h3>
+            <p>This browser keeps the throwaway key you made{burner !== "" ? `, and ${burner}, its player` : ""}. Go on where you left off.</p>
+          </>
+        )}
       </div>
-      <Button variant={adena ? "wood" : "gold"} disabled={connecting} onClick={() => { play.openDialog("burner"); }}>Make my key</Button>
+      <Button variant={adena && burner === null ? "wood" : "gold"} disabled={connecting} onClick={() => { play.openDialog("burner"); }}>
+        {burner === null ? "Make my key" : "Continue"}
+      </Button>
     </li>
   ) : null;
   return (
@@ -88,8 +101,8 @@ export function PlayDialog(): ReactNode {
         no pop-ups.
       </p>
       <ul className="choices">
-        {/* without Adena installed, the one-click way in comes first (A9) */}
-        {adena || burnerChoice === null ? <>{adenaChoice}{burnerChoice}</> : <>{burnerChoice}{adenaChoice}</>}
+        {/* without Adena installed (A9), or with a key in this browser already, the one-click way in comes first */}
+        {(adena && burner === null) || burnerChoice === null ? <>{adenaChoice}{burnerChoice}</> : <>{burnerChoice}{adenaChoice}</>}
         {mock?.available() ? (
           <li className="choice choice-dev">
             <div className="choice-text">

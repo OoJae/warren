@@ -2480,3 +2480,77 @@ b {
     display: none;
   }
 }
+
+/* the app's own yes/no question (ui/ask.tsx): an address is shown whole */
+.ask-facts code {
+  overflow-wrap: anywhere;
+}
+
+/* "Continue as <name>" (TopBar): the name gives way on a narrow bar */
+@media (max-width: 767px) {
+  .play-as {
+    display: none;
+  }
+}
+
+/* the Workshop (shell/Workshop.tsx) and the deploy command (BuildPage) */
+.workshop {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--gap);
+  align-items: start;
+}
+
+.workshop-form {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.workshop-spec {
+  font-size: var(--t-micro);
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.workshop-art {
+  min-width: 0;
+  width: 100%;
+  max-width: 600px;
+}
+
+.workshop-art img {
+  display: block;
+  image-rendering: pixelated;
+}
+
+.workshop-ref {
+  margin-top: var(--gap);
+  font-size: var(--t-micro);
+  line-height: 1.7;
+}
+
+.workshop-ref summary {
+  cursor: pointer;
+  color: var(--gold);
+}
+
+.deploy-cmd {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px;
+  align-items: start;
+  margin-top: 6px;
+}
+
+.deploy-cmd .code {
+  padding: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 767px) {
+  .workshop {
+    grid-template-columns: 1fr;
+  }
+}

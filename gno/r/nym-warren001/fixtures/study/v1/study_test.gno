@@ -35,7 +35,7 @@ alice> go east
   A brass lever juts from the wall.
   Exits: west, down
 alice> help
-  Move: n, s, e, w, ne, nw, se, sw, u, d, in, out (or go <exit>); home takes you back to where you first arrived.
+  Move: n, s, e, w, ne, nw, se, sw, u, d, in, out (or go <exit>); home takes you back to where newcomers arrive.
   World: @exits (where each exit leads), @source (this room's code), @whoami.
   This room: pull, read, answer, open, knock, teleport.
 # What the room does not handle, the world answers in one voice.

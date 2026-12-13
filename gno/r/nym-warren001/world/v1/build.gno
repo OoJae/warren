@@ -23,12 +23,17 @@ type DescribeFn func(cur realm, ctx kit.Ctx) string
 // room that the world does not handle itself.
 type VerbFn func(cur realm, ctx kit.Ctx) kit.Reply
 
-// RegisterRoom makes the calling realm a room (§9.4). Call it from the
+// RegisterRoom makes the calling realm a room. Call it from the
 // room's init:
 //
 //	func init(cur realm) {
 //		world.RegisterRoom(cross(cur), kit.Spec{Owner: cur.Previous().Address(), ...}, nil, handle)
 //	}
+//
+// (In init, cur.Previous() is the account signing the transaction that adds
+// the package. gno test has no signer, so the launch rooms wrap this in an
+// owner(cur) helper that falls back to a fixed test address: see
+// rooms/commons/v1.)
 //
 // The room is the caller's own package path, nothing the spec says: a realm
 // can register only itself, once. Its owner must be the account that signs
@@ -51,6 +56,9 @@ type VerbFn func(cur realm, ctx kit.Ctx) kit.Reply
 func RegisterRoom(cur realm, spec kit.Spec, describe DescribeFn, handle VerbFn) {
 	if locked {
 		panic("warren: refused while a room's code is running")
+	}
+	if successor != "" {
+		panic(movedTo + successor + ": register there")
 	}
 	prev := cur.Previous()
 	path := prev.PkgPath()
@@ -96,7 +104,7 @@ func RegisterRoom(cur realm, spec kit.Spec, describe DescribeFn, handle VerbFn) 
 		// The rings are made at full size now, so that players never
 		// pay for them.
 		log:  make([]string, 0, LogSize),
-		here: make([]string, 0, HereRing),
+		here: make([]string, 0, hereRing),
 	}
 	rooms.Set(path, r)
 	slugs.Set(slug, path)
@@ -190,6 +198,9 @@ func UpdateRoom(cur realm, spec kit.Spec) {
 	if locked {
 		panic("warren: refused while a room's code is running")
 	}
+	if successor != "" {
+		panic(movedTo + successor)
+	}
 	prev := cur.Previous()
 	r := roomAt(prev.PkgPath())
 	if !prev.IsCode() || r == nil || r.path == self {
@@ -243,13 +254,16 @@ func checkSpec(spec kit.Spec) (title, blurb, sc string, verbs []string) {
 }
 
 // Dig opens an exit dir from room from to room to, and, when back is not
-// empty, an exit back from to to from (§9.2). from and to are paths or
+// empty, an exit back from to to from. from and to are paths or
 // slugs. The caller must own from, or from must be open and the caller own
 // to: anyone may open a way from an open room to a room of their own, one
 // per builder (counted by who dug it). A back exit is a change to to, so
 // it needs the caller to own to. Master only.
 func Dig(cur realm, from, dir, to, back string) {
 	caller := wd.user(cur, true, false)
+	if successor != "" {
+		panic(movedTo + successor)
+	}
 	f := mustFind(from)
 	d := mustFind(to)
 	dir = exitName(dir)
@@ -323,6 +337,9 @@ func Dig(cur realm, from, dir, to, back string) {
 // must be open and the caller own the exit's destination. Master only.
 func Undig(cur realm, from, dir string) {
 	caller := wd.user(cur, true, false)
+	if successor != "" {
+		panic(movedTo + successor)
+	}
 	f := mustFind(from)
 	dir = exitName(dir)
 	i := f.exitIndex(dir)
@@ -441,6 +458,9 @@ func place(from *room, dir string, to *room) {
 // exit from an open room into a room of their own (Dig). Master, room owner.
 func SetOpen(cur realm, room string, open bool) {
 	caller := wd.user(cur, true, false)
+	if successor != "" {
+		panic(movedTo + successor)
+	}
 	r := mustFind(room)
 	if r.owner != caller {
 		panic("warren: only the owner of " + r.slug + " can do this")
@@ -632,10 +652,20 @@ func SetSpawn(cur realm, room string) {
 }
 
 // SetSuccessor names the world that replaces this one: an offer the world
-// at path takes by calling AcceptSuccessor, once. It must be a Warren world
-// (kit.WorldPrefix), because rooms only answer to those (kit.Check).
-// Clients read the successor from WorldJSON and move on. A new offer
-// replaces the last, and an empty path withdraws it.
+// at path takes by calling AcceptSuccessor, once, when it is ready. It must
+// be a Warren world (kit.WorldPrefix), because rooms only answer to those
+// (kit.Check). A new offer replaces the last, and an empty path withdraws
+// it.
+//
+// Once a successor has accepted, this world stands still, so that what the
+// successor copies cannot drift: Do answers every command with where the
+// Warren has gone, and Join, RegisterRoom, UpdateRoom, Dig, Undig, SetOpen,
+// Flag and DeclareResident refuse. What belongs to accounts keeps working:
+// Leave (and its refund), Tip, ClaimTips, TransferRoom and AcceptRoom; so
+// do governance, the reads and the pages. The successor carries the rooms
+// on: their code through Handover, everything else about them through
+// RoomJSON, and each player's items and progress through PlayerJSON.
+// Clients read the successor from WorldJSON and move on.
 func SetSuccessor(cur realm, path string) {
 	govern(cur)
 	if successor != "" {
@@ -649,7 +679,8 @@ func SetSuccessor(cur realm, path string) {
 }
 
 // AcceptSuccessor makes the calling world this world's successor, if
-// SetSuccessor offered it the place.
+// SetSuccessor offered it the place. From then on this world takes no more
+// play (SetSuccessor).
 func AcceptSuccessor(cur realm) {
 	if locked {
 		panic("warren: refused while a room's code is running")
@@ -661,6 +692,23 @@ func AcceptSuccessor(cur realm) {
 	successor = offeredSuccessor
 	offeredSuccessor = ""
 	wd.event("Successor", "successor", successor)
+}
+
+// Handover gives the successor world a room's code, its describe func and
+// handler (either may be nil), so that the room lives on there. This world
+// is the only holder of them: a room's init runs once, and its realm can
+// register only once. The room then sees the successor calling it, which
+// kit.Check accepts (kit.WorldPrefix). Only the successor may call it.
+func Handover(cur realm, room string) (DescribeFn, VerbFn) {
+	if locked {
+		panic("warren: refused while a room's code is running")
+	}
+	prev := cur.Previous()
+	if successor == "" || !prev.IsCode() || prev.PkgPath() != successor {
+		panic("warren: only the successor world can take a room's code")
+	}
+	r := mustFind(room)
+	return r.describe, r.handle
 }
 
 // checkRealmPath refuses anything but a package path under prefix that is
@@ -679,7 +727,7 @@ func checkRealmPath(path, prefix string) {
 	}
 }
 
-// Flag reports a room to whoever governs listing (§9.2): the room's count
+// Flag reports a room to whoever governs listing: the room's count
 // goes up and the report joins the room's last FlagRing reports, which
 // FlagsJSON shows the policy realm. A joined player may flag each room
 // once, entered or not; a session key may flag. reason is cleaned and cut
@@ -691,7 +739,11 @@ func checkRealmPath(path, prefix string) {
 // ring lets one account flag again and push honest reports out. Their
 // number is the room's count of flags.
 func Flag(cur realm, room, reason string) {
-	p := wd.mustPlayer(wd.user(cur, false, false))
+	caller := wd.user(cur, false, false)
+	if successor != "" {
+		panic(movedTo + successor)
+	}
+	p := wd.mustPlayer(caller)
 	r := mustFind(room)
 	key := string(p.addr)
 	i := wd.search(r.flaggers, key)
@@ -714,8 +766,8 @@ func Flag(cur realm, room, reason string) {
 	wd.event("Flag", "room", r.path, "name", p.name)
 }
 
-// DeclareResident marks the caller's player as a declared AI resident
-// (§9.2): what it says and emotes is labelled [AI], rooms see ctx.Agent,
+// DeclareResident marks the caller's player as a declared AI resident:
+// what it says and emotes is labelled [AI], rooms see ctx.Agent,
 // and looks show "name [AI]". kind is 2 to 16 of a-z ("llm", "bot");
 // model and operator are at most MaxResident bytes, cleaned, and may be
 // empty; sessionKey, the session key the agent signs with, may be empty.
@@ -725,7 +777,11 @@ func Flag(cur realm, room, reason string) {
 // (Leave removes the whole player, label and all.) Master only: a session
 // key is what an agent would hold, and the declaration is its operator's.
 func DeclareResident(cur realm, sessionKey address, kind, model, operator string) {
-	p := wd.mustPlayer(wd.user(cur, true, false))
+	caller := wd.user(cur, true, false)
+	if successor != "" {
+		panic(movedTo + successor)
+	}
+	p := wd.mustPlayer(caller)
 	if !markdown.MatchCharsetN(kind, 0, lowerHi, 0, lowerHi, 2, 16) {
 		panic("warren: a resident kind is 2 to 16 of a-z, such as llm or bot")
 	}
@@ -751,7 +807,7 @@ func DeclareResident(cur realm, sessionKey address, kind, model, operator string
 	wd.event("Resident", "name", p.name, "kind", kind)
 }
 
-// Leave ends the caller's membership (§9.2): their items are burned, they
+// Leave ends the caller's membership: their items are burned, they
 // leave the room they stand in, their record is removed and their name is
 // free for anyone to take. Master only.
 //

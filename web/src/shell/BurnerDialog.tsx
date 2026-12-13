@@ -11,7 +11,7 @@ import { Button } from "../ui/Button.tsx";
 import { Dialog } from "../ui/Dialog.tsx";
 
 /** §2.3, verbatim. */
-export const BURNER_TERMS = `We'll make a throwaway key in this browser. It works only on ${network.key === "onyx" ? "the Onyx testnet" : "this local test chain"}, whose GNOT are free and worthless. It is as safe as this browser tab: anything that can run code on this page could use it. Clearing this site's data deletes it, and your player with it (you can save its 24 words first). Never send real funds to it.`;
+export const BURNER_TERMS = `We'll make a throwaway key in this browser. It works only on ${network.key === "local" ? "this local test chain" : `the ${network.label}`}, whose GNOT are free and worthless. It is as safe as this browser tab: anything that can run code on this page could use it. Clearing this site's data deletes it, and your player with it (you can save its 24 words first). Never send real funds to it.`;
 
 const READY = 1_000_000n;
 

@@ -153,9 +153,11 @@ func TestUniqueSlug(t *testing.T) {
 }
 
 func TestNameProblem(t *testing.T) {
-	good := []string{"bob", "alice_2", "a-b", "abcdefghijklmnop"}
+	good := []string{"bob", "alice_2", "a-b", "abcdefghijklmnop", "badminton", "wardrobe", "warrant", "mystew"}
 	bad := []string{"", "ab", "Bob", "1bob", "_bob", "-bob", "bo b", "abcdefghijklmnopq", "bób", "admin", "warren", "ghost", "me",
-		"stewards", "warden", "threshold", "moderator", "official", "commons", "portalhall"}
+		"stewards", "warden", "threshold", "moderator", "official", "commons", "portalhall",
+		// the world's name or a government's word in front
+		"admin2", "official-x", "system_bot", "wardens", "warrenteam", "warren-hq", "stewards2", "steward9"}
 	for _, n := range good {
 		if why := nameProblem(n); why != "" {
 			t.Errorf("nameProblem(%q) = %q, want ok", n, why)
@@ -475,7 +477,7 @@ func TestMerge(t *testing.T) {
 
 func TestPresence(t *testing.T) {
 	r := &room{}
-	ps := make([]*player, HereRing+3)
+	ps := make([]*player, hereRing+3)
 	for i := range ps {
 		ps[i] = &player{name: "p" + string(rune('a'+i))}
 	}
@@ -511,16 +513,16 @@ func TestPresence(t *testing.T) {
 	if _, n, _ := r.present(150, "", 0); n != 2 {
 		t.Errorf("depart left %d", n)
 	}
-	// The ring holds HereRing players; a full ring of active players is
+	// The ring holds hereRing players; a full ring of active players is
 	// reported as "more".
 	for i, p := range ps {
 		r.arrive(p, int64(300+i))
 	}
-	if len(r.here) != HereRing || cap(r.here) != HereRing {
+	if len(r.here) != hereRing || cap(r.here) != hereRing {
 		t.Errorf("ring len %d cap %d", len(r.here), cap(r.here))
 	}
 	labels, others, more = r.present(400, "", 8)
-	if len(labels) != 8 || others != HereRing-8 || !more {
+	if len(labels) != 8 || others != hereRing-8 || !more {
 		t.Errorf("full ring: %d labels, %d others, more %v", len(labels), others, more)
 	}
 }
@@ -617,13 +619,13 @@ func TestIndex(t *testing.T) {
 	if nplayer != before {
 		t.Errorf("nplayer %d, want %d", nplayer, before)
 	}
-	for s := 0; s < Shelves; s++ {
+	for s := 0; s < shelves; s++ {
 		checkShelf(t, "address shelf "+strconv.Itoa(s), rootOf(t, s, true), true)
 		checkShelf(t, "name shelf "+strconv.Itoa(s), rootOf(t, s, false), false)
 	}
 }
 
-// tnode is a node of a shelf's tree as the tests see it (index.gno keeps
+// tnode is a node of a shelf's tree as the tests see it (world.gno keeps
 // nodes as []any pairs).
 type tnode struct {
 	keys    []string
@@ -671,9 +673,9 @@ func rootOf(t *testing.T, s int, byAddress bool) *tnode {
 		return view(addrKeys[s], addrPlayers[s])
 	}
 	if k := nameKeys[s]; len(k) > 0 && k[0][len(k[0])-1] == 0 {
-		return view(nameKeys[s], counts.kids[Shelves+s])
+		return view(nameKeys[s], counts.kids[shelves+s])
 	}
-	if counts.kids != nil && counts.kids[Shelves+s] != nil {
+	if counts.kids != nil && counts.kids[shelves+s] != nil {
 		t.Fatalf("name shelf %d: a leaf root with kids", s)
 	}
 	return view(nameKeys[s], nil)

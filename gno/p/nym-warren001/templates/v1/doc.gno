@@ -129,8 +129,10 @@
 //   - A template that gates "go <exit>" only sees that command when the room
 //     declares the "go" verb; otherwise the world moves players itself. Put
 //     gates before Walk. Gates check their exit on every move, so one that
-//     could never match ("North" instead of "north") panics rather than
-//     quietly leaving the way open.
+//     could never match ("North" or "n" instead of "north") panics rather
+//     than quietly leaving the way open.
+//   - The grammar reads move, walk and travel as go, always ("move rug" is
+//     "go rug"), so a room cannot have a verb move: use push, shift or lift.
 //   - Each template documents the flag keys it uses (see the FlagKey
 //     methods). The world keeps at most kit.MaxFlags flags per player per
 //     room, so keep a room's templates within that budget, and give two

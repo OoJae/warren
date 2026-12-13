@@ -190,7 +190,7 @@ alice> take ledger
 alice> look at the fountain
   A stone rabbit leans over the water
 alice> x warden
-  an old rabbit with a white beard
+  an old keeper with a white beard
   Talk to warden to ask a question.
 alice> x clock
   Its hands point to block

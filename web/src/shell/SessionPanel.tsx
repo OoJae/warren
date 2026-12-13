@@ -10,6 +10,7 @@ import { queryClient } from "../app/queryClient.ts";
 import { network } from "../config/networks.ts";
 import { chainNowOf, chipState, leftNow, span } from "../session/describe.ts";
 import { messageOf } from "../session/start.ts";
+import { clearBurner, markBurner } from "../session/burnerHint.ts";
 import { usePlay } from "../session/store.ts";
 import type { PlayControl, SessionNumbers } from "../session/types.ts";
 import { useTerminal } from "../terminal/store.ts";
@@ -147,6 +148,7 @@ export function SessionPanel(): ReactNode {
     act("leave", async () => {
       if (!control || !me) return;
       const lines = await control.leave();
+      if (control.wallet === "burner") markBurner("");
       printWorld(lines, { self: me.name, arrive: null });
       system(`${cleanName(me.name)} left the Warren: the name is free, the things you carried are gone, and the deposit came back.`);
       void queryClient.invalidateQueries({ queryKey: keys.player(control.master) });
@@ -159,6 +161,7 @@ export function SessionPanel(): ReactNode {
     act("forget", async () => {
       if (!control?.forgetBurner) return;
       await control.forgetBurner();
+      clearBurner();
       usePlay.getState().leave();
       system("The burner key is gone from this browser.");
       navigate("/");

@@ -151,8 +151,8 @@ func (l Lock) check() {
 	switch n := l.digits(); {
 	case n < MinDigits || n > MaxDigits:
 		fail("Lock", l.name(), "Digits must be "+strconv.Itoa(MinDigits)+" to "+strconv.Itoa(MaxDigits))
-	case l.Move != "" && !kit.IsWord(l.Move, kit.MaxExitName):
-		fail("Lock", l.name(), "Move must be an exit name")
+	case l.Move != "" && !exitWord(l.Move):
+		fail("Lock", l.name(), "Move must be an exit name, spelled as the world spells it (north, not n)")
 	}
 	checkGrant(l.Reward, "Lock", l.name())
 }

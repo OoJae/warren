@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import { network } from "../config/networks.ts";
 import type { Room } from "../world/types.ts";
 import { ghostPageUrl, playerRoute, roomRecordUrl, sourceUrl } from "../world/links.ts";
@@ -9,25 +9,7 @@ import { Panel } from "../ui/Frame.tsx";
 import { Link } from "wouter";
 import { usePlay } from "../session/store.ts";
 import { useCommands } from "../terminal/controller.tsx";
-
-function Copy(props: { text: string; label: string }): ReactNode {
-  const [done, setDone] = useState(false);
-  return (
-    <button
-      type="button"
-      className="copy"
-      aria-label={`Copy ${props.label}`}
-      onClick={() => {
-        void navigator.clipboard.writeText(props.text).then(() => {
-          setDone(true);
-          setTimeout(() => { setDone(false); }, 1200);
-        });
-      }}
-    >
-      {done ? "copied" : "copy"}
-    </button>
-  );
-}
+import { Copy } from "../ui/Copy.tsx";
 
 const TIPS: readonly { label: string; ugnot: bigint }[] = [
   { label: "0.1", ugnot: 100_000n },
@@ -60,11 +42,11 @@ export function RoomPanel(props: { room: Room; visible: boolean; isSpawn: boolea
       <dl className="facts">
         <div><dt>Owner</dt><dd><code title={room.owner}>{shortAddr(room.owner)}</code> <Copy text={room.owner} label="owner address" /></dd></div>
         <div><dt>Visits</dt><dd>{room.visits} <span className="muted">by {room.uniques} {room.uniques === 1 ? "player" : "players"}</span></dd></div>
-        {room.handler ? (
+        {room.solves > 0 ? (
           <div>
             <dt>Solved</dt>
             <dd>
-              {room.solves === 0 ? <span className="muted">not yet</span> : `${String(room.solves)}×`}
+              {`${String(room.solves)}×`}
               {room.firstSolvers.length > 0 ? (
                 <span className="first">
                   {" first: "}

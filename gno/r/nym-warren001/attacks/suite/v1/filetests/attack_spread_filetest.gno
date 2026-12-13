@@ -20,7 +20,7 @@ const (
 	Looks = 20                                                  // bob's commands
 )
 
-// shelfOf is the world's shelf hash (index.gno), which anyone can read.
+// shelfOf is the world's shelf hash (world/v1 world.gno), which anyone can read.
 func shelfOf(key string) int {
 	n := len(key)
 	return (int(key[0])*7 + int(key[n-1])*31 + int(key[n-2])*131 + n) % 16
@@ -58,7 +58,7 @@ func main(cur realm) {
 }
 
 // Gas:
-// 1181763329
+// 1190945963
 
 // Output:
 // Welcome to the Warren, bob!

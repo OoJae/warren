@@ -16,6 +16,7 @@ import { roomRoute } from "../world/links.ts";
 import { keys } from "../world/queries.ts";
 import type { Player } from "../world/types.ts";
 import { type PlayDialogId, usePlay } from "./store.ts";
+import { clearBurner, markBurner } from "./burnerHint.ts";
 import type { GrantChoice, PlayControl, PlayHooks } from "./types.ts";
 
 type Engine = typeof import("../play/engine.ts");
@@ -85,6 +86,7 @@ function welcome(control: PlayControl, me: Player): void {
 
 async function settle(control: PlayControl, notice: string | null): Promise<void> {
   const { next, me } = await nextStep(control);
+  if (control.wallet === "burner") markBurner(me?.name ?? "");
   usePlay.getState().connected({ wallet: control.wallet, adapter: control.adapter, port: control.port, control }, next);
   if (notice) system(notice);
   if (me && next === null) welcome(control, me);
@@ -110,7 +112,10 @@ export async function resumeBurner(): Promise<boolean> {
   topLevelOnly();
   const e = await engine();
   const b = await e.loadBurner(network);
-  if (!b) return false;
+  if (!b) {
+    clearBurner();
+    return false;
+  }
   usePlay.getState().connecting();
   try {
     await settle(e.burnerControl(network, b, hooks()), null);
@@ -125,6 +130,7 @@ export async function createBurner(): Promise<PlayControl> {
   topLevelOnly();
   const e = await engine();
   const b = await e.createBurner(network);
+  markBurner("");
   const control = e.burnerControl(network, b, hooks());
   usePlay.getState().connected({ wallet: "burner", adapter: control.adapter, port: control.port, control }, "burner");
   return control;
@@ -138,6 +144,7 @@ export async function burnerFunded(control: PlayControl): Promise<void> {
 /** Join (with a session grant when the wallet grants sessions). */
 export async function join(control: PlayControl, name: string, grant: GrantChoice | null): Promise<void> {
   const r = await control.join(name, grant);
+  if (control.wallet === "burner") markBurner(name);
   // joined without a session (chosen, or Adena could not make one): one approval per command
   if (!r.granted && control.grantsSessions && control.port.mode === "session") control.useWalletMode();
   const spawn = (await reads.world().catch(() => null))?.spawn ?? "";

@@ -79,7 +79,8 @@ function Plate(props: { room: Room; visible: boolean; directory: readonly RoomSu
         {room.handler || room.describe
           ? (src ? <a className="plate-code" href={src} target="_blank" rel="noopener noreferrer" title="Read the code that answers here">has code ↗</a> : <span className="plate-code">has code</span>)
           : <span>scenery</span>}
-        {room.handler ? <span>{room.solves === 0 ? "unsolved" : `solved ${String(room.solves)}×`}</span> : null}
+        {/* not every room has something to solve, so nothing is said until someone has (J15) */}
+        {room.solves > 0 ? <span>solved {room.solves}×</span> : null}
         <span>{plural(room.visits, "visit", "visits")}</span>
       </p>
     </div>

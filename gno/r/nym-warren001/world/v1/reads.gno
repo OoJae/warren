@@ -139,6 +139,11 @@ func RoomsJSON(page int) string {
 // trail is the rooms of the player's journey, oldest first (at most
 // MaxTrail steps), and lifts the indices in trail of the rooms the player
 // was carried to rather than walked to (home): no line leads there.
+// progress is the player's record of every room they have been in, in the
+// order they first came: [{"room":path,"visits":n,"solved":bool,
+// "flags":["key=value",...]}], the flags being what the room keeps for them
+// (kit.Ctx.Flags). It is what a successor world (SetSuccessor) needs to
+// carry the player on without handing out the same rewards again.
 func PlayerJSON(who string) string {
 	p := playerNamed(who)
 	if p == nil {
@@ -170,6 +175,11 @@ func PlayerJSON(who string) string {
 		}
 		trail = append(trail, slug)
 	}
+	prog := make([]string, len(p.prog))
+	for i, e := range p.prog {
+		prog[i] = obj("room", jstr(e[:len(e)-progTail]), "visits", jint(int64(p.visitsAt(i))),
+			"solved", jbool(p.marksAt(i)&markSolved != 0), "flags", jstrs(p.flagsAt(i)))
+	}
 	res := "null"
 	if p.resident != nil {
 		res = obj("kind", jstr(p.resident.kind), "model", jstr(p.resident.model),
@@ -189,6 +199,7 @@ func PlayerJSON(who string) string {
 		"joined", jint(p.joined),
 		"last", jint(p.last),
 		"commands", jint(p.commands),
+		"progress", arr(prog),
 	)
 }
 
@@ -244,7 +255,7 @@ func SceneSVG(ref string) string {
 }
 
 // MapSVG draws the map around the spawn: the rooms within 5 cells
-// of its cell, at most 121 (render.gno's mapSVG). The map is looked up cell
+// of its cell, at most 121. The map is looked up cell
 // by cell, so its cost does not grow with the world. mapsvg escapes its own
 // text, so titles and slugs go in raw.
 func MapSVG() string { return mapSVG(nil) }

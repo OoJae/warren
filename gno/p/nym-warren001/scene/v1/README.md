@@ -102,7 +102,7 @@ cast a pool of light; gears turn, cauldrons bubble and flames flicker.
 The folk and creatures are props like any other (a room names them and
 changes their state with `Show`):
 
-- `warden`: the keeper of the commons, a bearded old rabbit in a navy cap
+- `warden`: the keeper of the commons, a bearded old keeper in a navy cap
   with a gold badge and a brown coat, holding a red ledger and a brass
   lantern. Nothing like a player (players are hooded and tinted, the warden
   has a face, a beard and fixed colours). `asleep` closes the eyes, dims the

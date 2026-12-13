@@ -135,15 +135,13 @@ func TestGovernAdmin(cur realm, t *testing.T) {
 	wantPanic(t, "code before a policy", listed(cur, "gov1", false), notAdmin)
 	wantPanic(t, "code not offered", acceptPolicy(cur), "only the realm SetPolicy named can accept governance")
 
-	// Only the world offered the succession can take it, once.
+	// Only the world offered the succession can take it. (Taking it makes
+	// this world stand still, so the suite's TestSuccession, the last test
+	// of attacks/suite, plays the acceptance.)
 	wantPanic(t, "a stranger succeeds", acceptSuccessor(cur), "only the world SetSuccessor named can accept")
 	testing.SetRealm(testing.NewCodeRealm("gno.land/r/nym-warren001/world/v3"))
 	wantPanic(t, "a replaced offer", acceptSuccessor(cur), "only the world SetSuccessor named can accept")
-	testing.SetRealm(testing.NewCodeRealm("gno.land/r/nym-warren001/world/v2"))
-	if why := acceptSuccessor(cur); why != "" {
-		t.Fatalf("accept the succession: %s", why)
-	}
-	wantPanic(t, "accept twice", acceptSuccessor(cur), "only the world SetSuccessor named can accept")
+	wantPanic(t, "handover before a successor", panics(func() { world.Handover(cross(cur), "gov1") }), "only the successor world can take a room's code")
 
 	// An unlisted room cannot be dug into; newcomers arrive at the new
 	// spawn; a player in a room unlisted under them is sent to spawn the
@@ -159,7 +157,7 @@ func TestGovernAdmin(cur realm, t *testing.T) {
 	if !strings.HasPrefix(out, "The way you came has closed behind you. You find yourself in Gov One.\n== Gov One ==") {
 		t.Errorf("look in an unlisted room:\n%s", out)
 	}
-	if w := world.WorldJSON(); field(w, "spawn") != "gno.land/r/test/gov1" || field(w, "successor") != "gno.land/r/nym-warren001/world/v2" || field(w, "offeredSuccessor") != "" {
+	if w := world.WorldJSON(); field(w, "spawn") != "gno.land/r/test/gov1" || field(w, "successor") != "" || field(w, "offeredSuccessor") != "gno.land/r/nym-warren001/world/v2" {
 		t.Errorf("WorldJSON = %s", w)
 	}
 }
@@ -206,7 +204,9 @@ func TestGovernPolicy(cur realm, t *testing.T) {
 	if why := spawnAt(cur, "threshold"); why != "" {
 		t.Fatalf("the policy sets the spawn back: %s", why)
 	}
-	wantPanic(t, "successor once", setSuccessor(cur, "gno.land/r/nym-warren001/world/v3"), "the successor is already set")
+	if why := setSuccessor(cur, "gno.land/r/nym-warren001/world/v2"); why != "" { // the policy offers it again
+		t.Fatalf("the policy offers the succession: %s", why)
+	}
 	// The policy hands over to another, which accepts.
 	if why := setPolicy(cur, "gno.land/r/test/stewards/v2"); why != "" {
 		t.Fatalf("hand over: %s", why)
@@ -243,7 +243,6 @@ func TestGovernPolicy(cur realm, t *testing.T) {
 		`"type":"Listed","attrs":{"room":"gno.land/r/test/gov2","listed":"false"}`,
 		`"type":"SuccessorOffer","attrs":{"successor":"gno.land/r/nym-warren001/world/v2"}`,
 		`"type":"PolicyOffer","attrs":{"policy":"gno.land/r/test/early"}`,
-		`"type":"Successor","attrs":{"successor":"gno.land/r/nym-warren001/world/v2"}`,
 		`"type":"Spawn","attrs":{"room":"` + self + `"}`,
 		`"type":"PolicyOffer","attrs":{"policy":"gno.land/r/test/stewards"}`,
 		`"type":"Policy","attrs":{"policy":"gno.land/r/test/stewards"}`,

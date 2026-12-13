@@ -13,7 +13,7 @@ import (
 	"gno.land/p/nym-warren001/mapsvg/v1"
 )
 
-// Render is the world's face on gnoweb (§10):
+// Render is the world's face on gnoweb:
 //
 //	""              the home page: the spawn live, The Star Chart, featured rooms, how to play and build
 //	ghost/<slug>    a room as a ghost sees it, with doors to walk on without a wallet
@@ -28,19 +28,18 @@ import (
 // prose (blurbs, the room log) is wrapped in foreign.Foreign. Images are
 // data: URIs (svgURI). Every list is bounded, and no path, however hostile,
 // makes it panic: unknown routes get a not-found page.
-//
-// Every page builder and helper is a closure here, not a function of the
-// package. Each function of the package is a stored object (some 600
-// bytes of deposit, paid by the deployer) and its signature sits in the
-// package block, which every transaction reads (some 300 bytes, ~6k gas a
-// transaction on chain); a closure is code, which costs neither, and the
-// pages run only in queries, where building some forty closures a call
-// costs nothing that matters. One whose signature named a type from a
-// package a transaction would not otherwise load cost ~100k gas more (nine
-// handlers taking *mux.Request added 1M to every Do). Only what the reads
-// or the tests share stay functions: escape, svgURI, itoa, splitSep and
-// mapSVG.
 func Render(path string) string {
+	// Every page builder and helper is a closure here, not a function of
+	// the package. Each function of the package is a stored object (some
+	// 600 bytes of deposit, paid by the deployer) and its signature sits in
+	// the package block, which every transaction reads (some 300 bytes, ~6k
+	// gas a transaction on chain); a closure is code, which costs neither,
+	// and the pages run only in queries, where building some forty closures
+	// a call costs nothing that matters. One whose signature named a type
+	// from a package a transaction would not otherwise load cost ~100k gas
+	// more (nine handlers taking *mux.Request added 1M to every Do). Only
+	// what the reads or the tests share stay functions: escape, svgURI,
+	// itoa, splitSep and mapSVG.
 	const (
 		pageSize     = 50  // rows of a directory page
 		maxFeatured  = 6   // rooms on the home page, each drawn live
@@ -300,33 +299,20 @@ func Render(path string) string {
 
 	home := func() string {
 		const (
-			pitch = "A shared world of rooms in pixel art and text, where every room is a realm some player wrote and deployed. " +
+			pitch = "**A shared world of rooms in pixel art and text, where every room is a realm some player wrote and deployed, " +
+				"and the world runs that stranger's code on every command you send there.** " +
 				"Ghosts walk in without a wallet; players join with one transaction, then talk, solve and carry things from room to room."
+			source    = "The code, the design and a browser client to play in: [github.com/OoJae/warren](https://github.com/OoJae/warren)."
 			authority = "When you act in a room, the world runs that stranger's code with the room's own authority and nothing more: " +
 				"it can answer you, but it cannot move you through a wall, touch another room, or hand out anything but its own items, " +
 				"because the world checks every reply against its own records before applying it."
 		)
 		sp := spawnAt
-		// The spawn as it is now, drawn with whoever is there.
-		out := nav("Warren") + "# Warren\n\n" + img(sp.title+", live", SceneSVG(sp.path)) + "\n\n"
-		if who := here(sp); who != "" {
-			out += "*Live from **" + esc(sp.title) + "**, where newcomers arrive: " + who + ".*\n\n"
-		} else {
-			out += "*Live from **" + esc(sp.title) + "**, where newcomers arrive. Nobody is here this minute.*\n\n"
-		}
-		// The launch rooms' quest, while its three rooms are open.
-		lib, tin, obs := findRoom("library"), findRoom("tinker"), findRoom("observatory")
-		if lib != nil && tin != nil && obs != nil && lib.reachable() && tin.reachable() && obs.reachable() {
-			out += "**The Star Chart:** answer the riddle in [" + esc(lib.title) + "](" + href("ghost/", lib.slug) + "), " +
-				"build a brass lens in [" + esc(tin.title) + "](" + href("ghost/", tin.slug) + "), then dial your star's bearing in [" +
-				esc(obs.title) + "](" + href("ghost/", obs.slug) + ") for a chart signed with your name.\n\n"
-		}
-		out += button(href("ghost/", sp.slug), "Walk in as a ghost →", "") + " " +
-			button(joinLink, "Join and play", "outline") + " " +
-			button(base+":rooms", "Browse the rooms", "outline") + "\n\n" + pitch + "\n\n"
-
 		// One pass over the rooms for the live count and the featured rooms
-		// (the most unique visitors), bounded by maxScan.
+		// (the most unique visitors), bounded by maxScan. Only rooms with
+		// code are featured: those have been read and listed by whoever
+		// governs listing, where a scenery room is listed unread, and the
+		// front page shows its title, its picture and its owner's name.
 		active, scanned := 0, 0
 		var top []*room
 		rooms.Iterate("", "", func(_ string, v any) bool {
@@ -334,7 +320,7 @@ func Render(path string) string {
 			_, n, _ := r.present(h, "", 0)
 			active += n
 			scanned++
-			if r.listed && r != sp {
+			if r.listed && r != sp && (r.handle != nil || r.describe != nil) {
 				at := len(top)
 				for at > 0 && top[at-1].uniques < r.uniques {
 					at--
@@ -350,6 +336,33 @@ func Render(path string) string {
 			}
 			return scanned >= maxScan
 		})
+
+		// What this is, first; then the spawn as it is now, drawn with
+		// whoever is there.
+		out := nav("Warren") + "# Warren\n\n"
+		if successor != "" {
+			out += "> [!NOTE] The Warren has moved\n> Play on in [" + esc(successor) + "](" + webPath(successor) +
+				"): this world keeps its pages and records, and takes no more commands.\n\n"
+		}
+		out += pitch + "\n\n" + img(sp.title+", live", SceneSVG(sp.path)) + "\n\n"
+		if who := here(sp); who != "" {
+			out += "*Live from **" + esc(sp.title) + "**, where newcomers arrive: " + who + ".*\n\n"
+		} else if n := active; n > 0 {
+			out += "*Live from **" + esc(sp.title) + "**, where newcomers arrive. Nobody is here this minute; " +
+				count(int64(n), "player is", "players are") + " about elsewhere in the Warren.*\n\n"
+		} else {
+			out += "*Live from **" + esc(sp.title) + "**, where newcomers arrive. Nobody is here this minute.*\n\n"
+		}
+		// The launch rooms' quest, while its three rooms are open.
+		lib, tin, obs := findRoom("library"), findRoom("tinker"), findRoom("observatory")
+		if lib != nil && tin != nil && obs != nil && lib.reachable() && tin.reachable() && obs.reachable() {
+			out += "**The Star Chart:** answer the riddle in [" + esc(lib.title) + "](" + href("ghost/", lib.slug) + "), " +
+				"build a brass lens in [" + esc(tin.title) + "](" + href("ghost/", tin.slug) + "), then dial your star's bearing in [" +
+				esc(obs.title) + "](" + href("ghost/", obs.slug) + ") for a chart signed with your name.\n\n"
+		}
+		out += button(href("ghost/", sp.slug), "Walk in as a ghost →", "") + " " +
+			button(joinLink, "Join and play", "outline") + " " +
+			button(base+":rooms", "Browse the rooms", "outline") + "\n\n" + source + "\n\n"
 		out += "**" + count(int64(rooms.Size()), "room", "rooms") + "** · **" + count(int64(nplayer), "player", "players") +
 			"** · **" + itoa(int64(active)) + "** here right now · **" + count(counts.alive, "item", "items") + "** in play\n\n"
 		if scanned < rooms.Size() {
@@ -711,10 +724,10 @@ func Render(path string) string {
 			}
 			return out
 		}
-		for s := 0; s < Shelves && shown < pageSize; s++ {
+		for s := 0; s < shelves && shown < pageSize; s++ {
 			shelfKeys := [][]string{nameKeys[s]}
 			if k := nameKeys[s]; len(k) > 0 && k[0][len(k[0])-1] == 0 {
-				shelfKeys = leaves(counts.kids[Shelves+s].([]any), nil) // a root of bounds
+				shelfKeys = leaves(counts.kids[shelves+s].([]any), nil) // a root of bounds
 			}
 			for _, keys := range shelfKeys {
 				if shown == pageSize {

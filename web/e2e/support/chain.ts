@@ -252,8 +252,8 @@ export const TEST_ROOMS = ["lab", "hog", "crash", "liar"] as const;
  * After launchWorld, what the e2e suite adds to the launch world, the way a
  * builder and the stewards would, and the players:
  *
- *   - the spawn is the commons (the launch sets it; if this checkout's
- *     tools/launch.sh does not yet, the stewards set it here, with a warning);
+ *   - the spawn is the commons (tools/launch.sh sets it; should a launch not
+ *     have, the stewards set it here, with a warning);
  *   - the test rooms, deployed by test1 and listed by the stewards' vote;
  *   - their ways in, dug by the portal hall's owner (test1):
  *       portalhall —east→ lab (—east→ crash, then unlisted: "That way is closed")

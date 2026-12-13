@@ -23,9 +23,9 @@ const WorldPrefix = "gno.land/r/nym-warren001/world/"
 // Limits the world enforces on every Reply and registration.
 const (
 	MaxLines     = 8    // lines per reply
-	MaxLineLen   = 280  // bytes per line (longer lines are truncated)
+	MaxLineLen   = 280  // bytes per line; a longer line is cut here, mid-word, so keep lines shorter
 	MaxEchoes    = 2    // lines per reply that the others in the room hear (Reply.Echo)
-	MaxEchoLen   = 140  // bytes per echo line (longer lines are truncated)
+	MaxEchoLen   = 140  // bytes per echo line; a longer one is cut here, mid-word
 	MaxGrants    = 3    // new items per reply
 	MaxTakes     = 3    // consumed items per reply
 	MaxFlagSets  = 4    // flag changes per reply
@@ -33,9 +33,9 @@ const (
 	MaxFlagKey   = 16   // bytes
 	MaxFlagVal   = 64   // bytes
 	MaxSceneSets = 4    // scene-state changes per reply
-	MaxDescribe  = 1024 // bytes returned by a describe func
+	MaxDescribe  = 1024 // bytes a describe func may return; more aborts the command (see below)
 	MaxKind      = 16   // item kind, e.g. "key"
-	MaxItemName  = 32   // item display name, e.g. "brass key"
+	MaxItemName  = 32   // item display name, e.g. "brass key" (see Reply.Give)
 	MaxItemNote  = 140  // item examine text
 	MaxExitName  = 16   // exit name, e.g. "north" or "trapdoor"
 	MaxTitle     = 48
@@ -43,6 +43,14 @@ const (
 	MaxVerbs     = 16
 	MaxVerbLen   = 16
 )
+
+// A describe func's text is split at line breaks ("\n") into at most
+// MaxLines lines, each cleaned and cut to MaxLineLen bytes. A describe func
+// that returns more than MaxDescribe bytes aborts the command that asked
+// for it: every look in the room, and every arrival, fails until it is
+// fixed or the room is unlisted. A reply that breaks a limit the world
+// enforces (Validate) aborts the whole command the same way, so test a
+// room's replies with kittest before deploying it.
 
 // ItemRef identifies an item the player holds. Its authority is the world's
 // provenance record for Serial, never this struct: a room can build any
@@ -246,7 +254,11 @@ func (r Reply) Go(exit string) Reply {
 	return r
 }
 
-// Give mints an item for the player, issued by this room.
+// Give mints an item for the player, issued by this room. kind is a word
+// (IsWord, at most MaxKind bytes); name, at most MaxItemName bytes, and
+// note, at most MaxItemNote, must be clean already (Clean returns them
+// unchanged), or the world refuses the whole command (Validate). The world
+// does not announce a grant: say it in Lines.
 func (r Reply) Give(kind, name, note string) Reply {
 	g := make([]Grant, len(r.Grants), len(r.Grants)+1)
 	copy(g, r.Grants)
@@ -372,7 +384,7 @@ const (
 
 // Clean removes control characters (including newlines) and bidi overrides,
 // trims surrounding space, and truncates to at most max bytes on a rune
-// boundary.
+// boundary (mid-word: it does not look for a space).
 func Clean(s string, max int) string {
 	// Text that is clean already, nearly all of it, comes back as it is.
 	// Building a new string rune by rune below costs some 30k gas a byte on
@@ -399,6 +411,12 @@ func Clean(s string, max int) string {
 				return s
 			}
 		}
+	}
+	// Longer text whose first max bytes are printable ASCII is cut there:
+	// the loop below would keep exactly those bytes, at some 27k gas each
+	// (a 288-byte line cut to 280 cost 8M gas; this costs 20k).
+	if len(s) > max && max > 0 && markdown.MatchCharsetN(s[:max], printLo, printHi, printLo, printHi, max, max) {
+		return strings.TrimSpace(s[:max])
 	}
 	var b strings.Builder
 	for _, r := range s {
@@ -458,9 +476,15 @@ func cloneS(xs []string) []string {
 	return out
 }
 
+// quote puts s in double quotes, cut to at most 64 bytes on a rune
+// boundary, for a message.
 func quote(s string) string {
 	if len(s) > 64 {
-		s = s[:64] + "..."
+		n := 64
+		for n > 0 && s[n]&0xc0 == 0x80 { // a continuation byte: step back to the rune's start
+			n--
+		}
+		s = s[:n] + "..."
 	}
 	return "\"" + s + "\""
 }

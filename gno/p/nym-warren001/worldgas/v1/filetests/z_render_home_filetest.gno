@@ -1,9 +1,12 @@
 // PKGPATH: gno.land/r/nym-warren001/zrender
 
 // The home page of a busy world. Render("") = this minus z_render_base:
-// 50.13M (§10 target: 100M). Measured in scratch, the same page costs
-// 66.0M with 200 rooms and 83.4M with 520 (the counts read at most 400
-// rooms, the map at most 121 cells).
+// 51.47M (design-core §10 target: 100M). Its 48 rooms are scenery, which
+// the home page does not feature (only rooms with code, which governance
+// has read, are): with six featured cards, each a live scene, the page cost
+// 98.79M before that rule. Measured in scratch, the same page costs 66.0M
+// with 200 rooms and 83.4M with 520 (the counts read at most 400 rooms,
+// the map at most 121 cells).
 package zrender
 
 import (
@@ -73,10 +76,10 @@ func main(cur realm) {
 }
 
 // Gas:
-// 507225769
+// 460488769
 
 // Storage:
-// gno.land/r/nym-warren001/world/v1: 749557
+// gno.land/r/nym-warren001/world/v1: 749560
 // gno.land/r/nym-warren001/zrender: 0
 
 // Output:

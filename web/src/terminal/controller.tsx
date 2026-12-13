@@ -29,6 +29,7 @@ import { isExitName, nameProblem } from "../world/validate.ts";
 import { type ErrorContext, errorLines } from "./errors.ts";
 import { secretProblem } from "./secrets.ts";
 import { useTerminal } from "./store.ts";
+import { ask } from "../ui/ask.tsx";
 import type { Act, LineInit } from "./types.ts";
 
 export interface CommandApi {
@@ -262,7 +263,11 @@ export function CommandProvider(props: { slug: string; children: ReactNode }): R
     try {
       const res = await queue.current.push(() => runCommand(line, {
         port, worldPath: network.worldPath,
-        confirmDeposit: (ugnot, n) => Promise.resolve(window.confirm(`This command stores ${bytes(n)} (${gnot(ugnot)} GNOT deposit). Continue?`)),
+        confirmDeposit: (ugnot, n) => ask({
+          title: "A storage deposit",
+          lines: [`This command stores ${bytes(n)} on the chain, which locks a deposit of ${gnot(ugnot)} GNOT from your own balance.`],
+          yes: `Store it (${gnot(ugnot)} GNOT)`,
+        }),
       }));
       const control = usePlay.getState().control;
       if (res.declined) {
@@ -407,33 +412,45 @@ export function CommandProvider(props: { slug: string; children: ReactNode }): R
   const tip = useCallback((ugnot: bigint): void => {
     const port = usePlay.getState().port;
     if (!port || !room || tipBusy.current) return;
-    // a burner or mock wallet signs silently: ask here, since the GNOT is the player's own
-    if (!port.wallet.asks && !window.confirm(`Tip ${gnot(ugnot)} GNOT from your own balance to ${cleanTitle(room.title)}?`)) return;
     tipBusy.current = true;
-    setTipping(true);
-    const done = (): void => { tipBusy.current = false; setTipping(false); };
-    const echoId = append([{ lane: "client", kind: "echo", text: `tip ${gnot(ugnot)} GNOT to ${cleanTitle(room.title)}`, pending: true }]).at(0);
-    const msg = callMessage(port.master, network.worldPath, "Tip", [room.slug], `${ugnot.toString()}ugnot`);
-    const t0 = performance.now();
-    if (port.mode === "session") append([{ lane: "client", kind: "hint", text: `Needs your wallet: tips move your own GNOT, so your main key signs them.${port.wallet.asks ? " Approve it in Adena." : ""}` }]);
-    if (port.wallet.asks && echoId !== undefined) update(echoId, { receipt: "approve in Adena…" });
-    void queue.current.push(async () => {
-      const sim = await port.wallet.simulate(msg, 20_000_000n);
-      return port.wallet.send(msg, sim, "warren: tip");
-    }).then((o) => {
-      done();
-      if (echoId !== undefined) update(echoId, { pending: false, receipt: receiptOf(o, performance.now() - t0, port.wallet.label) });
-      append([{ lane: "client", kind: "system", text: `Thank you: ${gnot(ugnot)} GNOT went into ${cleanTitle(room.title)}'s tip jar.` }]);
-      void qc.invalidateQueries({ queryKey: keys.room(slug) });
-    }, (e: unknown) => {
-      done();
-      if (e instanceof WarrenTxError) {
-        if (echoId !== undefined) update(echoId, { pending: false, receipt: failReceipt(e) });
-        append(errorLines(e, errorCtx()));
-      } else {
-        if (echoId !== undefined) update(echoId, { pending: false, receipt: "" });
-        append([{ lane: "client", kind: "error", text: "Something went wrong with the tip. Check your balance before trying again." }]);
-      }
+    const send = (): void => {
+      setTipping(true);
+      const done = (): void => { tipBusy.current = false; setTipping(false); };
+      const echoId = append([{ lane: "client", kind: "echo", text: `tip ${gnot(ugnot)} GNOT to ${cleanTitle(room.title)}`, pending: true }]).at(0);
+      const msg = callMessage(port.master, network.worldPath, "Tip", [room.slug], `${ugnot.toString()}ugnot`);
+      const t0 = performance.now();
+      if (port.mode === "session") append([{ lane: "client", kind: "hint", text: `Needs your wallet: tips move your own GNOT, so your main key signs them.${port.wallet.asks ? " Approve it in Adena." : ""}` }]);
+      if (port.wallet.asks && echoId !== undefined) update(echoId, { receipt: "approve in Adena…" });
+      void queue.current.push(async () => {
+        const sim = await port.wallet.simulate(msg, 20_000_000n);
+        return port.wallet.send(msg, sim, "warren: tip");
+      }).then((o) => {
+        done();
+        if (echoId !== undefined) update(echoId, { pending: false, receipt: receiptOf(o, performance.now() - t0, port.wallet.label) });
+        append([{ lane: "client", kind: "system", text: `Thank you: ${gnot(ugnot)} GNOT went into ${cleanTitle(room.title)}'s tip jar.` }]);
+        void qc.invalidateQueries({ queryKey: keys.room(slug) });
+      }, (e: unknown) => {
+        done();
+        if (e instanceof WarrenTxError) {
+          if (echoId !== undefined) update(echoId, { pending: false, receipt: failReceipt(e) });
+          append(errorLines(e, errorCtx()));
+        } else {
+          if (echoId !== undefined) update(echoId, { pending: false, receipt: "" });
+          append([{ lane: "client", kind: "error", text: "Something went wrong with the tip. Check your balance before trying again." }]);
+        }
+      });
+    };
+    // Adena shows the amount itself; a burner or mock wallet signs silently, so
+    // ask here in the app's own dialog, since the GNOT is the player's own
+    if (port.wallet.asks) { send(); return; }
+    void ask({
+      title: "Send a tip",
+      lines: [`Tip ${gnot(ugnot)} GNOT from your own balance to ${cleanTitle(room.title)}? Its owner can claim it from the room's tip jar.`],
+      facts: [["Room", cleanTitle(room.title)], ["Amount", `${gnot(ugnot)} GNOT`], ["Tip jar", room.jar]],
+      yes: `Tip ${gnot(ugnot)} GNOT`,
+    }).then((yes) => {
+      if (yes) send();
+      else tipBusy.current = false;
     });
   }, [append, update, room, qc, slug, errorCtx]);
 

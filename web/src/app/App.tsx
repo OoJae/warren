@@ -7,6 +7,7 @@ import { PlayDialog } from "../shell/PlayDialog.tsx";
 import { JoinDialog } from "../shell/JoinDialog.tsx";
 import { GrantDialog } from "../shell/GrantDialog.tsx";
 import { BurnerDialog } from "../shell/BurnerDialog.tsx";
+import { AskDialog } from "../ui/ask.tsx";
 import { SessionPanel } from "../shell/SessionPanel.tsx";
 import { SessionWatch } from "../shell/SessionWatch.tsx";
 import { Home } from "../shell/Home.tsx";
@@ -55,6 +56,7 @@ export function App(): ReactNode {
         <JoinDialog />
         <GrantDialog />
         <BurnerDialog />
+        <AskDialog />
         <SessionPanel />
         <SessionWatch />
       </div>

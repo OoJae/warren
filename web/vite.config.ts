@@ -3,14 +3,25 @@ import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 
-const ONYX = { rpc: "https://rpc.onyx.testnets.gno.land:443", indexer: "https://indexer.onyx.testnets.gno.land", gnoweb: "https://onyx.testnets.gno.land" };
-const LOCAL = { rpc: "http://127.0.0.1:26657", gnoweb: "http://127.0.0.1:8888" };
+// src/config/networks.ts's endpoints, as origins (this file cannot import the app's modules)
+interface Net { rpc: string; indexer: string | null; gnoweb: string }
+const NETS: Partial<Record<string, Net>> = {
+  onyx: { rpc: "https://rpc.onyx.testnets.gno.land:443", indexer: "https://indexer.onyx.testnets.gno.land", gnoweb: "https://onyx.testnets.gno.land" },
+  mainnet: { rpc: "https://rpc.gno.land:443", indexer: "https://indexer.gno.land", gnoweb: "https://gno.land" },
+  local: { rpc: "http://127.0.0.1:26657", indexer: null, gnoweb: "http://127.0.0.1:8888" },
+};
 const WORLD = "r/nym-warren001/world/v1";
+
+function netOf(key: string): Net {
+  const n = NETS[key];
+  if (!n) throw new Error(`VITE_WARREN_NETWORK must be onyx, mainnet or local, not ${key}`);
+  return n;
+}
 
 /** The no-JS fallback's link: the world's gnoweb page on this build's network. */
 function noscriptLink(env: Record<string, string>, dev: boolean): Plugin {
-  const net = env["VITE_WARREN_NETWORK"] ?? (dev ? "local" : "onyx");
-  const gnoweb = env["VITE_GNOWEB_URL"] ?? (net === "local" ? LOCAL.gnoweb : ONYX.gnoweb);
+  const net = netOf(env["VITE_WARREN_NETWORK"] ?? (dev ? "local" : "onyx"));
+  const gnoweb = env["VITE_GNOWEB_URL"] ?? net.gnoweb;
   const url = `${new URL(gnoweb).origin}/${WORLD}`;
   return { name: "warren-noscript", transformIndexHtml: (html) => html.replace("%WARREN_GNOWEB_WORLD%", url) };
 }
@@ -28,9 +39,9 @@ function noscriptLink(env: Record<string, string>, dev: boolean): Plugin {
  * XSS sink is closed outright with no policy allowed.
  */
 function policies(env: Record<string, string>): { meta: string; header: string; headers: Record<string, string> } {
-  const net = env["VITE_WARREN_NETWORK"] ?? "onyx";
-  const rpc = env["VITE_RPC_URL"] ?? (net === "local" ? LOCAL.rpc : ONYX.rpc);
-  const connect = ["'self'", new URL(rpc).origin, ...(net === "onyx" ? [ONYX.indexer] : [])];
+  const net = netOf(env["VITE_WARREN_NETWORK"] ?? "onyx");
+  const rpc = env["VITE_RPC_URL"] ?? net.rpc;
+  const connect = ["'self'", new URL(rpc).origin, ...(net.indexer !== null ? [net.indexer] : [])];
   const base = [
     "default-src 'self'", "script-src 'self'", "style-src 'self'", "img-src 'self' data:", "font-src 'self'",
     `connect-src ${connect.join(" ")}`, "base-uri 'none'", "form-action 'none'", "object-src 'none'",

@@ -129,17 +129,28 @@ func TestRenderPages(cur realm, t *testing.T) {
 		b+":ghost/threshold", "## Why strangers' code is safe here", "** here right now · **", "-max-deposit 500000ugnot",
 		"Always send `-max-deposit`.", "-gas-fee 50000ugnot", "The fee is charged in full",
 		"Each room adds its own verbs: `talk to warden` in the commons, `read atlas` in the library, `pull lever`",
-		"*Live from **", "## Featured rooms", "<gno-frame>\n\n![Evil \\[x\\]\\(javascript:y\\) \\<b\\>](data:image/svg+xml;charset=utf-8,",
-		"**[Evil \\[x\\]\\(javascript:y\\) \\<b\\>]("+b+":ghost/evil)**\n\nby [rtest-owner]("+b+":@rtest-owner) · 2 visitors · [record]("+b+":room/evil)", "Owner: owner(cur), // you: the account that signs the addpkg",
+		"*Live from **", "Owner: owner(cur), // you: the account that signs the addpkg",
+		"**A shared world of rooms in pixel art and text, where every room is a realm some player wrote and deployed",
+		"[github.com/OoJae/warren](https://github.com/OoJae/warren)",
 		"return \"g1...\" // your own address", "[scene spec](/p/nym-warren001/scene/v1)", "-max-deposit 5000000ugnot",
 		"until whoever governs listing ([gno.land/r/test/stewards/v2](/r/test/stewards/v2)) has read its code", "the Portal Hall (`portalhall`) gives each builder one")
 	if strings.Contains(home, "1000000ugnot -gas") || strings.Contains(home, "answer shadow") {
 		t.Errorf("the home page still charges 1 GNOT a command, or teaches the study's answer:\n%s", home)
 	}
+	// Only rooms with code, which whoever governs listing has read, are
+	// featured (the worldgas z_render_home golden shows the cards): not
+	// these scenery rooms, listed unread, however many visit them. And the
+	// thesis comes before the picture.
+	if strings.Contains(home, "## Featured rooms") || strings.Contains(home, "<gno-frame>") {
+		t.Errorf("a scenery room is featured:\n%s", home)
+	}
+	if strings.Index(home, "every room is a realm some player wrote") > strings.Index(home, "](data:image/svg+xml") {
+		t.Errorf("the home page shows its picture before saying what the Warren is:\n%s", home)
+	}
 	// The spawn, each featured room and the map are drawn; The Star Chart
 	// is offered only where its three rooms are.
-	if n := strings.Count(home, "](data:image/svg+xml;charset=utf-8,"); n < 4 {
-		t.Errorf("the home page draws %d pictures, want the spawn, the featured rooms and the map", n)
+	if n := strings.Count(home, "](data:image/svg+xml;charset=utf-8,"); n != 2 {
+		t.Errorf("the home page draws %d pictures, want the spawn and the map", n)
 	}
 	if strings.Contains(home, "Star Chart") {
 		t.Errorf("the home page offers The Star Chart without its rooms:\n%s", home)

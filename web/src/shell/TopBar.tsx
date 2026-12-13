@@ -3,6 +3,7 @@ import { Link, useLocation } from "wouter";
 import { network } from "../config/networks.ts";
 import { usePlay } from "../session/store.ts";
 import { useSettings } from "../session/settings.ts";
+import { useBurnerHint } from "../session/burnerHint.ts";
 import { useWorld } from "../world/queries.ts";
 import { Button } from "../ui/Button.tsx";
 import { SessionChip } from "./SessionChip.tsx";
@@ -34,6 +35,7 @@ function Settings(): ReactNode {
 export function TopBar(): ReactNode {
   const world = useWorld().data;
   const play = usePlay();
+  const burner = useBurnerHint((s) => s.hint);
   const [loc] = useLocation();
   return (
     <header className="topbar">
@@ -60,6 +62,13 @@ export function TopBar(): ReactNode {
       <Settings />
       {play.status === "playing" || play.status === "connected" ? (
         <SessionChip />
+      ) : network.instantPlay && burner !== null && play.status === "ghost" ? (
+        // a returning burner player goes straight back to their key and player
+        <Button variant="gold" className="play-btn" onClick={() => { play.openDialog("burner"); }}
+          aria-label={burner !== "" ? `Continue playing as ${burner}` : "Continue with this browser's key"}
+          title="This browser keeps your key: press to go on playing">
+          {burner !== "" ? <>Continue <span className="play-as">as {burner}</span></> : "Continue"}
+        </Button>
       ) : (
         <Button variant="gold" className="play-btn" onClick={() => { play.openDialog(); }} disabled={play.status === "connecting"}>
           {play.status === "connecting" ? "Connecting…" : "Play"}

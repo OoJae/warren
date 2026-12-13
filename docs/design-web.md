@@ -86,8 +86,22 @@ drop need your main key: a session key could give away what you hold*).
 that calls `RegisterRoom` from `init`), why rooms with code are reviewed
 before listing, links to gnoweb's "Build a room" section
 (`<gnoweb>/r/nym-warren001/world/v1`), the launch rooms' `$source`, and the
-repo docs. A `<WorkshopSlot/>` placeholder reserves `/build/new` and
-`/build/:slug` for the Workshop. Every room panel also carries **Read its
+repo docs. Pre-freeze, the "Soon" placeholder is gone: the **Workshop**
+(`shell/Workshop.tsx`) is a scene sketcher. A text box takes a scene spec
+(starting from the sample room's), with a state (`chest=open`) and exits;
+`scene.ts`'s `validate` checks it as the world will at `RegisterRoom`
+(*A good scene: N of 24 clauses.* or *The world would refuse it: <the
+world's reason>.*), and `svg(spec, state, exits, [])` draws the last good
+spec live as an `<img>` data URI at a crisp scale (≤ 3×), so a half-typed
+clause never blanks the picture. A *What a scene can hold* disclosure
+lists the clauses, walls, floors, and every prop and light with its
+states. Nothing is sent anywhere. Step 2 of *How it goes* now shows the
+deploy command with a **copy** button (`gnokey maketx addpkg -pkgpath
+gno.land/r/YOUR_NAMESPACE/lantern -pkgdir . -gas-wanted 100000000 -gas-fee
+100000ugnot -max-deposit 5000000ugnot -broadcast -chainid <chain> -remote
+<rpc> YOUR_KEY`), with *-simulate only* suggested first. `/build/*` stays
+reserved for a fuller Workshop (draft, preview replies, deploy from the
+wallet). Every room panel also carries **Read its
 code** (`$source`). As built (wave 4), the page's sample room uses the
 `owner(cur)` fallback from templates' README (`cur.Previous().Address()`,
 else your own address under `gno test`), and its handler answers with
@@ -161,6 +175,18 @@ one click is an open question (§7, Q1).
 - Then the Join dialog (no session step: the burner **is** the master and
   signs every message silently through the same pipeline; §3.6).
 - Settings → **Forget this key** (typed confirmation; offers Leave first).
+- Pre-freeze, a returning burner player is recognised before the play
+  chunk loads: `session/burnerHint.ts` keeps `warren.burner.<chainId>` in
+  localStorage (no key: `""` for a burner with no player yet, else its
+  player's name, checked against `NAME`), set when a burner is made, when
+  one settles (its player, if any), on Join and on Leave (back to `""`),
+  and cleared when the vault turns out to hold none or on **Forget**. While
+  it is set, the top bar's **Play** reads **Continue as <name>**
+  (`aria-label` *Continue playing as <name>*; the name is hidden under
+  768 px) and opens the burner dialog directly, which resumes the key; the
+  Play chooser's burner row reads *Your key in this browser* with
+  **Continue**, first. The vault stays the truth: a stale hint costs one
+  dialog that finds no key and clears it.
 
 ## 3. Architecture
 
@@ -223,9 +249,9 @@ web/                            # @warren/web: Vite + React app
 ```ts
 // web/src/config/networks.ts
 export interface Network {
-  readonly key: "onyx" | "local";
-  readonly chainId: string;          // "onyx-1" | "dev"
-  readonly label: string;            // "Onyx testnet" | "Local dev"
+  readonly key: "onyx" | "mainnet" | "local";
+  readonly chainId: string;          // "onyx-1" | "gnoland-1" | "dev"
+  readonly label: string;            // "Onyx testnet" | "gno.land mainnet" | "Local dev"
   readonly rpcUrl: string;           // JSON-RPC over HTTP POST
   readonly gnowebUrl: string;        // links only: $source, ghost pages, journeys
   readonly indexerUrl: string | null;
@@ -240,9 +266,15 @@ Onyx: `https://rpc.onyx.testnets.gno.land:443`, `https://onyx.testnets.gno.land`
 `https://indexer.onyx.testnets.gno.land/graphql/query`. Local: `dev`,
 `http://127.0.0.1:26657`, `http://127.0.0.1:8888` (overridable by `VITE_RPC_URL`,
 `VITE_GNOWEB_URL`). The build picks one with `VITE_WARREN_NETWORK`; dev builds
-also accept `?net=local`. Mainnet (`gnoland-1`, no instant play) is a later
-entry: `tools/launch.sh -n mainnet` can launch the world there (design-core
-§15), but `networks.ts` has no mainnet entry yet.
+also accept `?net=local|onyx|mainnet`. Mainnet (pre-freeze): `gnoland-1`,
+"gno.land mainnet", `https://rpc.gno.land:443`, `https://gno.land`,
+`https://indexer.gno.land/graphql/query`, no faucet, **no instant play**
+(real GNOT: the burner row, its hint and its *Continue* never show).
+`vite.config.ts` keeps the same three entries as origins: the CSP's
+`connect-src` is the build's RPC origin plus its indexer's (none for
+local), and the no-script link is the build's gnoweb world page; an
+unknown `VITE_WARREN_NETWORK` fails the build. `tools/launch.sh -n
+mainnet` launches the world there (design-core §15).
 
 ### 3.4 Reads
 
@@ -494,7 +526,7 @@ output's leading lines that equal one already shown. Indexer push MAY come later
 | `/room/:slug` | the main view; a joined player looking at another room sees *You're peeking as a ghost. You are in <room>. [Return]* |
 | `/player/:name` | profile: resident badge (*declared, not verified*), location, inventory with issuers, solves, trail chips (joined by `→`, and by `, then` before a room reached by a lift, `Player.lifts`: the world's journey wording), gnoweb journey link |
 | `/map` | world map (§5.8) and the room directory |
-| `/build`, `/build/*` | builder page and Workshop slot |
+| `/build`, `/build/*` | builder page and the Workshop scene sketcher (`/build/*` reserved for more) |
 | other | a "nothing here" room |
 
 Route params are validated (`SLUG`, `NAME`) before any read.
@@ -1061,9 +1093,15 @@ type Token = { text: string; act?: { go: string } | { examine: string } | { take
   *On the floor*; empty, it is one quiet line (*nothing here*), and in an
   unlisted room *Withheld until the room is listed.*
 - **Room**: title, owner (short address, copy), *Read its code* (`$source`),
-  gnoweb page, solves and first solvers (handler rooms only), visits and
+  gnoweb page, solves and first solvers (pre-freeze: only once a room has
+  been solved; nothing is said before, since most rooms have nothing to
+  solve, and the scene caption likewise shows *solved N×* only when N > 0,
+  never *unsolved*), visits and
   uniques, tip jar (tips ever; **Tip** 0.1/1/5 GNOT, master-signed, one at
-  a time; a ghost sees *Tip the builder: play first* with a token that opens
+  a time; pre-freeze, a burner or mock tip is confirmed in the app's own
+  dialog, `ui/ask.tsx`, *Send a tip* with the room, amount and the jar's
+  whole address, not the browser's `confirm()` (Adena shows its own); the
+  pipeline's storage-deposit question uses the same dialog; a ghost sees *Tip the builder: play first* with a token that opens
   the Play dialog instead of dead buttons), flags
   count and **Flag** (reason ≤ 140, session OK), badges *Has code (reviewed)*
   with the deposit note, *Open: builders may dig a portal here*.
@@ -1083,11 +1121,18 @@ around The Commons, where newcomers arrive."), and the history list
 `Transfer`, `Spawn`, `PolicyOffer` ("governance was offered to <slug>" /
 "the offer of governance was withdrawn"), `Policy` ("<slug> took over
 governance"), `SuccessorOffer` and `Successor` (named by path).
+Pre-freeze, rooms in the history are named as the directory names them
+(`map/journal.ts`: `roomNames(rooms, spawnPath)` maps each `RoomsJSON` path
+to its title when listed or the spawn, else its slug), so the Threshold,
+whose path is `…/world/v1`, reads "The Threshold", not "world"; a path the
+directory does not know falls back to its last non-version segment.
+`test/journal.test.ts` holds the Threshold case.
 
 ### 5.9 Top bar and session chip
 
 `WARREN` wordmark (Departure Mono 22 px, gold on ink), network pill, live
-counts (`WorldJSON`), **Build**, then the state: **Play** (ghost) → name +
+counts (`WorldJSON`), **Build**, then the state: **Play** (ghost; **Continue
+as <name>** when this browser keeps a burner, §2.3) → name +
 short address → session chip: `● 4.21 GNOT left today · 6d 23h` (moss); gold
 under 20 % or under 1 h; ember when expired or exhausted; *Wallet mode* or
 *Burner* otherwise. The chip opens the session panel: raw grant values,

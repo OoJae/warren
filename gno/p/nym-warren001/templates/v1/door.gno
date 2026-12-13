@@ -140,8 +140,8 @@ func (d Door) locked() string {
 
 func (d Door) check() {
 	switch {
-	case !kit.IsWord(d.Exit, kit.MaxExitName):
-		fail("Door", d.Exit, "Exit must be an exit name")
+	case !exitWord(d.Exit):
+		fail("Door", d.Exit, "Exit must be an exit name, spelled as the world spells it (north, not n)")
 	case d.Shared && !kit.IsWord(d.Prop, maxProp):
 		fail("Door", d.Exit, "a Shared door needs a scene Prop")
 	case d.Key != "" && !kit.IsWord(d.Key, kit.MaxKind):
@@ -174,8 +174,8 @@ func (g ItemGate) Handle(ctx kit.Ctx) (kit.Reply, bool) {
 	}
 	// Checked on every move, for the reason Door gives.
 	switch {
-	case !kit.IsWord(g.Exit, kit.MaxExitName):
-		fail("ItemGate", g.Exit, "Exit must be an exit name")
+	case !exitWord(g.Exit):
+		fail("ItemGate", g.Exit, "Exit must be an exit name, spelled as the world spells it (north, not n)")
 	case g.Kind != "" && !kit.IsWord(g.Kind, kit.MaxKind):
 		fail("ItemGate", g.Exit, "Kind must be an item kind")
 	}

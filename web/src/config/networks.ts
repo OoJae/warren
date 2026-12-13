@@ -1,11 +1,13 @@
 // The networks Warren knows (docs/design-web.md §3.3). The build picks one
-// with VITE_WARREN_NETWORK; dev builds also accept ?net=local|onyx.
+// with VITE_WARREN_NETWORK; dev builds also accept ?net=local|onyx|mainnet.
 
 export const WORLD_PATH = "gno.land/r/nym-warren001/world/v1" as const;
 export const MAX_DEPOSIT = "500000ugnot";
 
+export type NetworkKey = "onyx" | "mainnet" | "local";
+
 export interface Network {
-  readonly key: "onyx" | "local";
+  readonly key: NetworkKey;
   readonly chainId: string;
   readonly label: string;
   readonly shortLabel: string;
@@ -33,6 +35,20 @@ export const ONYX: Network = {
   instantPlay: true,
 };
 
+/** gno.land itself: real GNOT, so no burners (a throwaway key is for free testnet GNOT only). */
+export const MAINNET: Network = {
+  key: "mainnet",
+  chainId: "gnoland-1",
+  label: "gno.land mainnet",
+  shortLabel: "Mainnet",
+  rpcUrl: "https://rpc.gno.land:443",
+  gnowebUrl: "https://gno.land",
+  indexerUrl: "https://indexer.gno.land/graphql/query",
+  faucetUrl: null,
+  worldPath: WORLD_PATH,
+  instantPlay: false,
+};
+
 export const LOCAL: Network = {
   key: "local",
   chainId: "dev",
@@ -48,12 +64,12 @@ export const LOCAL: Network = {
 
 function pick(): Network {
   const env = import.meta.env;
-  let key = env.VITE_WARREN_NETWORK ?? (env.DEV ? "local" : "onyx");
+  let key: NetworkKey = env.VITE_WARREN_NETWORK ?? (env.DEV ? "local" : "onyx");
   if (env.DEV && typeof location !== "undefined") {
     const q = new URLSearchParams(location.search).get("net");
-    if (q === "local" || q === "onyx") key = q;
+    if (q === "local" || q === "onyx" || q === "mainnet") key = q;
   }
-  const base = key === "local" ? LOCAL : ONYX;
+  const base = key === "local" ? LOCAL : key === "mainnet" ? MAINNET : ONYX;
   return {
     ...base,
     rpcUrl: env.VITE_RPC_URL ?? base.rpcUrl,

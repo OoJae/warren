@@ -12,8 +12,9 @@ import { useReducedMotion } from "../session/settings.ts";
 import { reads } from "../world/client.ts";
 import { keys, useDirectory, useMapSvg, useWorld } from "../world/queries.ts";
 import { mapGeometry, viewBoxOf } from "../world/mapGeometry.ts";
-import type { JournalEntry, RoomSummary } from "../world/types.ts";
-import { clean, cleanName, cleanTitle } from "../text/sanitize.ts";
+import type { RoomSummary } from "../world/types.ts";
+import { cleanTitle } from "../text/sanitize.ts";
+import { describeEntry, roomNames } from "./journal.ts";
 import { roomRoute } from "../world/links.ts";
 import { isSlug } from "../world/validate.ts";
 import { Panel } from "../ui/Frame.tsx";
@@ -63,35 +64,16 @@ function Directory(props: { rooms: readonly RoomSummary[]; spawnPath: string | n
   );
 }
 
-function describe(e: JournalEntry): string {
-  const a = e.attrs;
-  const slug = (p: string | undefined): string => cleanName((p ?? "").split("/").filter((s) => !/^v\d+$/.test(s)).pop() ?? "");
-  // a successor is another world, whose name is its whole path (world/v2)
-  const world = (p: string | undefined): string => clean((p ?? "").replace(/^gno\.land\/r\//, ""), 64);
-  switch (e.type) {
-    case "Register": return `${slug(a["room"])} was registered${a["listed"] === "false" ? " (awaiting review)" : ""}`;
-    case "Dig": return `a way was dug ${cleanName(a["dir"] ?? "")} from ${slug(a["from"])} to ${slug(a["to"])}`;
-    case "Undig": return `the way ${cleanName(a["dir"] ?? "")} from ${slug(a["from"])} was filled in`;
-    case "Listed": return `${slug(a["room"])} was ${a["listed"] === "true" ? "listed" : "unlisted"}`;
-    case "Transfer": return `${slug(a["room"])} changed hands`;
-    case "Spawn": return `the spawn moved to ${slug(a["room"])}`;
-    case "PolicyOffer": return a["policy"] ? `governance was offered to ${slug(a["policy"])}` : "the offer of governance was withdrawn";
-    case "Policy": return a["policy"] ? `${slug(a["policy"])} took over governance` : "a policy realm took over governance";
-    case "SuccessorOffer": return a["successor"] ? `the world offered its place to ${world(a["successor"])}` : "the offer of a successor was withdrawn";
-    case "Successor": return `${world(a["successor"])} became the world's successor`;
-    default: return cleanName(e.type);
-  }
-}
-
-function Journal(): ReactNode {
+function Journal(props: { rooms: readonly RoomSummary[] | undefined; spawnPath: string | null }): ReactNode {
   const q = useQuery({ queryKey: keys.journal(), queryFn: () => reads.journal(), refetchInterval: 60_000 });
   const entries = (q.data ?? []).slice(-12).reverse();
+  const names = useMemo(() => roomNames(props.rooms ?? [], props.spawnPath), [props.rooms, props.spawnPath]);
   return (
     <Panel title="Changes to the world" id="journal">
       {entries.length === 0 ? <p className="muted">Nothing yet.</p> : (
         <ol className="journal">
           {entries.map((e, i) => (
-            <li key={`${String(e.h)}-${String(i)}`}><span className="h">#{e.h}</span> {describe(e)}</li>
+            <li key={`${String(e.h)}-${String(i)}`}><span className="h">#{e.h}</span> {describeEntry(e, names)}</li>
           ))}
         </ol>
       )}
@@ -147,7 +129,7 @@ export function MapPage(): ReactNode {
         <Panel title="Rooms" count={dir.data?.length ?? null} id="directory">
           {dir.data ? <Directory rooms={dir.data} spawnPath={world?.spawn ?? null} /> : <p className="muted">Loading the directory…</p>}
         </Panel>
-        <Journal />
+        <Journal rooms={dir.data} spawnPath={world?.spawn ?? null} />
       </div>
     </div>
   );

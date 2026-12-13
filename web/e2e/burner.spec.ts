@@ -68,9 +68,12 @@ test("burner: terms -> fund -> join -> play, the key signing everything", async 
   await expect(page.locator(".ln").filter({ hasText: "Needs your wallet" })).toHaveCount(0);
   expect(await qeval(rpc, 'PlayerJSON("pip")')).toContain('"pip"');
 
-  // the key survives a reload
+  // the key survives a reload, and the top bar says so before the play chunk loads
   await page.reload();
-  await page.getByRole("button", { name: "Play", exact: true }).click();
-  await page.getByRole("button", { name: "Make my key" }).click();
+  await page.getByRole("button", { name: "Continue playing as pip" }).click();
   await expect(chip).toContainText("pip", { timeout: 30_000 });
+  // and on a direct load of another page
+  await page.goto("/map");
+  await expect(page.getByRole("button", { name: "Continue playing as pip" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Play", exact: true })).toHaveCount(0);
 });

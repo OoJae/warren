@@ -40,6 +40,20 @@ func goal(ctx kit.Ctx) string {
 	return ctx.Arg(0)
 }
 
+// exitWord reports whether s names an exit the way the world does: a word
+// of at most kit.MaxExitName bytes, and not one of the abbreviations
+// n, s, e, w, ne, nw, se, sw, u and d. The world names a dug exit, and the
+// grammar names the exit a "go" aims at (goal), by its full direction
+// ("north"), so a gate on "n" would never match a move and would leave its
+// way open without a word.
+func exitWord(s string) bool {
+	switch s {
+	case "n", "s", "e", "w", "ne", "nw", "se", "sw", "u", "d":
+		return false
+	}
+	return kit.IsWord(s, kit.MaxExitName)
+}
+
 // through moves the player through exit. A gate may name an exit the room
 // has not dug yet (or has since undug), and kit.Validate refuses a Move
 // through a missing exit, so that case gets the world's own refusal instead.

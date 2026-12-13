@@ -222,6 +222,13 @@ func TestGatesFailClosed(t *testing.T) {
 		panics(t, `ItemGate "Up": Exit must be an exit name`, func() { ItemGate{Exit: "Up", Kind: "lens"}.Handle(c) })
 		panics(t, `ItemGate "": Exit must be an exit name`, func() { ItemGate{Kind: "lens"}.Handle(c) })
 		panics(t, "Move must be an exit name", func() { Lock{Move: "Up"}.Handle(c) })
+		// An abbreviation would never match: the grammar delivers "north"
+		// for "go n", and Walk would let everyone through.
+		for _, short := range []string{"n", "s", "e", "w", "ne", "nw", "se", "sw", "u", "d"} {
+			panics(t, `Door "`+short+`": Exit must be an exit name, spelled as the world spells it (north, not n)`, func() { Door{Exit: short, Key: "key"}.Handle(c) })
+			panics(t, `ItemGate "`+short+`": Exit must be an exit name`, func() { ItemGate{Exit: short, Kind: "lens"}.Handle(c) })
+			panics(t, "Move must be an exit name", func() { Lock{Move: short}.Handle(c) })
+		}
 	}
 	// Commands that are not moves still never reach the checks.
 	for _, h := range []handler{Door{Exit: "North"}, ItemGate{}, Lock{Move: "Up"}} {

@@ -62,14 +62,14 @@ import (
 // reads, the pages) in reads.gno and render.gno. A helper that most
 // commands call is a method (of core, turn, room or player); one that a few
 // call is a function; one that a single function calls is a closure in it
-// or written out where it is used. Wave 4 measured the shape on gnodev:
+// or written out where it is used. Measured on gnodev before and after:
 // merging ten files into this one took 0.38M gas off a look and 0.59M off
 // a move; writing thirteen seldom-called methods out where they are used
 // took 0.21M off every transaction; in all, a look went from 7.48M gas to
 // 6.70M, a move from 9.12M to 8.14M, a Join from 9.69M to 8.26M, and the
 // deployment from 146 KB of storage to 118 KB.
 
-// Limits of §9.6.
+// Limits the world keeps to, so that no command's cost grows without bound.
 const (
 	MaxInventory = 24   // items a player holds
 	MaxFloor     = 32   // items on a room's floor; the oldest is burned beyond
@@ -80,13 +80,17 @@ const (
 	FlagRing     = 32   // flags kept per room (the count goes on)
 	MaxFirst     = 10   // first solvers remembered per room
 	MaxTrail     = 32   // steps in a player's trail (slugs, and "" where the player was carried, not walked)
-	ActiveBlocks = 1800 // a player who acted within this many blocks is "here"
+	ActiveBlocks = 1800 // a player who acted within this many blocks is "here" (some 1.75 hours at 3.5 s a block)
 	MinName      = 3
 	MaxName      = 16
 	MaxSlug      = 24
 	MaxReason    = 140 // bytes of a flag's reason
 	MaxResident  = 48  // bytes of a resident's model or operator
 )
+
+// movedTo starts the refusal of a call that would change this world after
+// a successor has taken over (SetSuccessor).
+const movedTo = "warren: the Warren has moved to "
 
 // defaultScene is drawn for rooms that register without one.
 const defaultScene = "bg=stone;floor=wood;light=torch@2,0;light=t2:torch@9,0"
@@ -99,8 +103,8 @@ const defaultScene = "bg=stone;floor=wood;light=torch@2,0;light=t2:torch@9,0"
 // path in the rooms tree cost every move some 1.7M gas on chain, most of it
 // loading the tree's package. A room that an exit leads to is then held
 // twice (escaped), so the first player to walk in no longer rewrites the
-// tree's path to it. (Until wave 4 the destination's path was kept beside
-// it, in a slice of its own, some 380 bytes of storage an exit for what
+// tree's path to it. (The destination's path is not kept beside it: a
+// slice of paths cost some 380 bytes of storage an exit for what
 // to[i].path says.)
 type room struct {
 	path, slug, title, blurb, scene string
@@ -170,7 +174,7 @@ var (
 	admin     address // the publisher; governs until a policy realm exists (govern, build.gno)
 	policy    string  // path of the policy realm, "" before one is set
 	spawn     string  // path of the room newcomers arrive in
-	successor string  // path of the world that replaces this one, set once
+	successor string  // path of the world that replaces this one, set once; then this one stands still (SetSuccessor)
 	locked    bool    // set while a room's code runs
 	// spawnAt is the room at spawn, held directly (set with spawn, in init
 	// and SetSpawn; rooms are never removed): finding it in the rooms tree
@@ -201,7 +205,7 @@ var (
 	counts struct {
 		serials seqid.ID          // last item serial minted
 		alive   int64             // items in existence
-		kids    *[2 * Shelves]any // the children of the player index's split roots (Player index, below)
+		kids    *[2 * shelves]any // the children of the player index's split roots (Player index, below)
 	}
 )
 
@@ -235,7 +239,7 @@ func init(cur realm) {
 		placed:     true,
 		registered: runtime.ChainHeight(),
 		log:        make([]string, 0, LogSize),
-		here:       make([]string, 0, HereRing),
+		here:       make([]string, 0, hereRing),
 	}
 	rooms.Set(self, t)
 	spawnAt = t
@@ -248,10 +252,10 @@ func init(cur realm) {
 	// (some 15 KB, paid once by the deployer). A Join that found its shelf
 	// nil would store a new array and a new reference to it in the shelf
 	// table for each of the three indexes, about 1 KB on top of its own
-	// record (measured again in wave 4: 3.47 KB for the first Joins, against
+	// record (measured on gnodev: 3.47 KB for the first Joins, against
 	// 2.52 KB), past the 3 KB budget (§9.6). Spare capacity would buy almost
 	// nothing more: growing an existing array stores only the difference.
-	for s := 0; s < Shelves; s++ {
+	for s := 0; s < shelves; s++ {
 		addrKeys[s] = make([]string, 0)
 		addrPlayers[s] = make([]*player, 0)
 		nameKeys[s] = make([]string, 0)
@@ -368,7 +372,7 @@ func (core) mustPlayer(addr address) *player {
 }
 
 // Player indexes. Players are found by address on every command and by name
-// now and then. Both indexes are hash tables of Shelves shelves, each the
+// now and then. Both indexes are hash tables of shelves shelves, each the
 // root of a small B+ tree whose nodes hold at most shelfCap keys:
 //
 //   - by address: addrKeys[s] is sorted, and addrPlayers[s][i] is the player
@@ -385,7 +389,7 @@ func (core) mustPlayer(addr address) *player {
 // to about a thousand players in all, when keys spread evenly) loads four
 // objects: the two shelf tables and the shelf's two arrays.
 //
-// Why trees under the shelves (wave 4): a shelf is chosen by a public hash
+// Why trees under the shelves: a shelf is chosen by a public hash
 // (shelfOf), which anyone can aim at. Someone who joined thousands of
 // accounts whose addresses they had ground to land on one shelf made every
 // lookup of every player there load, and every Join there rewrite, the
@@ -408,7 +412,7 @@ func (core) mustPlayer(addr address) *player {
 // (a []*player, players[i] the player at keys[i]); a name leaf has nothing
 // below, its keys being the entries. A root with kids keeps its bounds
 // where it kept its keys and its kids in counts.kids (world.gno: s by
-// address, Shelves+s by name); it has no players, and a name root's bounds
+// address, shelves+s by name); it has no players, and a name root's bounds
 // end in a zero byte, which no entry does. A name tree's bounds are a name
 // and its zero byte only (addPlayer), so no bound falls between "name\x00"
 // and the entry it starts. A key that a Leave removed may stay as a bound;
@@ -416,14 +420,14 @@ func (core) mustPlayer(addr address) *player {
 // transaction loads every type the realm declares: one more would cost
 // every command some 67k gas on chain.
 const (
-	Shelves  = 16 // hash shelves of each index
+	shelves  = 16 // hash shelves of each index
 	shelfCap = 64 // most keys a node of a shelf's tree holds
 )
 
 var (
-	addrKeys    [Shelves][]string
-	addrPlayers [Shelves][]*player
-	nameKeys    [Shelves][]string
+	addrKeys    [shelves][]string
+	addrPlayers [shelves][]*player
+	nameKeys    [shelves][]string
 	nplayer     int // players in the Warren
 	// All four are escaped (escapes): a command that changes its player's
 	// record (every Do does) rewrites the record, its shelf and the table
@@ -443,7 +447,7 @@ func (core) shelfOf(key string) int {
 		return 0
 	}
 	h := int(key[0])*7 + int(key[n-1])*31 + int(key[n-2])*131 + n
-	return h % Shelves
+	return h % shelves
 }
 
 // search returns where key is or belongs in the sorted keys.
@@ -499,7 +503,7 @@ func playerNamed(name string) *player {
 	s := wd.shelfOf(name)
 	keys := nameKeys[s]
 	if len(keys) > 0 && keys[0][len(keys[0])-1] == 0 {
-		for ks := counts.kids[Shelves+s].([]any); ks != nil; {
+		for ks := counts.kids[shelves+s].([]any); ks != nil; {
 			i := wd.search(keys, at)
 			if i < len(keys) && keys[i] == at {
 				i++
@@ -599,7 +603,7 @@ func addPlayer(p *player) {
 	}
 	if sep, right := fileIn(root, key, p); right != nil {
 		if counts.kids == nil {
-			counts.kids = new([2 * Shelves]any) // the first split in the world
+			counts.kids = new([2 * shelves]any) // the first split in the world
 		}
 		addrKeys[s], addrPlayers[s], counts.kids[s] = []string{sep}, nil, []any{root, right}
 	} else if ps, leaf := root[1].([]*player); leaf {
@@ -612,17 +616,17 @@ func addPlayer(p *player) {
 	s = wd.shelfOf(p.name)
 	root = []any{nameKeys[s], nil}
 	if k := nameKeys[s]; len(k) > 0 && k[0][len(k[0])-1] == 0 {
-		root[1] = counts.kids[Shelves+s]
+		root[1] = counts.kids[shelves+s]
 	}
 	if sep, right := fileIn(root, entry, nil); right != nil {
 		if counts.kids == nil {
-			counts.kids = new([2 * Shelves]any)
+			counts.kids = new([2 * shelves]any)
 		}
-		nameKeys[s], counts.kids[Shelves+s] = []string{sep}, []any{root, right}
+		nameKeys[s], counts.kids[shelves+s] = []string{sep}, []any{root, right}
 	} else if root[1] == nil {
 		nameKeys[s] = root[0].([]string)
 	} else if k := root[0].([]string); len(k) != len(nameKeys[s]) {
-		nameKeys[s], counts.kids[Shelves+s] = k, root[1]
+		nameKeys[s], counts.kids[shelves+s] = k, root[1]
 	}
 	nplayer++
 }
@@ -663,7 +667,7 @@ func removePlayer(p *player) {
 	s = wd.shelfOf(p.name)
 	keys, leaf = nameKeys[s], nil
 	if len(keys) > 0 && keys[0][len(keys[0])-1] == 0 {
-		for ks := counts.kids[Shelves+s].([]any); ks != nil; {
+		for ks := counts.kids[shelves+s].([]any); ks != nil; {
 			i := wd.search(keys, at)
 			if i < len(keys) && keys[i] == at {
 				i++
@@ -704,6 +708,9 @@ func deleteS(xs []string, i int) []string {
 // is trimmed and lowercased first). Master only.
 func Join(cur realm, name string) string {
 	caller := wd.user(cur, true, false)
+	if successor != "" {
+		panic(movedTo + successor + ": join there")
+	}
 	name = strings.ToLower(strings.TrimSpace(name))
 	if why := nameProblem(name); why != "" {
 		panic("warren: " + why)
@@ -743,11 +750,18 @@ type turn struct {
 func (t *turn) say(lines ...string) { t.out = append(t.out, lines...) }
 
 // Do carries out one command for the calling player and returns what they
-// see (§9.3): first what others in the room said and did since the
-// player's last command (room.heard), then the command's own output. A
-// session key may sign it; give and drop are master-only (turn.session).
+// see: first what others in the room said and did since the player's last
+// command, then the command's own output. A session key may sign it, but
+// give and drop need the main key.
 func Do(cur realm, command string) string {
-	p := wd.mustPlayer(wd.user(cur, false, false))
+	caller := wd.user(cur, false, false)
+	if successor != "" {
+		// This world stands still once a successor has taken over
+		// (SetSuccessor): every command gets where to go, and changes
+		// nothing.
+		return "The Warren has moved to " + successor + ": play on there. This world keeps its pages and records, and takes no more commands."
+	}
+	p := wd.mustPlayer(caller)
 	_, _, _, isSession := runtime.GetSessionInfo()
 	cmd := grammar.Parse(command)
 	if cmd.Verb == "" {
@@ -1033,7 +1047,7 @@ func (t *turn) dispatch(cur realm) {
 		// The world's commands, a line for each kind, then the room's own
 		// verbs (those it declared that are not the world's), when it has
 		// a handler to answer them.
-		t.say("Move: n, s, e, w, ne, nw, se, sw, u, d, in, out (or go <exit>); home takes you back to where you first arrived.",
+		t.say("Move: n, s, e, w, ne, nw, se, sw, u, d, in, out (or go <exit>); home takes you back to where newcomers arrive.",
 			"Look: look, examine <thing>, inventory (or i), who.",
 			"Talk: 'words to speak, :action to emote (or say <words>, emote <action>).",
 			"Things: take <thing>, drop <thing>, give <thing> to <player>.",
@@ -1774,7 +1788,7 @@ func (t *turn) arrivalLines(cur realm, r *room) []string {
 }
 
 // Presence. Each room keeps the players who most recently arrived or acted
-// in it, at most HereRing of them, oldest first, as strings: heightKey(seen)
+// in it, at most hereRing of them, oldest first, as strings: heightKey(seen)
 // followed by the player's label (see label). A look reads it from the
 // newest end and stops at the first entry older than ActiveBlocks, so it
 // costs the same in an empty room and in a crowded one; players who have
@@ -1784,9 +1798,10 @@ func (t *turn) arrivalLines(cur realm, r *room) []string {
 //
 // A player's entry is renewed when it is refreshBlocks old, not on every
 // command: renewing rewrites the ring, and the difference is a few minutes
-// at the edge of a half-hour window.
+// at the edge of a window of ActiveBlocks (some 1.75 hours at mainnet's
+// 3.5 s blocks).
 const (
-	HereRing      = 32
+	hereRing      = 32
 	refreshBlocks = 60
 )
 
@@ -1805,9 +1820,9 @@ func (p *player) label() string {
 func (r *room) arrive(p *player, h int64) {
 	r.depart(p)
 	if r.here == nil {
-		r.here = make([]string, 0, HereRing)
+		r.here = make([]string, 0, hereRing)
 	}
-	if n := len(r.here) - 1; n >= HereRing-1 {
+	if n := len(r.here) - 1; n >= hereRing-1 {
 		// The ring is full: the oldest entry goes, in place.
 		copy(r.here, r.here[1:])
 		r.here[n] = "" // the slot past the end is still stored
@@ -1851,7 +1866,7 @@ func (r *room) present(h int64, skip string, max int) (labels []string, others i
 			others++
 		}
 	}
-	return labels, others, i < 0 && len(r.here) == HereRing
+	return labels, others, i < 0 && len(r.here) == hereRing
 }
 
 // nameOf strips a label to the bare name.
@@ -2145,9 +2160,17 @@ func nameProblem(name string) string {
 		return "a name is 3 to 16 of a-z, 0-9, _ and -, starting with a letter"
 	}
 	switch name {
-	case "admin", "all", "commons", "everyone", "ghost", "library", "me", "mod", "moderator", "observatory",
-		"official", "policy", "portalhall", "steward", "stewards", "system", "threshold", "tinker", "warden",
-		"warren", "world", "you":
+	case "all", "commons", "everyone", "ghost", "library", "me", "mod", "moderator", "observatory",
+		"policy", "portalhall", "threshold", "tinker", "world", "you":
+		return "the name " + name + " is reserved"
+	}
+	// Nor anything that starts with the world's name or a word of its
+	// government's ("warren-team", "stewards2"): a builder's name is shown
+	// as the author of their rooms. (Compared in place: six calls of
+	// strings.HasPrefix cost every Join some 50k gas, strings.Contains more.)
+	if n := len(name); n >= 5 && name[:5] == "admin" ||
+		n >= 6 && (name[:6] == "warren" || name[:6] == "warden" || name[:6] == "system") ||
+		n >= 7 && name[:7] == "steward" || n >= 8 && name[:8] == "official" {
 		return "the name " + name + " is reserved"
 	}
 	return ""
@@ -2274,10 +2297,15 @@ func readName(name string) string {
 	return out
 }
 
-// quote puts s in double quotes, cut to 64 bytes, for a message.
+// quote puts s in double quotes, cut to at most 64 bytes on a rune
+// boundary, for a message.
 func quote(s string) string {
 	if len(s) > 64 {
-		s = s[:64] + "..."
+		n := 64
+		for n > 0 && s[n]&0xc0 == 0x80 { // a continuation byte: step back to the rune's start
+			n--
+		}
+		s = s[:n] + "..."
 	}
 	return "\"" + s + "\""
 }

@@ -130,7 +130,7 @@ func handle(cur realm, ctx kit.Ctx) kit.Reply {
 		case ctx.Mentions("noticeboard", "board", "notices", "notice", "notes", "note"):
 			return kit.Say(notices()...)
 		case ctx.Mentions("warden", "ledger", "keeper"):
-			return kit.Say("The Warden is an old rabbit with a white beard, a navy cap with a gold badge pulled down " +
+			return kit.Say("The Warden is an old keeper with a white beard, a navy cap with a gold badge pulled down " +
 				"over his ears, and a brown coat. A red ledger of names is tucked under one arm and a brass lantern " +
 				"hangs from the other hand. Talk to warden to ask a question.")
 		case ctx.Mentions("fountain", "statue", "rabbit", "basin", "water"):
