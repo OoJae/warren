@@ -1,5 +1,7 @@
 # Warren
 
+[![ci](https://github.com/OoJae/warren/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/OoJae/warren/actions/workflows/ci.yml)
+
 **A shared world in pixel art and text, where every room is a realm some player wrote and deployed.** Built on Gno.land.
 
 ![The web client: seven players in the Commons; one makes a wish and the room's own code tells everyone](docs/img/play.png)
@@ -379,6 +381,8 @@ npm run build && npm test && npm run lint
 npm run e2e                                              # Playwright against a fresh gnodev it starts and stops
 npm run test:integration -w @warren/session-signer       # session grants, limits, expiry and revocation on gnodev
 ```
+
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs all of the above on every push. It builds gno v1.8.1 from its tag ([`tools/ci/gno-toolchain.sh`](tools/ci/gno-toolchain.sh)) and checks that the generated sprite tables are current. A nightly job ([`smoke.yml`](.github/workflows/smoke.yml), [`tools/ci/smoke.mjs`](tools/ci/smoke.mjs)) makes read-only checks against Onyx and mainnet. For each Warren package it records whether it is live, parked or absent, and for each live one whether its reads answer. It also compares the code on chain with the repository and publishes the results as the run's receipt.
 
 ## Run the web client locally
 
