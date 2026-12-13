@@ -13,17 +13,17 @@ Package names must be ≥ 2 letters (`w` is rejected; `wrld` is fine).
 
 | Path | Kind | Owner of the work |
 |---|---|---|
-| `gno.land/p/nym-warren001/kit/v1` | contract types, limits, `Check`, `Validate` | done |
+| `gno.land/p/nym-warren001/kit/v1` | contract types, limits, `Check`, `Validate` | done (`Reply.Echo` in wave 4) |
 | `gno.land/p/nym-warren001/grammar/v1` | command tokenizer, synonyms, object matching | done (wave 1) |
-| `gno.land/p/nym-warren001/scene/v1` | scene-spec parser/validator + pixel-art SVG renderer | done (wave 1; review in wave 2) |
-| `gno.land/p/nym-warren001/mapsvg/v1` | world map + journey card SVG | done (wave 1) |
+| `gno.land/p/nym-warren001/scene/v1` | scene-spec parser/validator + pixel-art SVG renderer | done (wave 1; review in wave 2; storage diet, new sprites, 12 arches and stable avatars in wave 4) |
+| `gno.land/p/nym-warren001/mapsvg/v1` | world map + journey card SVG | done (wave 1; pen lifts in wave 4) |
 | `gno.land/p/nym-warren001/templates/v1` | reusable room behaviours (Door, Riddle, …) | done (wave 1) |
 | `gno.land/p/nym-warren001/kittest/v1` | transcript-test parser for room authors | done (wave 1) |
 | `gno.land/p/nym-warren001/worldgas/v1` | the world's gas and render goldens: filetests only, never deployed (§9.7, Budgets) | done (wave 3) |
-| `gno.land/r/nym-warren001/world/v1` | the core realm | done (wave 2; gas work and play fixes in wave 3) |
+| `gno.land/r/nym-warren001/world/v1` | the core realm | done (wave 2; gas work and play fixes in wave 3; narration, the player-index tree, did-you-mean and four files in wave 4) |
 | `gno.land/r/nym-warren001/stewards/v1` | k-of-n listing policy realm (§14) | done (wave 3) |
-| `gno.land/r/nym-warren001/rooms/{commons,library,tinker,observatory,portalhall}/v1` | launch rooms (§11) | done (wave 3) |
-| `gno.land/r/nym-warren001/attacks/<name>/v1` | hostile rooms used by the attack suite (§12) | done (wave 2, red team) |
+| `gno.land/r/nym-warren001/rooms/{commons,library,tinker,observatory,portalhall}/v1` | launch rooms (§11) | done (wave 3; narration, commons as spawn and a deposit diet in wave 4) |
+| `gno.land/r/nym-warren001/attacks/<name>/v1` | hostile rooms used by the attack suite (§12) | done (wave 2, red team; `ventriloquist` in wave 4) |
 | `gno.land/r/nym-warren001/fixtures/{study,rogue,bare}/v1` | test rooms, never deployed | done (wave 2) |
 | `gno.land/r/nym-warren001/fixtures/latecomer/v1` | an honest room that registers after a policy accepts (unlisted); used by the stewards' tests | done (wave 3) |
 | `gno.land/r/nym-warren001/fixtures/forger/v1` | test only: a stall south of the Threshold that sells look-alike feathers and lenses | done (wave 3) |
@@ -74,20 +74,23 @@ Prefer the standard library (`strings`, `strconv`, `encoding/base64`,
 - **Sessions.** `runtime.GetSessionInfo()` returns `isSession=true` when a
   session key signed the tx; the caller (`cur.Previous().Address()`) is still
   the master. `gno test` cannot fake a session: keep the gate in one helper
-  (`requireMaster`) and cover it with an Onyx/integration check.
+  (as built, `wd.user(cur, master, coins)`, §9.7 Entry points) and cover it
+  with an Onyx/integration check.
 - **Coins.** Payments: `cur.Previous().IsUserCall()` + `unsafe.OriginSend()`
   (see `~/gno/examples/gno.land/r/demo/defi/atomicswap`). Per-room tip jars
   live at `cur.Sub("tips/<slug>")` addresses; pay out with
   `banker.NewBanker(banker.BankerTypeRealmSend, cur.Sub(...))` (see
   `~/gno/examples/gno.land/r/nt/commondao/v0`).
-- **Fees and deposits (as built, measured on gnodev).** A transaction's gas
-  fee is charged in full, whatever gas it uses (refused transactions
-  included), so clients send `-gas-fee` = gas-wanted / 1000 ugnot, the
-  minimum price: 50000ugnot for 50M. The storage deposit (100 ugnot a byte)
-  is charged on `/p/` packages too, for their stored code (kit locked 1.34
-  GNOT, scene 21.8 GNOT); it is not gas only. Test files (`*_test.gno`,
-  `*_filetest.gno`) are uploaded by gnokey and cost gas to parse (kit 32.5M
-  with them, 22.0M without; scene 234M and 138M) but add no deposit.
+- **Fees and deposits (as built, measured on local gnodev v1.8.1).** A
+  transaction's gas fee is charged in full, whatever gas it uses (refused
+  transactions included), so clients send `-gas-fee` = gas-wanted / 1000
+  ugnot, the minimum price: 50000ugnot for 50M. The storage deposit (100
+  ugnot a byte) is charged on `/p/` packages too, for their stored code
+  (wave 4: kit locked 1.35 GNOT, scene 2.10 GNOT, down from 21.8 GNOT once
+  its tables became code, §5.5); it is not gas only. Test files
+  (`*_test.gno`, `*_filetest.gno`) are uploaded by gnokey and cost gas to
+  parse (scene 256.0M with them, 148.2M without; kit 34.5M with them) but
+  add no deposit.
 - **gnoweb.** Images must be `data:image/svg+xml` URIs (Render uses a
   percent-encoded one, not base64: see §10 as built); Render output ≤ 1 MiB.
   Text written by players or rooms is untrusted: escape it, and wrap room
@@ -102,8 +105,17 @@ See `kit.gno`. Key points other packages rely on:
 - `kit.Spec{Owner, Title, Blurb, Scene, Verbs}` is passed to `RegisterRoom`.
 - `kit.Ctx` carries `World, Room, Actor, Name, Verb, Args, Raw, Items, Held,
   Flags, Scene, Exits, Visits, Height, Agent, Session`.
-- `kit.Reply{Lines, Move, Grants, Takes, Flags, Scene, Solved}` with builders
-  `Say, Then, Go, Give, Take, Set, Clear, Show, Solve, Unknown`.
+- `kit.Reply{Lines, Echoes, Move, Grants, Takes, Flags, Scene, Solved}` with
+  builders `Say, Then, Echo, Go, Give, Take, Set, Clear, Show, Solve, Unknown`.
+- `func (r Reply) Echo(lines ...string) Reply` appends to a copy lines that
+  everyone else in the room hears in the room's voice (wave 4).
+  `MaxEchoes = 2` lines per reply: past it `kit.Validate` returns `too many
+  echoes` and the world aborts the command (`warren: room <slug>: too many
+  echoes`). `MaxEchoLen = 140` bytes per echo line: longer lines are cut.
+  The world cleans each echo like a reply line (a line break becomes a
+  space, then `kit.Clean`), cuts it to `MaxEchoLen`, drops empty ones, and
+  writes each into the room's log ring at the acting player's storage
+  deposit (measured: 93–101 B an echo; §9.7 Hearing).
 - `kit.Check(ctx, cur)` is the confused-deputy guard every handler calls first.
 - `kit.Validate(reply, ctx)` is the syntactic contract check the world runs on
   every reply; `kit.Clean(s, max)` sanitizes text; `kit.IsWord(s, max)`
@@ -113,6 +125,11 @@ See `kit.gno`. Key points other packages rely on:
   looks for other text, with unchanged output (checked against the old loop
   by `TestCleanFastPath`); `kit.IsWord` is a single `MatchCharsetN` call
   (checked on every byte by `TestIsWordNative`).
+- As built (wave 4 gas): every method of `kit.Reply` is stored with the type,
+  and every transaction loads the types a realm's types use. `Echo` made
+  `kit.Reply`'s type about 650 B larger: +15k gas on every transaction. The
+  world paid this back by taking `addExit` and `addFlag` off `room`'s
+  methods (§9.8).
 
 ## 4. grammar/v1
 
@@ -182,6 +199,10 @@ Rules:
 - `kit.Clean` keeps U+2028/U+2029, U+200E/U+200F and zero-width characters:
   renderers must escape or drop them on output.
 
+- No API change in wave 4. "Did you mean" is deliberately not in grammar: a
+  function there would grow grammar's package block, which every `Do` reads
+  through `Parse`. It lives in the world (§9.7, Unknown verbs).
+
 Tests: table tests for every synonym, direction, say/emote form, article
 stripping, punctuation, unicode/control chars, `Mentions` edge cases,
 ambiguity. Aim for exhaustive coverage of the rules above.
@@ -219,12 +240,15 @@ Room-wide **scene state** is a separate string `"lever=down;chest=open"`
 
 ```go
 const Cols, Rows, Tile = 12, 8, 16
+const MaxSpec, MaxClauses, MaxName, MaxPairs, MaxPeople = 512, 24, 12, 24, 8 // as built
 
 func Validate(spec string) string                 // "" if valid, else the reason
 func Props(spec string) []string                  // prop names, in spec order
 func ValidState(spec, prop, state string) bool    // prop exists and has that state
 func States(sprite string) []string               // states of a sprite, first is default
-func Sprites() []string                           // the whole vocabulary, sorted
+func Sprites() []string                           // every prop= and light= sprite, sorted
+func Walls() []string                             // as built: the bg= choices, default first
+func Floors() []string                            // as built: the floor= choices, default first
 func SVG(spec, state string, exits []string, people []string) string
 ```
 
@@ -242,18 +266,28 @@ display names of players present (draw at most 8 avatars + a "+N" badge).
   a `<pattern>` filling rows 1–7 (one rect, not 84 `<use>`s).
 - Exits are drawn automatically: `north` = doorway in the back wall at x=5–6;
   `south` = gap at the bottom edge x=5–6, y=7; `east` = right edge y=4;
-  `west` = left edge y=4; `up` = ladder at (1,1); `down` = trapdoor at (10,6);
-  any other exit = an arch sprite in the back wall at the next free x of
-  1, 3, 8, 10 (at most 4), with its name as a tiny label. Those cells are
-  reserved (props can't use them).
+  `west` = left edge y=4; `up` = ladder at (1,1); `down` = trapdoor at (10,6).
+  Any other exit is a labelled arch on the first free slot, in list order,
+  of the back-wall arches (1,0) (3,0) (8,0) (10,0), then the cells of the
+  compass exits the room lacks: west (0,4), east (11,4), up (1,1), down
+  (10,6), south (5,7) (6,7), north (5,0) (6,0). That is up to 12 arches.
+  With more named exits than free slots, the last free slot is a gold
+  "+N more" arch whose `<title>` is "N more exits: a, b, …" (it lists the
+  overflow among the first 12 names; N counts them all). Repeated names are
+  drawn once; empty names are skipped. All these cells are reserved (props
+  can't use them).
 - Avatars: one shared avatar sprite tinted per player (`color` on `<use>`
-  with `currentColor` in the symbol); cell = first free floor cell from
-  `fnv1a32(name) % 84` probing forward; a tiny name label above (≤ 8 chars).
+  with `currentColor` in the symbol); a tiny name label above (≤ 8 chars).
+  As built (wave 4): h = `fnv1a32(name)`; home is floor cell `12 + h % 84`;
+  the first 8 names are placed in hash order (stable on ties), so the order
+  of the list never matters; tint = `tints[(h >> 16) % 12]`. Placement
+  details are in §5.5.
 - Animation: candles/torches/lanterns flicker (`<animate>` on opacity or
   fill), portals shimmer, gears rotate (`<animateTransform>`), fountains
   ripple. Keep it subtle.
 - Gas: a typical scene (bg, floor, 8 props, 2 lights, 4 exits, 3 people)
-  must render in ≤ 8M gas; measure with a filetest `// Gas:` golden.
+  must render in ≤ 8M gas; measure with a filetest `// Gas:` golden (as
+  built: ~2.9M, §5.5).
 
 ### 5.4 Art: original sprites, palette, codegen
 
@@ -268,9 +302,12 @@ display names of players present (draw at most 8 avatars + a "+N" badge).
     crystal(dim/glow), window(day/night), cauldron(cold/bubbling), gear(still/turning),
     portal(dormant/active), bookshelf, table, chair, rug, barrel, crate, fountain,
     telescope, globe, plant, signpost, noticeboard, anvil, pipe, clock, bed, statue,
-    altar, skull, key, map, banner, mushroom, rock, well
+    altar, skull, key, map, banner, mushroom, rock, well; added in wave 4:
+    warden(awake/asleep), cat(asleep/awake), owl(awake/asleep), frog, mole, wisp
   - lights: candle(lit/out), torch(lit/out), lantern(lit/out)
   - fixtures: ladder, trapdoor(closed/open), arch, avatar
+  - As built, the vocabulary lives in one file, `tools/tiles/vocab.mjs`,
+    shared by `gen.mjs` and `sheet.mjs`: 75 sprite-states in all.
 - `tools/tiles/gen.mjs` (Node, no dependencies) reads palette + grids and emits
   `gno/p/nym-warren001/scene/v1/sprites_gen.gno` and
   `web/src/scene/sprites_gen.ts`: for every sprite-state, a constant string of
@@ -296,24 +333,52 @@ display names of players present (draw at most 8 avatars + a "+N" badge).
 - Palette index `f` is the avatar tint (`currentColor`) only inside the
   avatar symbol; lit lights use indices a/b/6 only on flame pixels, which
   flicker as one group.
-- A typical scene renders in ~3.2M gas (golden in `z_typical_filetest.gno`).
-  The heaviest legal call (24 clauses of the largest sprite-states, a
-  24-pair state, all six compass exits plus five named ones, nine people)
-  costs ~9.7M gas including a `Validate`, for a 40 KB SVG
-  (`z_worst_filetest.gno`).
-- Avatar placement refines §5.3: the probe from `fnv1a32(name) % 84` takes
-  the first free floor cell (no piece, not an exit cell) that has no avatar
-  in the eight cells around it **and** no piece or exit cell directly above
-  it (the name label covers the bottom of that cell); failing that, the
-  first free cell with no avatar around; then the first free cell; then the
-  start cell. With more than 8 people, cell (11,7) is kept for the "+N"
-  badge. The tint starts at `tints[hash >> 29]` and moves on past tints
-  already worn.
+- A typical scene executes in ~2.9M gas (golden in
+  `z_typical_filetest.gno`: 2,892,115). The heaviest legal call (24 clauses
+  of the largest sprite-states, a 24-pair state, all six compass exits plus
+  named ones, nine people) executes in ~10.1M gas including a `Validate`
+  (10,098,855), for a 40,267-byte SVG (`z_worst_filetest.gno`). Filetests
+  count execution only. Measured on local gnodev v1.8.1, a realm call costs
+  5.0M (typical SVG), 10.3M (worst SVG), 2.8M (`Validate` or `ValidState`,
+  typical), 2.1M (`ValidState`, one prop) and 4.0M (`ValidState`, 24
+  clauses), each including the ~1.0M of any call.
+- Storage diet (wave 4): the package declares no variables. Its tables are
+  code (switches generated into `sprites_gen.gno`, small constants inside
+  the functions), so its deposit is 20,986 B (was 217,935 B). Deploying it
+  costs more gas (148.2M without tests, 128.5M before the new sprites and
+  exit code, 138.3M in wave 3); every call costs about half. Repeated calls
+  in one transaction cost a little more than before (the old tables loaded
+  once, then stayed cached), which is why the worldgas `z_render_*` goldens,
+  with 48 `Validate` calls in one run, rose about 1.3%.
+- Avatar placement refines §5.3. Each person stands at home if the cell is
+  free (no piece, not an exit cell, not the badge cell), has no one placed
+  earlier in the eight cells around it, is not beside an arch on the floor,
+  and has no piece or exit directly above it (the name label covers the
+  bottom of that cell). Otherwise the first such cell within two cells of
+  home (nearest, then same row, then the row behind, then left to right);
+  then the first such cell scanning the floor from home. A crowded room
+  falls back to the first free cell with no one around it, then the first
+  free cell, then home. With more than 8 people, cell (11,7) is kept for
+  the "+N" badge. The tint is `tints[(h >> 16) % 12]` from `#e0603a #5f9a4e
+  #f2b84b #b07ad8 #7fb8d8 #e88aa8 #d9c9a8 #4fc0a8 #a6d64e #4f86e0 #d45fb4
+  #f2efe6`, a pure function of the name, the same in every room. Two people
+  may share a tint (before wave 4, eight people were given distinct tints).
 - Labels (names ≤ 8 characters, exit names on arches, the badge) are drawn
   in a 3×5 pixel font (A–Z fold to a–z; letters, digits and common
-  punctuation have glyphs, anything else is `?`) on a dark pill kept one pixel inside the canvas. Arch names
-  stay within x ∈ [1,40), [40,96), [96,152), [152,191) for arches 1, 3, 8,
-  10, so two long names side by side never run together.
+  punctuation have glyphs, anything else is `?`) on a dark pill kept one
+  pixel inside the canvas. Each arch's label sits in a band running from 2
+  px right of the midpoint with the nearest arch to its left in that row,
+  to 2 px left of the midpoint with the nearest arch to its right (or the
+  canvas edge, 1 px inside); it is `(band − 1) / 4` characters long, at
+  most 8. With all four back-wall arches drawn the bands are [1,38)
+  [42,94) [98,150) [154,191), so two long names side by side never run
+  together. A label on a floor arch can overlap the top of a prop in the
+  next cell (cosmetic).
+- Sleepers: in `warden.asleep`, `cat.asleep` and `owl.asleep`, palette index
+  5 at x ≥ 12, y < 8 is only the "z", which blinks. The `wisp` bobs (rows
+  0–13) over a fixed shadow and casts a cool pool of light like
+  `crystal.glow`. The warden has no hood and does not use the player tint,
+  so it cannot be taken for a player.
 - Names and exit names appear as text only in `<title>` (escaped, ≤ 16
   characters). Every name SVG shows drops C0/C1 controls, U+FFFD,
   noncharacters, lone surrogates, U+061C, U+200B–U+200F, U+2028–U+202E,
@@ -335,9 +400,10 @@ display names of players present (draw at most 8 avatars + a "+N" badge).
   and state, naming, and sample errors. Before it, the vocabulary was only in
   `sprites_gen.gno`.
 - Scene changes cost their player more than text: the world checks each
-  change with `scene.ValidState`, which re-parses the room's whole spec
-  (~85k filetest gas a clause) and on chain loads the sprite tables (~3.6M a
-  scene-changing command). Rooms with state keep their specs short.
+  change with `scene.ValidState`, which re-parses the room's whole spec.
+  After the wave-4 diet a `ValidState` costs 2.1M (one prop) to 4.0M (24
+  clauses) on chain, against 4.4–9.0M before. Rooms with state still keep
+  their specs short.
 
 ## 6. mapsvg/v1
 
@@ -375,6 +441,14 @@ MaxCoord=4096, MaxSize=800`. mapsvg cleans and escapes all text itself — the
 world must pass **raw** titles, slugs and captions (pre-escaping would
 double-escape), in a stable order (avl iteration order). Journey adds its own
 "N rooms" count, so the title must not include one. Gas: 30-room map ≈ 7.4M.
+
+- Pen lifts (wave 4): an empty step in `trail` lifts the pen. No line joins
+  the room before it to the room after it: the path goes on with an `M`
+  subpath, and the lantern leaps between the two rooms with no time spent
+  on that leg. A lift as the first step, or one that lands back in the room
+  the pen left, draws nothing; a trail of only leaps draws no path and
+  leaves the lantern in the last room. Empty steps count toward `MaxTrail`.
+  Gas: the journey filetest 7.60M → 7.70M (7,704,401).
 
 ## 7. templates/v1
 
@@ -471,6 +545,11 @@ Provide:
   `owner(cur)`, the signer with a fallback to the builder's own address
   under `gno test` (§8, §11), and the README links to `doc.gno` by its
   gnoweb `$source` URL (the repository's filetest is not deployed).
+- Wave 4: the README's "Telling the room" shows `kit.Reply.Echo`. Templates
+  do not echo; a room wraps one to tell its big moments (the README's
+  example echoes a `Riddle`'s first right answer). The README also advises
+  building anything larger than a door or two in a function rather than a
+  package variable, with the launch rooms' measured deposits (§11).
 
 ## 8. kittest/v1
 
@@ -556,6 +635,12 @@ testing.NewUserRealm(kittest.Addr(s.Actor)))`, `world.Join`, `world.Dig`,
   telescope; verified in scratch. Outside the repository, `gno mod download
   -remote-overrides gno.land=<onyx rpc>` must be run again after every new
   import, test files included.
+- Wave 4: the README's "What the others hear" tests an echo with a second
+  actor, and its replay under "Earlier here:" for one who walks in later.
+  Each launch room's transcript tests its echoes with a bystander. Under
+  `gno test` the Threshold is the spawn unless a test calls
+  `world.SetSpawn`; the commons' and the observatory's tests do, as the
+  launch does.
 
 ## 9. The core realm: `gno.land/r/nym-warren001/world/v1`
 
@@ -591,15 +676,21 @@ small: a Do should write a few hundred bytes at most.
   slug `threshold`, owner admin, no handler, `open = true`, placed at (0,0),
   scene (260 bytes, 16 clauses, checked with the renderer):
   `bg=stone;floor=stone;light=torch@2,0;light=t2:torch@9,0;prop=banner@4,0;prop=b2:banner@7,0;prop=signpost@4,3;prop=fountain@7,3;prop=rug@5,5;prop=r2:rug@6,5;prop=plant@0,1;prop=p2:plant@11,1;prop=noticeboard@2,2;prop=barrel@11,6;prop=crate@0,6;light=lantern@9,2`.
-  Its title is "The Threshold"; its blurb welcomes newcomers and says how to
-  move (`n`/`s`/`e`/`w`), look, talk (`'hello`) and get help.
+  Its title is "The Threshold". As built (wave 4) its blurb is "A wide hall
+  of worn stone, warm with torchlight: the crossroads at the heart of the
+  Warren. Its doors lead to the first rooms; builders open new ways in from
+  the portal hall. Type look to see where you are, 'hello to greet whoever
+  is here, and help for everything else." It makes no claim that newcomers
+  arrive there and names no room governance could move. In the launch world
+  the Threshold is the spawn only until the launch's `SetSpawn("commons")`
+  (§15); afterwards newcomers arrive in the commons and `home` leads there.
 
 ### 9.2 User functions (MsgCall)
 
 All of these: require `cur.Previous().IsUserCall()` (else panic `warren:
 call directly from a wallet`), then set `locked = false` (see §2). "master" =
-also refuse when `GetSessionInfo()` says session (one helper,
-`requireMaster`).
+also refuse when `GetSessionInfo()` says session (as built, one gate,
+`wd.user(cur, true, …)`: §9.7 Entry points).
 
 ```go
 func Join(cur realm, name string) string            // master
@@ -801,24 +892,37 @@ pointer-to-struct ~1.2 KB, a string in a slice ~60 B + its length. So:
 
 - `rooms` (path → `*room`), `slugs` (slug → path) and `cells` ("x,y" → path)
   are avl trees; builders add to them, players never do.
-- Players are **not** in avl trees: `index.gno` keeps two hash tables of
-  `Shelves` (16) sorted slices — `addrKeys[s]`/`addrPlayers[s]` (address →
-  `*player`) and `nameKeys[s]` (entries `name + "\x00" + address`) — and a
-  counter `nplayer`. A lookup loads four objects whatever the population
-  (their size grows with it, ~n/16 entries a shelf when keys spread
-  evenly, which an attacker can defeat: Known costs, shelf grinding);
-  a newcomer adds three slice elements. `removePlayer` serves `Leave`. All
-  48 shelves are made, empty, in `init` (`makeShelves`, ~15 KB paid once by
-  the deployer): a Join that had to make its shelves stored ~1 KB more and
-  went over the 3 KB budget for the first few dozen players. A shelf holds
-  ~n/16 entries and is loaded whole by a lookup and rewritten by a Join,
-  so the index beats an avl tree up to roughly 10k players; past that,
-  `Shelves` should grow.
-- `room`: `exits []string`, `dests []string`, `to []*room` and `diggers
-  []string` (parallel, in dig order; `to[i]` is the room at `dests[i]`, held
-  directly so that a move never searches the `rooms` tree; `diggers[i]` is
-  the address that dug `exits[i]`, see Open rooms), `heir address` (the account a pending `TransferRoom`
-  offer names, or empty),
+- Players are **not** in avl trees. The player index (world.gno) keeps two
+  hash tables of `Shelves` (16) shelves — `addrKeys[s]`/`addrPlayers[s]`
+  (address → `*player`) and `nameKeys[s]` (entries `name + "\x00" +
+  address`) — and a counter `nplayer`. A newcomer adds three slice
+  elements; `removePlayer` serves `Leave`. All 48 shelves are made, empty,
+  in `init` (a loop; ~15 KB paid once by the deployer): a Join that had to
+  make its shelves stored ~1 KB more (measured again in wave 4: 3.47 KB for
+  the first Joins, against 2.52 KB) and went over the 3 KB budget.
+- As built (wave 4), each shelf is the root of a B+ tree whose nodes hold
+  at most `shelfCap` (64) keys. A shelf that has never outgrown 64 stays a
+  single root laid out as before, so a lookup loads four objects and costs
+  what it did; `playerOf`'s hit path adds no check. A root that outgrows
+  `shelfCap` splits and keeps only bounds: `addrPlayers[s] = nil` (a leaf
+  root's slice is never nil), and a name root's bounds are a name and its
+  zero byte, which no entry ends in. Its children go to `counts.kids`
+  (`*[2*Shelves]any`, nil until the world's first split): index `s` by
+  address, `Shelves+s` by name. Nodes below a root are `[]any{keys,
+  below}`, where `below` is the kids (`[]any`), an address leaf's
+  `[]*player`, or nil for a name leaf. They are not structs: one more
+  declared type would cost every transaction 67k. Nodes never merge: Leave
+  empties slots and keeps the shape. A Join into a node shifts the player
+  pointers after its slot, and each shifted player's record is reread and
+  rewritten (~90k gas each, bounded by `shelfCap`). Shelf grinding is
+  therefore bounded (Known costs).
+- `room`: `exits []string`, `to []*room` and `diggers []string` (parallel,
+  in dig order; `to[i]` is the room `exits[i]` leads to, held directly so
+  that a move never searches the `rooms` tree; `diggers[i]` is the address
+  that dug `exits[i]`, see Open rooms; a destination's path is `to[i].path`,
+  so the `dests` slice of paths was removed in wave 4, about 380 B an
+  exit), `heir address` (the account a pending `TransferRoom` offer names,
+  or empty),
   `state []string` of `prop=state` (not a string), `floor []item` (values),
   `log []string` ring of `LogSize` (16) written at `logs % LogSize`, `here
   []string` presence ring, `flaggers []string` (the addresses that have
@@ -830,7 +934,7 @@ pointer-to-struct ~1.2 KB, a string in a slice ~60 B + its length. So:
   registered (and for the Threshold in `init`), so players never pay for
   them; `flagLog` grows by append from nil, because most rooms are never
   flagged and 32 empty slots would cost the first flagger ~1.2 KB.
-  Dig and Undig give all four exit slices fresh arrays. Holding `to` stores
+  Dig and Undig give all three exit slices fresh arrays. Holding `to` stores
   ~400 B per exit (paid by the digger) and makes every room an exit leads
   to held twice (escaped); it took ~4.4M gas off every move on chain. A Dig
   costs ~0.35M more for each exit the room already has, because a fresh
@@ -839,14 +943,19 @@ pointer-to-struct ~1.2 KB, a string in a slice ~60 B + its length. So:
   byte of storage (100 ugnot) costs as much as 100k gas.
 - Package variables. A change to a plain package variable rewrites the
   whole package block (some 0.8M gas on chain). The variables that commands
-  write are therefore held by a second reference, which makes each an
-  object of its own (escaped) where writes stop: `lockRef = &locked` (set
-  around every call into room code), `playersRef = &addrPlayers` (every Do
-  rewrites the player's record), and `countsRef = &counts`, where
-  `counts{serials, alive}` holds the item counters (0.8M gas less a grant).
-  None of the three references is read. `spawnAt *room` holds the room at
-  `spawn` (set with it, in `init` and `SetSpawn`), so Join and home no
-  longer search the rooms tree (~1.7M gas).
+  or Join write are therefore held by a second reference, which makes each
+  one an object of its own (escaped) where writes stop. One package array,
+  `escapes = [...]any{&locked, &counts, &addrPlayers, &addrKeys, &nameKeys,
+  &nplayer}`, holds them all; it is never read, and the package block has
+  one slot for it. `locked` is set around every call into room code;
+  `counts{serials, alive, kids}` holds the item counters (0.8M gas less a
+  grant) and the split shelves' children; every Do rewrites the player's
+  record. Measured (wave 4): Join −0.36M gas, every command −5.5k. Escaping
+  Dig's cells, journal rings and counters separately measured +1.0M on Dig
+  and +25k on every command, so Dig still rewrites the package block.
+  `spawnAt *room` holds the room at `spawn` (set with it, in `init` and
+  `SetSpawn`), so Join and home no longer search the rooms tree (~1.7M
+  gas).
 - **No item registry.** An `item{serial, issuer, kind, name, note, noun}` is
   a value that lives in exactly one inventory or floor; provenance (issuer =
   room path, serial = seqid) is stamped at mint and travels with it.
@@ -864,21 +973,28 @@ pointer-to-struct ~1.2 KB, a string in a slice ~60 B + its length. So:
   `Do look` 10.5M → 9.1M; it stores ~130 B more per player). `heard int`
   is how many entries the log of that room held when the player's last
   command ended (see Do, hearing). `trail`
-  starts at the first move (joining writes none); `seen` =
+  starts at the first move (joining writes none); as built (wave 4) it gets
+  a `""` step before a room reached by `home` or by the closed-room rescue,
+  and if it was empty it is started with the room left; `MaxTrail` (32)
+  counts these steps. `seen` =
   height of the player's presence entry; `resident *resident{kind, model,
   operator, session, declared}` (nil unless declared). Visits saturate at
   2^31−1.
-- Presence (`presence.gno`): each room keeps a ring of at most `HereRing`
-  (32) entries `heightKey(h) + label`, oldest first, label = name, or
-  `"+" + name` for a declared AI resident. A player's entry is renewed when
-  it is `refreshBlocks` (60) blocks old, or when forced (`refresh(p, h,
-  true)` — call it after `DeclareResident` changes the label). "Active" =
+- Presence (world.gno: `arrive`, `depart`, `present`): each room keeps a
+  ring of at most `HereRing` (32) entries `heightKey(h) + label`, oldest
+  first, label = name, or `"+" + name` for a declared AI resident. A
+  player's entry is renewed when it is `refreshBlocks` (60) blocks old;
+  `DeclareResident` calls `arrive` itself, so the new label shows at once.
+  "Active" =
   entry within `ActiveBlocks` (1800). When the ring is full of active
   players, counts are lower bounds ("and N or more others").
 - Log entries are strings: `heightKey(h)`, kind byte (`s` say, `e` emote,
-  `v` solved), agent byte, name length byte, name, text. Flag reports:
-  `heightKey(h)`, name length byte, name, reason.
-- **Journal** (`journal.gno`): two rings of strings, both made in `init`:
+  `v` solved, `r` echo; wave 4), agent byte, name length byte, name, text.
+  In an echo entry the name is the player whose command made the room say
+  it, only so that they do not hear it back; no reader shows it as the
+  speaker, and its agent byte means nothing. Flag reports: `heightKey(h)`,
+  name length byte, name, reason.
+- **Journal** (world.gno): two rings of strings, both made in `init`:
   `journal`, the last `JournalSize` (64) changes to the world's shape
   (`Register, Dig, Undig, Transfer`, which any builder makes), and
   `rulings`, the last `RulingsSize` (16) acts of government (`Listed,
@@ -895,17 +1011,33 @@ pointer-to-struct ~1.2 KB, a string in a slice ~60 B + its length. So:
   attributes are paths, slugs, exit names, addresses and booleans, which
   cannot contain `\x1f`.
 
-**Code shape (gas, wave 3).** On gno.land every package-level function is a
-stored object, loaded on its first call in a transaction (~70k gas); methods
-are stored with their type, and every type a package declares loads with it
-(~15k gas a method, on every transaction). A helper is cheaper as a method
-once more than about a fifth of transactions call it. So the world's hot
-helpers are methods: of `*turn`, `*room` or `*player` where they act on one
-(`t.lookLines(cur, r)`, `r.heard(p, n, h)`), otherwise of the zero-size type
-`core` through the constant `wd` (`wd.user(cur)`, `wd.join(xs, ", ")`;
-`core.gno`). Measured: −0.5M gas a look, −1M a move. grammar does the same
-for the helpers Parse calls (type `lexer`, constant `lex`; −0.4M a command).
-Helpers used only by some commands, builders or the pages stay functions.
+**Code shape (gas, waves 3 and 4).** On gno.land every package-level
+function is a stored object, loaded on its first call in a transaction
+(~70k gas); methods are stored with their type, and every type a package
+declares loads with it (~13.5k gas a method, on every transaction). A
+helper is cheaper as a method once more than about a fifth of transactions
+call it. So the world's hot helpers are methods: of `*turn`, `*room` or
+`*player` where they act on one (`t.lookLines(cur, r)`, `r.heard(p, n,
+h)`), otherwise of the zero-size type `core` through the constant `wd`
+(`wd.user(cur, true, false)`, `wd.join(xs, ", ")`). Measured in wave 3:
+−0.5M gas a look, −1M a move. grammar does the same for the helpers Parse
+calls (type `lexer`, constant `lex`; −0.4M a command).
+
+As built (wave 4), the world is four files: `world.gno` (Join, Do and
+everything they call: the player index, presence, hearing, the journal),
+`build.gno` (builders, owners, governance: `govern`, `slugOf`), `reads.gno`
+(the JSON reads) and `render.gno` (Render and its closures). Measured on
+gnodev: each file block whose code runs costs about 70k gas; each package
+function is a package-block slot (about 300 B) plus a stored FuncValue
+(about 530 B of deposit) and about 70k when first called; each method
+costs about 13.5k gas on every transaction. So a helper used by one
+function is a closure or written out where it is used (`addExit` in Dig,
+the flag write in Flag, `nearest` in `unknownVerb`, `fileIn` in
+`addPlayer`), and rarely used helpers stay functions. Merging the files and
+these closures (wave 4, measured before and after the merge): a look 7.48M
+→ 6.70M gas, a move 9.12M → 8.14M, a Join 9.69M → 8.26M, the deployment
+146 KB → 118 KB (launched with tests: 144,711 → 117,274 B; wave 3's world
+stored 201,182 B).
 Other measured costs (the gas profile): a write is 24k + 14 gas a byte (+3 a
 byte of encoding), plus ~248k when the object is escaped; the world's
 package block costs ~1M to read on every transaction and ~1.2M to rewrite;
@@ -913,14 +1045,21 @@ each package variable read ~64k and each file block whose code runs ~73k;
 all of a package's types load with it. Filetest gas counts none of this, so
 it does not predict on-chain gas (Budgets, On chain).
 
-**Entry points (§9.2, §9.3 step 1).** `user(cur)` requires
-`cur.Previous().IsUserCall()` and clears a stale `locked` (written only when
-set). A user call is always the outermost frame, so "refuse if locked" is
-replaced by "clear the lock": a lock seen there can only be left over from
-an aborted call (tests' `revive`). Code-only entry points (`RegisterRoom`,
-`UpdateRoom`, and the governance setters when the policy realm calls them)
-call `requireUnlocked()` instead. `requireMaster()` is the one session
-gate. Panic texts all start `warren: ` (`call directly from a wallet`,
+**Entry points (§9.2, §9.3 step 1).** One gate: `wd.user(cur, master,
+coins)` (world.gno). It requires `cur.Previous().IsUserCall()`, clears a
+stale `locked` (written only when set), refuses coins unless `coins` is
+true (only `Tip` passes true), and then, if `master` is true, refuses a
+session key (`runtime.GetSessionInfo`). A user call is always the
+outermost frame, so "refuse if locked" is replaced by "clear the lock": a
+lock seen there can only be left over from an aborted call (tests'
+`revive`). `Do` passes master false and refuses `give` and `drop` itself
+when the turn is a session's; `Flag` passes master false too. Code-only
+entry points (`RegisterRoom`, `UpdateRoom`, `AcceptPolicy`,
+`AcceptSuccessor`, and `govern` when the policy realm calls) refuse while
+`locked` is set, written out where each checks. Room code runs with
+`locked` set around `r.handle(cross(cur), ctx)` and `r.describe(cross(cur),
+ctx)`, written out in `callRoom` and `lookLines`; a contract breach panics
+`warren: room <slug>: <problem>`. Panic texts all start `warren: ` (`call directly from a wallet`,
 `join first`, `a session key cannot do this; sign with your main key`,
 `refused while a room's code is running`, `room <slug>: <problem>` for
 contract violations, `only the owner of <slug> can do this`, `no room
@@ -1014,8 +1153,9 @@ returns them (~15k gas a call).
 **Governance (§9.4).** One gate, `govern(cur)`: while `policy == ""`, the
 caller must be a user call from `admin` (the account that ran `init`), with
 the main key (`only the admin, from a wallet, can do this until a policy
-realm is set`; a stale lock is cleared as in `user`); once a policy is set,
-`requireUnlocked()` and the caller must be code whose path is `policy`
+realm is set`; it calls `wd.user(cur, true, false)`, so a stale lock is
+cleared); once a policy is set, it refuses while `locked` is set and the
+caller must be code whose path is `policy`
 (`only the policy realm <policy> can do this`). The admin keeps no power
 once a policy realm has accepted (it still owns the Threshold).
 
@@ -1039,19 +1179,20 @@ back.
   `""` withdraws the offer. Sets `offeredPolicy`; emits and journals
   `PolicyOffer(policy)`. A new offer replaces the last; the admin (or the
   current policy) governs until the named realm accepts.
-- `AcceptPolicy()`: `requireUnlocked()`; the caller must be code whose path
+- `AcceptPolicy()`: refused while `locked` is set; the caller must be code whose path
   is `offeredPolicy` (`only the realm SetPolicy named can accept
   governance`). It becomes `policy`, the offer is cleared; emits and
   journals `Policy(policy)`. The current policy may offer governance on to
   another the same way.
 - `SetSpawn(room)`: the room must be listed (`the spawn must be a listed
-  room`); players already in the Warren stay where they are. Emits and
-  journals `Spawn(room)`.
+  room`); players already in the Warren stay where they are. Sets `spawn`
+  and `spawnAt`. Emits and journals `Spawn(room)`. The launch calls it once,
+  as the admin, to make the commons the spawn (§15).
 - `SetSuccessor(path)`: an **offer**, refused once a successor has accepted
   (`the successor is already set, to <path>`); under `kit.WorldPrefix`
   (rooms answer only to Warren worlds), same shape rules, `""` withdraws.
   Sets `offeredSuccessor`; emits and journals `SuccessorOffer(successor)`.
-- `AcceptSuccessor()`: `requireUnlocked()`; the caller must be code whose
+- `AcceptSuccessor()`: refused while `locked` is set; the caller must be code whose
   path is `offeredSuccessor` (`only the world SetSuccessor named can
   accept`); sets `successor` once, clears the offer; emits and journals
   `Successor(successor)`.
@@ -1069,7 +1210,9 @@ back.
 - Empty command → `Type a command: look, n/s/e/w to walk, 'hello to talk, or
   help.` A player standing in a missing or unreachable room (unlisted and
   not spawn) is moved to spawn first with `The way you came has closed
-  behind you. You find yourself in <spawn title>.`
+  behind you. You find yourself in <spawn title>.` As built (wave 4) that
+  rescue is a lift: the trail gets a `""` step before the spawn (State,
+  player), which the journey draws as a pen lift (§6).
 - **Hearing.** A command's output starts with what the others in the
   player's room said and did since that player's last command, oldest
   first, at most `maxHeard` (4) of the newest log entries no older than
@@ -1078,7 +1221,16 @@ back.
   anywhere; `[AI]` after a declared resident's name), `bob gives the silver
   feather to alice.` A player who walks into a room (a move, `home`,
   `Join`) sees its look, then `Earlier here:` and its last such lines
-  (wave 3: unmarked, the replay read as if it were happening now). One number per player, `heard` (the room's
+  (wave 3 replayed them unmarked, which read as if they were happening now).
+  As built (wave 4), a room's echoes (`kit.Reply.Echo`) are heard by the
+  others in the room as `» <text>`, never by the player who set them off,
+  and appear in `Earlier here:` replays too. No line from a player (it
+  starts with their name) or from the world starts with `» `, so an echo
+  cannot pass for either. An echo is written before any `Move` in the same
+  reply, into the room whose handler ran; when a reply has echoes, the
+  world does not translate it as `kit.Unknown`'s. The ghost page's room log
+  shows `» *text*`, escaped (§10). Echoes emit no chain event; the room's
+  log is the record. One number per player, `heard` (the room's
   `logs` count when their last command ended), makes a quiet room cost
   nothing: the log is read only when the count has moved. Without this,
   two players in one room never saw each other speak (a command's output
@@ -1122,13 +1274,17 @@ back.
 - `look`: `Exits: none` when there are none (never omitted); `You see:`
   lists floor items by name; `Here:` as §9.3.
 - `help` → five lines, `Move: n, s, e, w, ne, nw, se, sw, u, d, in, out (or
-  go <exit>); home takes you back to the start.`, `Look: look, examine
+  go <exit>); home takes you back to where you first arrived.`, `Look: look, examine
   <thing>, inventory (or i), who.`, `Talk: 'words to speak, :action to emote
   (or say <words>, emote <action>).`, `Things: take <thing>, drop <thing>,
   give <thing> to <player>.`, `World: @exits (where each exit leads),
   @source (this room's code), @whoami.`; then, when the room is listed and
   has a handler, `This room: <verbs>.` with its declared verbs that are not
   built-ins (`grammar.Builtin`), if any.
+- `home` → back to the spawn (`spawnAt`), where newcomers arrive, from
+  wherever: the player's trail gets a `""` step (a pen lift) and they see
+  the spawn's arrival lines (look, then `Earlier here:`). At the spawn it
+  is a look.
 - **Unknown verbs and kit.Unknown.** A verb neither the world nor the room
   handles (no handler, or not listed) → `"<verb>" is not a command here.
   Type help to see what you can do.` (§9.3 step 4's "Nothing happens." is
@@ -1140,11 +1296,27 @@ back.
   here.`; a verb the room did not declare → the unknown-verb line above; a
   declared verb without args → `<Verb> what?`; with args → `You can't <verb>
   that here.` (kit is frozen, so the world translates its stock reply.)
+- **Did you mean (wave 4).** `unknownVerb(t, verb)` holds a closure that
+  allows exactly one edit: a byte inserted, deleted or replaced, or two
+  neighbouring bytes swapped. When the verb is one edit from a word that
+  works here, the answer is `"<verb>" is not a command here. Did you mean
+  <word>?`. Order: the declared verbs of the room, when it is listed and
+  has a handler; then the 12 built-ins (look go say emote who inventory
+  examine take drop give home help); then exit names, suggested as `go
+  <exit>` (an exit name typed as a verb also suggests `go <exit>`).
+  Otherwise the `Type help to see what you can do.` line. @-commands:
+  `Unknown command @x. Did you mean @exits?` among `@exits`, `@source` and
+  `@whoami`, else `Unknown command @x. Try help.` Cost: ~15k gas a word, at
+  most `kit.MaxVerbs` + 12 + `MaxExits` words, paid only on that answer
+  (measured on gnodev: +0.3M for an unknown verb at the Threshold, +0.35M
+  in a room with verbs; in the rehearsal a typo cost 6.3M to 10.6M in all,
+  the higher figures where the room's handler ran first). It lives in the
+  world, not grammar (§4).
 - `@exits` → one line per exit, `dir → Title (slug)`, or for an unreachable
   destination `dir → <slug> (unlisted), closed`, or `There are no exits.`;
   `@whoami` → name, address, room,
   and whether the command was signed with a session key; any other
-  `@word` → `Unknown command @word. Try help.`
+  `@word` → `Unknown command @word. Try help.` (or a did-you-mean, above).
 - Handler and describe output: reply lines and describe lines are
   `kit.Clean`ed (fast paths skip text that is already clean: `plain`, one
   native `markdown.MatchCharsetN` call for printable ASCII; then `tidy`, a
@@ -1233,18 +1405,23 @@ destination; undigging frees the digger's slot.
 **Slugs, names and placement (§9.1, §9.2).** Slug: last path segment that is not
 `v<digits>`, lowercased, runs of `-`, `_`, `.` become one `-`, other bytes
 dropped, no dash at either end, ≤ 24 bytes, `room` if empty; collisions get
-`-2`, `-3`, … (the base is trimmed to fit). The launch rooms' slugs
-(`commons, library, tinker, observatory, portalhall`) are filed in `init`
-under the paths they will have, `<namespace>/rooms/<name>/v1` (§1), so a
-stranger who deploys a realm named `commons` first gets `commons-2`, not
-the official room's slug (on gnodev a test realm at `.../library/v1` got
-`library-2`); a slug filed for a path that has not registered names no
-room. Reserved player names (sorted, binary-searched): `admin, all,
+`-2`, `-3`, … (the base is trimmed to fit). One function, `slugOf(path)`
+(build.gno), does all of it. The launch rooms' slugs (`commons, library,
+tinker, observatory, portalhall`) are reserved by a rule in code, not by
+entries in the `slugs` tree: each is free only for
+`<namespace>/rooms/<name>/v1` (§1), the namespace being the world's path
+up to its last `/world/`, where nobody else can deploy. A stranger who
+deploys a realm named `commons` first gets `commons-2`, not the official
+room's slug (on gnodev a test realm at `.../library/v1` got `library-2`).
+Until wave 4 the five slugs were filed in `init`; the rule saves about
+12.5 KB of deployment, and each launch room's `RegisterRoom` now files its
+own slug entry, at its deployer's deposit (§15). Reserved player names (sorted, binary-searched): `admin, all,
 commons, everyone, ghost, library, me, mod, moderator, observatory,
 official, policy, portalhall, steward, stewards, system, threshold, tinker,
 warden, warren, world, you` — words that would let a player speak, in a
-room's log or a look, as the world, its government or a launch room. Placement searches rings 1..4
-(`maxRing`) around the target cell, each read row by row from its top-left
+room's log or a look, as the world, its government or a launch room. Placement (`place`,
+build.gno) tries the compass cell, then searches rings 1 to 4 around the
+target cell (a literal loop bound), each read row by row from its top-left
 corner; a room that finds no free cell stays unplaced.
 
 **Reads (§9.5).** `RoomsJSON(page)` lists `RoomsPage` (100) rooms a page
@@ -1262,9 +1439,17 @@ players read as `null`. The reads report an unlisted room as it is, title,
 blurb and log included, with `listed: false`, for whoever governs listing;
 a client that shows rooms to players must withhold an unlisted room's
 words as Render does.
+`RoomJSON` `log[]` entries are `{h, name, kind, text, agent}` with kind
+`say|emote|solved|echo`. An echo entry (wave 4) is `{h, name: "", kind:
+"echo", text, agent: false, by: <actor name>}`; `by` appears only on echoes
+(additive), so a client can hide a viewer's own echoes as the world does.
 `PlayerJSON` fields: `name, address, room, slug, inventory[{serial, kind,
-name, note, issuer}], solves, trail[], resident, joined, last, commands`;
-`resident` is `null` or `{kind, model, operator, session, declared}`.
+name, note, issuer}], solves, trail[], lifts[], resident, joined, last,
+commands`; `resident` is `null` or `{kind, model, operator, session,
+declared}`. `trail` lists rooms only, oldest first (the internal `""`
+steps are left out); `lifts` (wave 4, additive) gives the indices in
+`trail` of the rooms the player was carried to (`home`, or moved out of a
+room that closed), where no line leads.
 `WorldJSON` fields: `version, path, admin, spawn, policy, successor,
 offeredPolicy, offeredSuccessor, rooms, players, items, height`. Two more
 reads: `JournalJSON()` → `[{h, type, attrs{...}}]`, both journal rings
@@ -1290,28 +1475,28 @@ gas excludes the store's I/O gas (on chain: 59k per object read + 17/byte,
 24k per object write + 14/byte) and the loading of code, so on-chain costs
 are 3 to 4 times higher (next table).
 
-| Operation (filetest delta) | Gas | Budget | Storage | Budget |
+| Operation (filetest delta, wave-4 goldens) | Gas | Budget | Storage | Budget |
 |---|---|---|---|---|
-| First `Join` (`join`) | 1.90M | 5M | 2521 B | 3 KB |
-| Second `Join` (`join2` − `join`) | 0.82M | 5M | 2498 B | 3 KB |
-| Steady `Join` (`crowd33` − `crowd32`) | 1.76M | 5M | 2461 B | 3 KB |
-| Built-in `look` (`look` − `join`) | 0.36M | 3M | +18 B | 300 B |
-| First `say` (`say` − `join`) | 0.87M | — | +92 B | 300 B |
-| Later `say` (`say2` − `say`) | 0.71M | — | +57 B | 300 B |
-| Move into a room with describe (`move` − `base`) | 1.09M | 6M | +612 B (first visit) | — |
-| Room verb changing scene state (`verb` − `move`) | 2.24M | 5M | +457 B (first state) | — |
-| Room verb, no change (`read` − `move`) | 0.85M | 5M | 0 B | 300 B |
-| Verb granting an item, a flag and the solve (`answer` − `read`) | 1.93M | 5M | +2383 B | — |
-| `Leave` (`leave` − `join`) | 0.42M | — | −2228 B (refunded) | — |
-| `DeclareResident` (`resident` − `join`) | 0.22M | — | +1019 B | — |
-| First `Flag` of a room (`flag` − `join`) | 0.35M | — | +823 B | — |
-| Later `Flag` (see `z_gas_flag2`) | 0.24M | — | +198 B | — |
-| One-way `Dig` (`dig` − `join`) | 0.87M | — | +3962 B | — |
-| Two-way `Dig` (`dig2` − `join`) | 1.01M | — | +5836 B | — |
-| `Tip` (`tip`, less 0.94M of test helpers) | 1.41M | — | +36 B | — |
-| `ClaimTips` (`claim` − `tip`) | 0.50M | — | 0 B | — |
-| `SetOpen` (`open`, less 0.79M of `SetRealm`) | 0.62M | — | +36 B | — |
-| `TransferRoom`, an offer (`transfer`, less 0.79M) | 0.65M | — | +100 B (`heir`) | — |
+| First `Join` (`join`) | 1.64M | 5M | 2524 B | 3 KB |
+| Second `Join` (`join2` − `join`) | 0.71M | 5M | 2498 B | 3 KB |
+| Steady `Join` (`crowd33` − `crowd32`) | 1.63M | 5M | 2461 B | 3 KB |
+| Built-in `look` (`look` − `join`) | 0.39M | 3M | +18 B | 300 B |
+| First `say` (`say` − `join`) | 0.90M | — | +92 B | 300 B |
+| Later `say` (`say2` − `say`) | 0.72M | — | +57 B | 300 B |
+| Move into a room with describe (`move` − `base`) | 1.08M | 6M | +612 B (first visit) | — |
+| Room verb changing scene state (`verb` − `move`) | 2.20M | 5M | +457 B (first state) | — |
+| Room verb, no change (`read` − `move`) | 0.84M | 5M | 0 B | 300 B |
+| Verb granting an item, a flag and the solve (`answer` − `read`) | 1.92M | 5M | +2383 B | — |
+| `Leave` (`leave` − `join`) | 0.27M | — | −2228 B (refunded) | — |
+| `DeclareResident` (`resident` − `join`) | 0.21M | — | +1019 B | — |
+| First `Flag` of a room (`flag` − `join`) | 0.32M | — | +823 B | — |
+| Later `Flag` (see `z_gas_flag2`) | 0.22M | — | +198 B | — |
+| One-way `Dig` (`dig` − `join`) | 0.79M | — | +3546 B | — |
+| Two-way `Dig` (`dig2` − `join`) | 0.92M | — | +5012 B | — |
+| `Tip` (`tip`, absolute, test helpers included) | 2.16M | — | +36 B | — |
+| `ClaimTips` (`claim` − `tip`) | 0.47M | — | 0 B | — |
+| `SetOpen` (`open`, absolute, `SetRealm` included) | 1.22M | — | +36 B | — |
+| `TransferRoom`, an offer (`transfer`, absolute) | 1.24M | — | +100 B (`heir`) | — |
 
 Every Join is within 3 KB (the shelves exist from deployment). A first
 visit to a room stores the progress record and starts the trail; later
@@ -1319,47 +1504,60 @@ moves store almost nothing. A Leave refunds all but ~300 B of a Join (the
 three index arrays keep the slot they grew). A reward costs its player the
 item, the flag and the progress mark (~2.4 KB), which is why the 300 B
 budget is for a plain `Do`. Builder operations pay for their journal
-entries and the exit slices (`exits`, `dests`, `to`, `diggers`); a first
-exit of a room makes its four slices (~4.0 KB with the placement). The first
-transaction of each filetest also pays ~0.06M to load Render's code (`Tip`,
-`SetOpen` and `TransferRoom` above include it). Lists are joined with `+`
-(`join`), not `strings.Join`, whose builder is interpreted at ~34k gas an
-element.
+entries and the exit slices (`exits`, `to`, `diggers`); a first exit of a
+room makes its three slices (~3.5 KB with the placement; ~0.4 KB less an
+exit than in wave 3, which also kept `dests`). In wave 3, `Tip` less its
+test helpers was 1.41M and `SetOpen` and `TransferRoom` less `SetRealm`
+0.62M and 0.65M. Lists are joined with `+` (`join`), not `strings.Join`,
+whose builder is interpreted at ~34k gas an element.
 
 **On chain**, gas is dominated by loading code and objects, which filetests
-do not count. Measured on gnodev (gno v1.8.1, `GAS USED` of each
-transaction) in the wave-3 launch rehearsal and the fixer's re-run (the
-launch world: six rooms, the stewards governing, 2 to 3 players; full
-tables in the rehearsal's `costs.md`):
+do not count. Measured on local gnodev v1.8.1 (`GAS USED` of each
+transaction) in the wave-4 launch rehearsal (the launch world: the five
+launch rooms and the Threshold, the stewards governing, 3 players and
+then builders; full tables in the rehearsal's `costs.md`):
 
 | Operation | On chain | Filetest | §9.6 budget |
 |---|---|---|---|
-| `Join` (+2.5 KB) | 10.6M to 10.9M | 1.90M | 5M |
-| `Do look` (the Threshold) | 7.6M to 7.8M | 0.36M | 3M |
-| `Do help` | 7.0M | — | — |
-| `Do 'hi` | 8.6M to 10.1M | 0.87M | — |
-| Move into a room with code, no describe | 9.6M to 9.8M | — | — |
-| Move into a room with describe | 11.0M to 15.1M | 1.09M | 6M |
-| `talk to warden` (an 18-node Dialogue; first talk +827 B) | 13.3M to 14.2M | — | — |
-| `answer` (grant, flag, solve; +2033 B) | 15.6M to 15.8M | 1.93M | 5M |
-| `pull lever` / `raise lever` (scene change) | 17.9M to 19.1M | 2.24M | 5M |
-| `assemble lens` that throws the lever (scene change, grant, solve; +1696 B) | 21.2M | — | — |
-| `dial` (scene change, grant, solve; +2148 B) | 22.9M to 23.3M | — | — |
-| `give` (+383 B, the log line) | 11.2M | — | — |
-| `home` | 9.4M to 9.9M | — | — |
-| Two-way `Dig` (+4.5 to 5.8 KB) | 13.8M to 16.9M | 1.01M | — |
-| `SetListed` (admin) | 10.7M to 11.3M | — | — |
-| `stewards.Propose list` (threshold 1) | 17.2M to 17.8M | — | — |
-| `Render("")` (query) | 50.6M | — | — |
+| `Join` (+2.5 KB) | 8.3M to 8.6M | 1.64M | 5M |
+| `Do look` (the Threshold) | 6.4M | 0.39M | 3M |
+| `Do look` (the commons: a handler, no describe) | 6.6M to 6.9M | — | — |
+| `Do help` | 6.5M | — | — |
+| `Do 'hello` (+62 B) | 7.6M | 0.90M | — |
+| Move into a room with code, no describe (the portal hall, a builder's room) | 8.4M to 8.5M | — | — |
+| Move into a room with describe | 9.5M (the tinker) to 13.7M (the library, the observatory) | 1.08M | 6M |
+| Move out of a room whose handler takes `go` | 10.1M to 12.2M | — | — |
+| `talk to warden` (an 18-node Dialogue; first talk +769 to 781 B) | 12.5M to 13.1M | — | — |
+| `answer` (grant, flag, solve, echo; +2.2 KB) | 14.2M to 14.3M | 1.92M | 5M |
+| `pull lever` (scene change, echo; +607 B) | 14.8M | 2.20M | 5M |
+| `assemble lens`, the lever already down (grant, solve, echo; +1,372 B) | 11.0M | — | — |
+| `dial` (scene change, grant, solve; +2,390 B) | 17.3M | — | — |
+| `give` (+74 B) | 10.2M | — | — |
+| `home` (+127 B) | 8.5M to 8.6M | — | — |
+| A typo answered with "Did you mean" | 6.3M to 10.6M | — | — |
+| Two-way `Dig` (+4.0 to 5.0 KB) | 12.2M to 15.0M | 0.92M | — |
+| A portal from the portal hall (+4.06 to 4.08 KB) | 14.7M (the 1st) to 18.2M (the 6th) | — | — |
+| `SetListed` (admin) | 9.3M to 9.9M | — | — |
+| `stewards.Propose list` (threshold 1; +307 B) | 15.5M | — | — |
+| A refused `Dig` (the closed Threshold) | 7.9M | — | — |
+| `Render("")` (query; 152,904 B, six live scene thumbnails) | 107.9M | — | — |
 
-The gas work of wave 3 (identical outputs) took these down from: `Join`
-13.1M to 13.8M; `look` 9.67M; a move into a room with describe 16.0M to
-18.8M; `pull lever` 17.65M (tinker 20.65M); `answer` 19.23M; `dial`
-27.95M; a reply with non-ASCII text (`climb` refused) 21.87M to 12.18M.
-So the §9.6 budgets hold in filetest gas only. Clients should send `Do`
-with `-gas-wanted` of at least 30M (the heaviest launch command, `dial`, is
-23M); 50M is the default (Render's example sends it), which leaves room for
-a busy room's describe and handler, with `-gas-fee 50000ugnot`.
+A portal Dig from the portal hall costs about 0.7M more for each portal
+already there. The gas work of wave 3 (identical outputs) took these down
+from: `Join` 13.1M to 13.8M; `look` 9.67M; a move into a room with
+describe 16.0M to 18.8M; `pull lever` 17.65M (tinker 20.65M); `answer`
+19.23M; `dial` 27.95M; a reply with non-ASCII text (`climb` refused)
+21.87M to 12.18M. Wave 4 (the scene package's diet, the world's four
+files, `escapes`) took them down again from wave 3's: `Join` 10.6–10.9M;
+`look` 7.6–7.8M; `help` 7.0M; a move into a room with describe 11.0–15.1M;
+`answer` 15.6–15.8M; `pull lever` 17.9–19.1M; `dial` 22.9–23.3M; `give`
+11.2M; `home` 9.4–9.9M; `stewards.Propose list` 17.2–17.8M. (`Render("")`
+went the other way, from 50.6M, because the home page now draws six
+featured rooms' scenes: §10.) So the §9.6 budgets hold in filetest gas
+only. Clients should send `Do` with `-gas-wanted` of at least 30M (the
+heaviest launch command, `dial`, is 17.3M); 50M is the default (Render's
+example sends it), which leaves room for a busy room's describe and
+handler, with `-gas-fee 50000ugnot`.
 
 **Known costs the world cannot remove.**
 
@@ -1411,15 +1609,24 @@ a busy room's describe and handler, with `-gas-fee 50000ugnot`.
   items others left on a floor out of existence by dropping their own, and
   `look` then lists up to 32 junk names. Player text (names, what they say)
   has no moderation beyond cleaning; only rooms can be unlisted.
-- *Shelf grinding.* A player index shelf (index.gno) is chosen by a public
-  hash of the address (its last two characters) or the name, so an
-  attacker who joins with thousands of ground addresses can stuff the
-  shelf of a chosen 1/16 of players and raise the gas of their every
-  command (about 2.7k on-chain gas per extra entry, so ~+13M for 5,000
-  accounts; each Join locks ~2.4 KB of deposit). Not fixed in this
-  version: the fix is structural (split a shelf past a size cap, or fall
-  back to an avl tree for oversized shelves); a better hash alone would
-  still be ground.
+- *Shelf grinding (bounded in wave 4).* A player index shelf is chosen by
+  a public hash of the address (its last two characters) or the name, so
+  an attacker can join with thousands of ground addresses aimed at the
+  shelf of a chosen 1/16 of players. Until wave 4 that raised the gas of
+  their every command by about 2.7k on-chain gas per extra entry (~+13M at
+  2,000). Now a shelf past `shelfCap` splits into a tree (State, player
+  index), so grinding builds a deeper tree, not a longer shelf. Measured
+  on gnodev, before → after: the victim's look with 600 ground accounts
+  13.9M → 9.2M, with 2,000 20.4M → 8.5M; their Join among 600 79.1M →
+  18.5M (4.8M of it the pointer shifts within a leaf); `playerOf` itself
+  13.9M → 2.0M at 2,000, against 0.69M on an honest shelf. What remains is
+  ~1.1M to 1.3M per lookup on a two-level shelf (up to 4,096 entries;
+  three levels hold 262,144), ~0.25M of it reading `counts` and its
+  `seqid.ID` type. Each ground Join still locks ~2.4 KB of the attacker's
+  deposit. The filetest twins `attack_grind` and `attack_spread` (600
+  accounts and 20 looks, ground onto one player's shelves versus spread
+  evenly) pin it: 1,400,199,104 against 1,291,149,879 gas (with the old
+  index, 1.707G against 1.254G).
 
 ### 9.8 Gas notes for room builders (measured)
 
@@ -1429,10 +1636,11 @@ GNOT, and a byte of storage deposit (100 ugnot) costs as much as 100k gas.
 A room's code runs in its visitors' transactions, so these are costs a
 room puts on the people who play it.
 
-1. **The floor.** Any command costs about 7.5M before a room's code runs:
-   `look` 7.6M to 7.8M, `help` 7.0M, a `say` 8.6M to 10.1M, a move 9.3M to
-   9.9M. A room adds the loading of its code and objects, and whatever its
-   code does: 2M to 15M for the launch rooms' verbs.
+1. **The floor.** Any command costs about 6.4M before a room's code runs
+   (wave 4): `look` 6.4M, `help` 6.5M, a `say` 7.6M, a move 8.3M to 8.5M
+   into a room without describe (wave 3: about 7.5M; `look` 7.6M to 7.8M,
+   a move 9.3M to 9.9M). A room adds the loading of its code and objects,
+   and whatever its code does: 2M to 11M for the launch rooms' verbs.
 2. **Code is loaded per transaction.** Every package-level function is a
    stored object, ~70k gas the first time a transaction calls it; that
    includes `kit.Check`, `kit.Say` and `kit.Unknown`. Each source file whose
@@ -1441,7 +1649,10 @@ room puts on the people who play it.
    the room reads. Each package used costs 0.1M to 0.3M for its block (kit
    0.17M, templates 0.26M, scene 0.29M), plus its types; every declared type
    of a package loads with it (~20 gas a byte), and methods with their type
-   (~15k a method). A top-level function whose signature names another
+   (~13.5k to 15k a method, on every transaction: kit's `Reply.Echo` made
+   every transaction ~15k dearer, which the world paid back by turning its
+   `room.addExit` into a closure inside `Dig` and inlining `addFlag` into
+   `Flag`). A top-level function whose signature names another
    package's type (`kit.Ctx`) costs ~100k to load, in every transaction that
    loads the package, so helpers should take plain strings (the launch
    rooms' `about` and `nearMiss` do). Standard-library calls are cached
@@ -1452,26 +1663,34 @@ room puts on the people who play it.
    nil when the text does not depend on the player: fixed text belongs in
    the blurb.
 4. **Declaring `go` in Verbs puts the handler on every move out of the
-   room**: +4.0M a move out of the library. Declare it only for a gate that
-   needs it (the library's ladder does).
+   room**: +3.7M a move out of the library (12.1M against 8.3M to 8.4M for
+   a plain move; wave 3: +4.0M), +1.8M out of the portal hall. Declare it
+   only for a gate that needs it (the library's ladder does) or a moment
+   worth telling (the portal hall's humming portal).
 5. **templates.** Using any template, including `Solved` or `Allows` in
    describe, loads every template type (~1.1M) plus the package's block and
    functions (0.8M to 1.3M): 2M to 2.4M a command. Templates are the
    quickest way to build; plain flag and item checks are cheaper (a
    template-built `read book` 11.7M against 8.5M for a plain `read`).
-6. **Scene changes.** A reply that sets scene state costs ~3.6M for the
-   world's check (`scene.ValidState` loads the sprite tables) plus ~85k a
-   clause of the room's spec, which the world parses again for every
-   change: `pull` 13.4M with a change, 8.7M without, in the same room.
-   Change state only when something visibly changes, and keep the spec of
-   a room with state short.
+6. **Scene changes.** The world checks every change with
+   `scene.ValidState`, which parses the room's spec again. Since the scene
+   package's wave-4 diet that check, measured as a realm call of its own
+   (including the ~1.0M of any call), costs 2.1M with one prop, 2.8M for a
+   typical spec and 4.0M with 24 clauses (wave 3: ~3.6M to load the sprite
+   tables plus ~85k a clause; `pull` was 13.4M with a change, 8.7M without,
+   in the same room). Change state only when something visibly changes,
+   and keep the spec of a room with state short.
 7. **Text.** Printable ASCII lines are checked natively, at almost no cost a
    byte. Other text (em dashes, curly quotes, accents, emoji) costs ~2.5k
    gas a rune. Text the world must change costs ~30k gas a byte: control
    characters, tabs, spaces at either end, lines over `kit.MaxLineLen`, or
    invalid UTF-8. Item names and notes are checked the same way, and are
    stored with every item, at the deposit of the player who receives it:
-   keep them short (the quest's notes are 39 to 60 bytes).
+   keep them short (the quest's notes are 39 to 60 bytes). A line over
+   `kit.MaxLineLen` (280) or an echo over `kit.MaxEchoLen` (140) is cut on
+   that slow path: in the wave-4 rehearsal the observatory's 288-byte
+   logbook line made `read logbook` cost 19.4M against 10.8M for a 141-byte
+   line (since shortened to 272 bytes).
 8. **`strings` is interpreted Gno, not native.** `strings.Contains` or
    `strings.Index` over a few hundred bytes can cost millions (7.9M
    measured). `chain/markdown` (`MatchCharsetN`, `PercentEncodeURL`,
@@ -1490,16 +1709,27 @@ room puts on the people who play it.
     package and types (~1.1M to 1.7M), plus ~140k a tree level per lookup.
     For a small set, a slice or a map is cheaper.
 11. **Clients.** Send `Do` with `-gas-wanted` of at least 30M (the heaviest
-    launch command, `dial`, is 23M); 50M is the default, with `-gas-fee
+    launch command, `dial`, is 17.3M); 50M is the default, with `-gas-fee
     50000ugnot` (fees are charged in full, whatever the gas used) and a
     small `-max-deposit` (500000ugnot).
+12. **Narration.** Each `kit.Reply.Echo` line is written to the room's log
+    at the deposit of the player who acted: its length plus about 50 B (a
+    wish at the commons, 146 B). The study fixture's `knock` (one `Say`,
+    one `Echo`) cost 9.70M and ~100 B. Echo what the others should notice,
+    not every command: at most 2 lines a reply, and the ring keeps the last
+    16 entries of talk and narration together.
 
-**Building a room, measured.** A 30-line room with a bell and scene state
-cost 31.8M gas to deploy and 13.3 KB of deposit (1.3 GNOT); the builder
-journey's garden, 51.96M and 20.2 KB; a scenery room (no code), 29.8M and
-11.6 KB. About half of a small room's deposit is the world's record of it,
-charged to its deployer. A portal from the portal hall cost 16.4M to 16.9M
-and ~4.7 KB; a Dig refused (an unlisted room, a second portal) ~9.3M.
+**Building a room, measured** (the wave-4 rehearsal, on the launch world).
+A scenery room's addpkg cost 26.5M to 27.5M gas and 11.3 to 11.5 KB of
+deposit (1.13 to 1.15 GNOT); the web Build page's sample room with code,
+28.0M and 13,475 B (1.35 GNOT); a portal from the portal hall, 14.7M to
+18.2M and 4.06 to 4.08 KB (0.41 GNOT); a refused Dig (a closed or unlisted
+room, a second portal), 6.3M to 9.0M; a Join, 8.3M to 8.6M and 2.5 KB. So
+a builder needs about 2 GNOT. About 1 GNOT of a small room's deposit is
+the world's record of it, charged to its deployer. (Wave 3: a 30-line
+room with a bell and scene state 31.8M and 13.3 KB; the builder journey's
+garden 51.96M and 20.2 KB; a scenery room 29.8M and 11.6 KB; a portal
+16.4M to 16.9M and ~4.7 KB.)
 
 ## 10. Render (Phase 3, same realm, `render.gno`)
 
@@ -1511,7 +1741,7 @@ characters; as built, U+2028/U+2029 become spaces); room prose goes inside
 
 | Route | Content |
 |---|---|
-| `` | Title, one-line pitch, world map, counts, "Walk in as a ghost →" (spawn), featured rooms (most unique visitors), how to play, Join txlink |
+| `` | Title, one-line pitch, world map, counts, "Walk in as a ghost →" (spawn), featured rooms (most unique visitors), how to play, Join txlink (as built, wave 4: see below) |
 | `ghost/<slug>` | Scene image, title, blurb, exits → `:ghost/<dest>`, who's here, floor items, room log, txlinks for `Do` (look, each exit) |
 | `@<name>` | Player: location, inventory (issuer links), solves, trail link, resident badge, txlinks for exits |
 | `room/<slug>` | Stats, owner, `$source` link, verbs, exits, first solvers, tip jar address + Tip txlink, flags count, listed |
@@ -1521,15 +1751,19 @@ characters; as built, U+2028/U+2029 become spaces); room prose goes inside
 
 **As built (normative).** Images are percent-encoded data URIs,
 `data:image/svg+xml;charset=utf-8,...`, not base64 (`svgURI` in
-`render_text.gno`): base64 is an interpreted loop here, ~3k gas a byte, some
+`render.gno`): base64 is an interpreted loop here, ~3k gas a byte, some
 50M for one scene. `markdown.PercentEncodeURL` (native) encodes the URI but
 leaves `#` and `%`, which the world writes as `%23` and `%25` itself,
 finding them with `markdown.MatchCharsetN`; goldmark shows a data image only
 after `data:image/svg+xml;`, hence the charset parameter. Links are absolute
 (`/r/nym-warren001/world/v1:...`) and transaction links are
 `txlink.Realm(self)`, naming the realm rather than taking it from the
-caller. Page builders take plain values; only the mux handlers are
-closures. Caps, so no page grows without bound: 50 rows a directory page,
+caller. As built (wave 4), every page builder and helper is a closure inside
+`Render`: a package function is a stored object (~600 B of deposit) and a
+package-block slot every transaction reads, while a closure is code, and
+the pages run only in queries. Only what the reads or the tests share stay
+package functions: `escape`, `svgURI`, `itoa`, `splitSep` and `mapSVG`.
+Caps, so no page grows without bound: 50 rows a directory page,
 `?page=` read as 1 to 1e6; 6 featured rooms; the home page reads at most
 400 rooms for its live counts and featured rooms; a map shows the rooms
 within 5 cells of its centre (the spawn, or the player), at most 121; paths
@@ -1540,21 +1774,30 @@ so it fits a page, and
 says why: "Always send `-max-deposit`" (a room's code runs in your
 transaction and may store data at your expense; §9.7, known costs).
 
-Text: `fixup` (render_text.gno) turns U+2028/U+2029 into spaces (dropping
-them merged words) and drops bidi and zero-width characters; controls
-become spaces. Unlisted rooms: everywhere a room is named (links, the map,
-the rooms list, exits, issuers, the changelog) an unlisted room appears as
-its slug with "(unlisted)" (`room.label`), never its title; the map skips
-it (unlisting also frees its cell); its ghost page is "An unlisted room"
-with no title, blurb, scene or log (`unlistedPage`); its record page keeps
-the numbers and the owner. The ghost page of a room with a handler or a
+Text: `escape(s, html)` (render.gno; Render's `esc` for markdown, `attr`
+for gno-button labels) turns control characters and U+2028/U+2029 into
+spaces (dropping them merged words), drops bidi and zero-width characters,
+and backslash-escapes inline markdown (`markdown.EscapeInline`) plus `$`,
+`@` and `|`; in an attribute it writes `& < > " '` as entities. Plain
+words take a native fast path. Unlisted rooms: everywhere a room is named
+(links, the map, the rooms list, exits, issuers, the changelog) an
+unlisted room appears as its slug with "(unlisted)" (Render's `label`
+closure; `Do`'s `issuerTitle` and `@exits` apply the same rule), never its
+title; the map skips it (unlisting also frees its cell); its ghost page is
+"An unlisted room" with no title, blurb, scene or log (the `ghost`
+closure's unlisted branch); its record page keeps the numbers and the
+owner. The ghost page of a room with a handler or a
 describe func carries a WARNING block: its code runs in your transaction,
 may store data you pay the deposit for, and its owner can recover that
 deposit; send `-max-deposit`. The ghost page's subtitle shows the solve
 count only for a room with a handler that has been solved ("solved N
 times"; the world cannot tell a puzzle from a room with only words, so
 wave 3 dropped "not solved yet"); its log is "Said and done here lately, oldest first:" inside a
-foreign block labelled "Room log". The home page's live counts are one
+foreign block labelled "Room log" (`foreign.ForeignWithLabel`): says are
+`**name**: text`, emotes italic, solves `✦ **name** solved the room.`, and
+(wave 4) a room's echo a blockquote line `> » *text*`, under no name; when
+the log holds an echo the heading reads "Said and done here lately, oldest
+first; quoted lines marked » are the room's own words:". The home page's live counts are one
 line (`**N rooms** · **N players** · **N** here right now · **N items** in
 play`, items being those in existence), and its "Build a room" says that a
 room with code stays unlisted until reviewed. The changelog merges both
@@ -1564,7 +1807,7 @@ policy offer, and
 words the offers ("Governance was offered to ...", "This world offered to
 hand over to ..."); each Dig is its own line (a two-way dig is two lines).
 
-**Wave 3 (as built).** Fees are charged in full whatever the gas used, so
+**Wave 3 (as built; the Build a room cost text changed in wave 4, below).** Fees are charged in full whatever the gas used, so
 the how-to's example sends `-gas-fee 50000ugnot` (50M gas at 1 ugnot per
 1000), where it sent 1 GNOT a command; the stewards' page agrees. How to
 play names the launch rooms' own verbs (`talk to warden`, `read atlas`,
@@ -1586,11 +1829,37 @@ once whoever governs listing has read its code", true under the admin and
 under a policy.
 
 Measured by the `z_render_*` goldens (in `worldgas/v1`, §9.7 Budgets)
-against `z_render_base` (48 rooms, 24 players): home page 47.3M gas, a busy
-ghost page 55.6M, a not-found page 3.67M (§10 target: 100M); in scratch (before this round) the home page cost
-66.0M with 200 rooms and 83.4M with 520.
+against `z_render_base` (48 rooms, 24 players), wave 3: home page 47.3M
+gas, a busy ghost page 55.6M, a not-found page 3.67M (§10 target: 100M); in
+scratch (before that round) the home page cost 66.0M with 200 rooms and
+83.4M with 520.
 
-## 11. Launch rooms (wave 3)
+**Wave 4 (as built).** The home page, in order: the spawn's live scene;
+"*Live from **<spawn title>**, where newcomers arrive: <who is there>.*"
+(or "Nobody is here this minute."); a Star Chart hook naming the library,
+the tinker's workshop and the observatory, shown only when all three are
+reachable; buttons "Walk in as a ghost →", "Join and play" and "Browse the
+rooms"; the pitch; the live counts; "Featured rooms": up to 6 gno-frame
+cards in `<gno-columns>`, each a live `SceneSVG` thumbnail, the title
+linking to its ghost page, and "by <owner's player name, or short address>
+· N visitors · N solves (for a room with a handler, or solved) · record";
+the map ("The rooms around <spawn title>"); How to play; Build a room; and
+"Why strangers' code is safe here". Build a room shows the `owner(cur)`
+idiom and says "A small room costs some 30M to 50M gas and 1 to 2 GNOT of
+storage deposit, about 1 GNOT of it the world's record of your room: send
+`-gas-wanted 100000000 -gas-fee 100000ugnot -max-deposit 5000000ugnot`".
+Its code sample sits in a plain fence: a `go` fence drew gnoweb's
+line-number gutter, which broke at 390 px. The journey page reads "The last N steps: A → B,
+then C", with ", then" where the pen lifts (§6). The players page walks a
+split name shelf leaf by leaf, skipping whole leaves before the page by
+their length. Measured on gnodev after the rehearsal's launch:
+`Render("")` 152,904 B and 107.9M query gas; `ghost/tinker` 33.7M;
+`room/tinker` 15.8M. The `z_render_home` golden, which now draws six live
+thumbnails, is 507.2M execution gas against `z_render_base`'s 408.4M: the
+home page ~98.8M (the 47.3M above predates the thumbnails), a busy ghost
+page 55.6M, a not-found page 3.75M.
+
+## 11. Launch rooms (wave 3; narration, the spawn and the deposit diet in wave 4)
 
 *Planned:* the commons as the spawn, with the library south, the tinker
 east and the portal hall west of it. *As built, below.*
@@ -1608,12 +1877,16 @@ launch key, which owns them all and digs the layout (§15):
                 portalhall (open: one portal per builder)
 ```
 
-The Threshold, built into the world, stays the spawn (the commons does not
-become it), and the launch closes it to builders' digs (§9.7, known
-costs), so builders open their portals in the portal hall. The Threshold
-has no code, so its noticeboard and signpost are only pictures; its blurb
-sends newcomers north: "New here? Go north (n) to the commons and talk to
-warden."
+The launch makes the commons the spawn (`world.SetSpawn`, by the admin,
+after the rooms are listed and dug and before governance passes to the
+stewards; §15). Newcomers arrive beside the Warden, `home` leads there, and
+the home page opens on its live scene. The Threshold stays the crossroads
+at the heart of the map. The launch closes it to builders' digs (§9.7,
+known costs), so builders open their portals in the portal hall. The
+Threshold has no code, so its noticeboard and signpost are only pictures;
+its blurb (§9.1) no longer says that travellers arrive there, and names no
+room governance could move. (Until wave 4 the Threshold stayed the spawn
+and its blurb sent newcomers north to the commons.)
 
 Every launch room:
 
@@ -1633,7 +1906,37 @@ Every launch room:
 - has an unexported handler that starts with `kit.Check` and ends with
   `kit.Unknown(ctx)`, so the world answers anything else in its own voice;
   its top-level helpers (`about`, `nearMiss`, `isAnswer`) take plain words,
-  not a `kit.Ctx` (§9.8, point 2).
+  not a `kit.Ctx` (§9.8, point 2). A mistyped verb gets the world's
+  did-you-mean answer (`"tlak" is not a command here. Did you mean
+  talk?`).
+- tells the others in the room its big moments with `kit.Reply.Echo`
+  (wave 4). Each is at most 2 lines and within `kit.MaxEchoLen` for any two
+  16-letter names, and only real events are echoed: the commons, a wish
+  ("<name> tosses a coin into the fountain and makes a wish. The stone
+  rabbit pretends not to listen."); the library, a first right answer
+  ("<name> answers the riddle. The candles gutter, a silver feather
+  settles on the page, and <name> takes it."); the tinker, the lever
+  moving down or up (never a pull that does not move it) and a lens made
+  ("<name> grinds a lens at the humming wheel, polishes it with a silver
+  feather and rings it in brass."; when the lever is thrown in the same
+  command, its line comes first); the observatory, a chart ("<name> dials
+  a bearing. The telescope swings, slow as a sleeper, and settles on a
+  star of their own.") and, once ever, "On its stand, the star-stone wakes
+  and begins to glow."; the portal hall, "The <portal> portal flares and
+  hums, and <name> steps through it." (not for the way back north). Each
+  transcript has a second player who hears it. On gnodev an echo stores
+  its length plus about 50 B, at the actor's deposit: a wish is 146 B.
+- builds fixed text and template values in functions, never package
+  variables (wave 4): the library's `lectern()` and `ladder()`, the
+  observatory's `telescope()`, the commons' `warden()`, `notices()` and
+  `wish(height)`, the portal hall's `signpost()`. A variable's value is
+  stored in the realm at the deployer's deposit and reread object by
+  object. Measured on gnodev, room deposits before → after: commons
+  19,930 → 17,172 B, library 20,555 → 18,118 B, observatory 16,677 →
+  15,523 B, portal hall 17,612 → 16,179 B (tinker 14,777 B, which had no
+  variables). In the library a look costs 12.33M instead of 12.46M, and
+  `read riddle` 23k more. (In the launch rehearsal each room stored about
+  2.04 KB more than these, likely its own slug entry: §15.)
 - maps natural phrasings to its verbs: the world passes any verb it does
   not know to a listed room's handler, declared or not (§9.7), so `use
   ladder`, `use feather on the wheel`, `enter the portal`, a bare `2` or a
@@ -1656,7 +1959,9 @@ minted anywhere else is refused, and the refusal says so.
 
 - **The Lamplit Library** (`library`; verbs `go,read,answer,climb`; brick
   and carpet, eight bookshelves, two night windows, a lectern between
-  candles, the atlas by the globe, a ladder). A `templates.Riddle` on the
+  candles, a ginger cat asleep by the candles at (6,3) (wave 4; the blurb
+  names it, and `pet`, `stroke` or `wake cat` answer), the atlas by the
+  globe, a ladder). A `templates.Riddle` on the
   lectern (`read riddle`, `answer <word>`; flag `riddle-riddle`) grants a
   *silver feather* (kind `feather`) and solves the room. A guess typed on
   its own (`star`) is an answer; near misses (`moon`, `sun`, `candle`) get a
@@ -1671,7 +1976,10 @@ minted anywhere else is refused, and the refusal says so.
   the note on the ladder, or that the ladder is theirs to climb).
 - **The Tinker's Workshop** (`tinker`; verbs `pull,assemble,read`; wood and
   sand, two turning gears, pipes, a bubbling furnace, the lever, the
-  grinding wheel and the anvil, the plans). A plain switch, no template.
+  grinding wheel and the anvil, the bench with its plans beside it at
+  (7,2) (wave 4: they lay on the floor three rows away, against the
+  blurb), the glass bench, toolbox, clock, brass key and stock; 24
+  clauses). A plain switch, no template.
   The lever puts the grinding wheel in gear for the whole room: scene state
   `lever=up|down` and `wheel=still|turning`, which everyone sees. `pull
   lever` throws it the other way; `pull lever down`, `lower lever` and
@@ -1684,7 +1992,8 @@ minted anywhere else is refused, and the refusal says so.
   lens from anyone by stopping the wheel. `read plans` gives the recipe.
 - **The Observatory** (`observatory`; verbs `dial,turn,read`; stars and
   moss, the telescope on a rug, a globe, an orrery, the logbook by a
-  candle, a dim star-stone). A `templates.Lock` (name `telescope`, noun
+  candle, a dim star-stone, and (wave 4) an owl on the parapet at (11,0),
+  which the blurb names and `examine owl` answers). A `templates.Lock` (name `telescope`, noun
   `dial`, 4 digits, flag `lock-telescope`) whose code is the player's
   bearing: `dial 4815 on telescope`, `dial 4815`, `turn dial to 4815`. It
   needs the tinker's lens; the right bearing grants a *star chart* (kind
@@ -1698,10 +2007,21 @@ minted anywhere else is refused, and the refusal says so.
 
 **The hub.**
 
-- **The Commons** (`commons`; verbs `talk,choose,read,drink,wish`; brick
-  and timber, windows, torches and banners, the noticeboard and a clock
-  along the back wall, the fountain and its stone rabbit under two lanterns,
-  tables). The Warden is a `templates.Dialogue` (flag `talk-warden`, 18
+- **The Commons** (`commons`; verbs `talk,choose,read,drink,wish`; the
+  spawn since wave 4). Its scene (21 clauses, nothing on the twelve exit
+  cells) is brick and timber: windows, torches, a map of the Warren and a
+  clock on the back wall; the Warden (sprite `warden`, awake) at (3,1)
+  beside the noticeboard at (2,1); the soup pot (`cauldron.bubbling`) at
+  (10,1); the fountain and its stone rabbit between two lanterns; two
+  tables with chairs. No banners, rugs, plants, crates or barrels, so it
+  no longer copies the Threshold. Its blurb is for a newcomer: "A long
+  hall of warm brick and old timber, where every traveller to the Warren
+  first arrives. … The Warden keeps the noticeboard and knows the way to
+  everything, the Star Chart quest included: talk to warden. South is the
+  Threshold, the crossroads of the Warren." The Warden's greeting:
+  "Welcome to the Warren! This is the commons, where every traveller first
+  arrives. South is the Threshold, the crossroads, and past it the Star
+  Chart waits. Ask me anything." The Warden is a `templates.Dialogue` (flag `talk-warden`, 18
   nodes, at most 5 options each) built by a function, `warden()` in
   warden.gno (§7: a Dialogue held in a package var is ~100 stored objects
   that every transaction loads, ~2M gas more a talk). Topics: getting
@@ -1715,7 +2035,7 @@ minted anywhere else is refused, and the refusal says so.
   block height: no state), `take coins`, and `examine` the Warden, the
   fountain and the clock (which shows the block height). No describe func,
   so a look here runs none of its code.
-- **The Portal Hall** (`portalhall`; verbs `read,touch`; stars and tile,
+- **The Portal Hall** (`portalhall`; verbs `go,read,touch`; stars and tile,
   portals on the back wall between the cells where the world draws named
   exits' arches, crystals, torches and lanterns, two stone rabbits). The
   launch opens it (`SetOpen`): any builder may dig one exit from it, into
@@ -1729,10 +2049,16 @@ minted anywhere else is refused, and the refusal says so.
   the number of open portals, counted from `ctx.Exits` (every exit but
   north). No describe func: a count on every look would cost +1.4M a look
   and +1.0M an arrival. `enter the portal` and `step through` say how
-  portals work. The scene draws at most four named arches, so a fifth
-  portal has no arch in the picture (`@exits` still lists it).
+  portals work. As built (wave 4), it declares `go` so that it sees every
+  way out and can make a portal hum, answering `go <exit>` itself with
+  `kit.Say().Go(exit)` (no `templates.Walk`); leaving the hall costs
+  10.54M against 8.72M for a plain move (+1.8M). The scene draws up to 12
+  named exits as labelled arches (the back-wall arches 1, 3, 8, 10 first,
+  then the unused compass cells W, E, up, down, S×2, N×2) and a "+N more"
+  arch past that (§5.3). In the rehearsal, 6 portals drew GARDEN, POND,
+  SMITHY and CRYPT on the back wall and LOFT and ATTIC west and east.
 
-## 12. Attack suite (wave 3)
+## 12. Attack suite (wave 3; three more in wave 4)
 
 Hostile rooms under `gno/r/nym-warren001/attacks/<name>/v1`, filetests under
 `gno/r/nym-warren001/world/v1/filetests/attack_*_filetest.gno`, one per row of
@@ -1766,8 +2092,8 @@ impostor) and vault, naive, careless, deputy and borrow (confused deputies),
 puppet (every entry point from a realm, jar drains), spam, vandal, twice,
 hoarder, stewards and usurper (policy), squatter, clog, trap, injector, leech,
 shouty, framer (registers a room in another account's name), siphon
-(storage-deposit theft, above) and duster (issues dust coins to a tip
-jar). Beyond the
+(storage-deposit theft, above), duster (issues dust coins to a tip
+jar) and, in wave 4, ventriloquist (forged speech through echoes, below). Beyond the
 table the suite covers coins on non-Tip calls, bad tip coins, a trapped
 player (`home` never runs room code), the stale lock, injection into the
 JSON and SVG reads, Leave, item identity across Leave, and the storage a
@@ -1786,7 +2112,21 @@ registration, and a transfer is only an offer until the recipient accepts:
 nobody else can accept it, and the owner can withdraw it) and `attack_dust`
 (300 dust denominations in a jar: the owner's claim still pays the ugnot,
 and the dust stays). `attack_inject` pins JSON with `<`, `>`, `&` escaped
-and line separators turned into spaces before storage. Rooms the suite
+and line separators turned into spaces before storage.
+
+Wave 4 adds three. `attack_echo`, with the hostile room
+`attacks/ventriloquist/v1` (verbs `speak, frame, mark, shout, crowd,
+hush`), shows that a room's echoes cannot pass for a player's speech, a
+player's solve or the world's look (tried through line breaks, U+2028, a
+bidi override, markdown and HTML): they are heard marked `» `, kept as
+their own log kind under no player's name, cleaned and cut like a reply
+line, never heard by the player who set them off; three echoes in one
+reply abort the command; and twenty commands' worth of echoes stay in the
+16-entry ring (RoomJSON shows no say or solved entry and no
+`"name":"bob"`). `attack_grind` and `attack_spread` are twins: 600
+accounts and 20 looks, ground onto one player's shelves versus spread
+evenly; their gas goldens, 1,400,199,104 against 1,291,149,879, pin the
+player index's trees (§9.7, Known costs). Rooms the suite
 deploys at run time set the origin to their owner
 (`testing.SetOriginCaller`), as a real deployment would. The careless
 policy the suite uses is its own stand-in, `attacks/stewards/v1`; the real
@@ -1920,10 +2260,12 @@ become spaces; `$`, `@` and `|` are backslash-escaped), with a native
 
 **Gas.** In test functions (net VM gas): Propose list ~1.8M (RoomJSON
 ~1.2M of it); the Approve that executes it ~0.2M; Render with a few acts
-~4.7M. On gnodev: Propose list at threshold 1, 17.2M to 17.8M (+300 to
-400 B); Propose accept 10.4M (+281 B); an Approve that executes a list,
-12.4M. An open proposal holds ~2.1 KB of deposit, refunded to whoever
-frees it.
+~4.7M. On local gnodev v1.8.1, in the wave-4 launch rehearsal: Propose
+list at threshold 1, 15.5M (+307 B); Propose accept 9.1M (+281 B); Propose
+spawn 17.7M to 18.5M (+260 to 288 B). Wave 3 measured Propose list at
+17.2M to 17.8M (+300 to 400 B), Propose accept 10.4M, and an Approve that
+executes a list 12.4M (not measured again in wave 4). An open proposal
+holds ~2.1 KB of deposit, refunded to whoever frees it.
 
 **Taking office** (what `tools/launch.sh` does, §15): deploy stewards/v1
 with the key meant to be the first steward; the admin calls
@@ -1996,17 +2338,30 @@ chain first and skips what is done; the first error stops the run):
    other exit the Threshold has, and open the portal hall (`SetOpen`). A
    Dig the world refuses stops the run with a hint to `Undig` what is in
    the way.
-5. Hand governance to the stewards: check that the key submitted
+5. As the admin, make the commons the spawn (`SetSpawn("commons")`), after
+   the rooms are listed and dug and before `SetPolicy` (wave 4): newcomers
+   arrive beside the Warden, `home` leads there, and the home page opens
+   on its picture.
+6. Hand governance to the stewards: check that the key submitted
    `stewards/v1`, offer it (`SetPolicy`), and accept it as the first
    steward (`stewards.Propose("accept", "", reason)`, threshold 1).
 
+The log's sections are `## 1. packages`, `## 2. rooms`, `## 3. ways`, `## 4.
+spawn` and `## 5. governance` (steps 1 and 2 above share the first). On an
+empty chain the first run sends 28 transactions: 13 addpkg,
+`SetOpen(threshold, false)`, 5 `SetListed`, 5 `Dig` (each both ways),
+`SetOpen(portalhall, true)`, `SetSpawn(commons)`, `SetPolicy` and
+`Propose(accept)`.
+
 Once the stewards govern, a run only checks and reports: a launch room the
 council unlisted gets a `!! <room> is unlisted, and the stewards govern`
-line, never a Propose, and a portal hall its owner closed is reported, not
-reopened. The one thing it still does is close the Threshold, which its
-owner (the admin) may do under any governance. A second run on a launched
-world sends 0 transactions; after an interruption, run it again and it
-resumes.
+line, never a Propose; a portal hall its owner closed is reported, not
+reopened; and a spawn that is not the commons is reported (`!! the spawn is
+<path>, not the commons, and the stewards govern: moving it is a proposal
+of theirs (Propose spawn commons), not this script's`), not moved. The one
+thing it still does is close the Threshold, which its owner (the admin)
+may do under any governance. A second run on a launched world sends 0
+transactions; after an interruption, run it again and it resumes.
 
 **On Onyx.** Put the deploy key (`warren-dev`,
 `g1h32vs2xsguxu3pr7cayzdsgpwjhuxnhlvh882s`) in gnokey's home and its
@@ -2014,30 +2369,37 @@ password in `~/.warren/onyx-dev.pass`; the key becomes the world's admin,
 the Threshold's owner, the first steward and the owner of the five rooms.
 (Under inert, EnablePackage runs `init` with the creator as origin, so
 `cur.Previous()` in `init` is the deploy key and RegisterRoom's owner check
-holds.) Fund it with about 75 GNOT: the rehearsal locked 66.4 GNOT of
-deposit and paid 1.96 GNOT in fees, and each simulation needs its fee
-free, plus any `InertSubmissionCharge` for 13 packages. Check that the
+holds.) Fund it with about 45 GNOT: the wave-4 rehearsal locked 38.44
+GNOT of deposit and paid 2.02 GNOT in fees (wave 3's code: 66.4 and 1.96),
+and each simulation needs its fee free, plus any `InertSubmissionCharge`
+for 13 packages (off by default in v1.8.1). Check that the
 example dependencies are live (`p/nt/avl/v0`, `p/nt/seqid/v0`,
 `p/nt/ufmt/v0`, `p/nt/mux/v0`, `p/nt/testutils/v0`, `p/moul/txlink/v0`,
 `p/nt/markdown/foreign/v0`) and that the key may deploy under
 `nym-warren001`. Run `tools/launch.sh -n onyx`, then once more (0
 transactions). Verify: `WorldJSON` has policy
-`gno.land/r/nym-warren001/stewards/v1`, `RoomJSON("threshold")` has `open`
-false, the home map shows the six rooms, and a fresh key can play the
-quest.
+`gno.land/r/nym-warren001/stewards/v1` and spawn
+`gno.land/r/nym-warren001/rooms/commons/v1`, `RoomJSON("threshold")` has
+`open` false, the home map shows the six rooms, and a fresh key can play
+the quest. Mainnet (`-n mainnet`: `https://rpc.gno.land:443`, chain
+`gnoland-1`) runs the same 28 transactions; fund its key the same way.
 
 **Deposit caps on parked networks.** An inert submission charges no
 deposit: the code is compiled, `init` runs and the deposit is taken only
 when the oracle enables the package, against the `-max-deposit` stamped at
 submission, and a cap too low leaves the package parked for good. So
 deploy.sh sends the larger of the simulated fee x 1.5, 400 ugnot per byte
-of non-test `.gno` source, and 5 GNOT. Measured deposits are 0.8 to 2.6
-bytes per source byte (scene 2.3, its sprite tables; a launch room 2.0 to
-2.6, its registration in the world being charged to its deployer). Only
-what is stored is charged. The storage deposit is charged on `/p/`
-packages too, for their stored code (kit 1.34 GNOT, scene 21.8 GNOT). Test
-files are uploaded and parsed (gas: kit 32.5M against 22.0M without them,
-scene 234M against 138M) but add no deposit.
+of non-test `.gno` source, and 5 GNOT. Measured deposits (wave 4) are 0.19
+to 2.0 bytes per non-test source byte (scene 0.19, now that its tables are
+code; the world 0.72; a launch room 0.95 to 2.0, its registration and slug
+entry charged to its deployer); wave 3 measured 0.8 to 2.6 (scene 2.3).
+Only what is stored is charged, and the cap is only a ceiling:
+`processStorageDeposit` (gno.land/pkg/sdk/vm/keeper.go) locks just the
+deposit the bytes require, so a cap above the key's balance does no harm.
+The storage deposit is charged on `/p/` packages too, for their stored
+code (kit 1.35 GNOT, scene 2.10 GNOT). Test files are uploaded and parsed
+(gas: scene 256.0M with them against 148.2M without; wave 3, kit 32.5M
+against 22.0M) but add no deposit.
 
 **Local rehearsal.** Start gnodev from a directory outside any workspace
 (so it preloads none of Warren's packages), preloading the example
@@ -2052,35 +2414,57 @@ scratch key from `test1`, then run `WARREN_PASSFILE=<scratch pass>
 tools/launch.sh -n local -k <key> -H <scratch keys>` (`WARREN_RPC` and
 `WARREN_WEB` for other ports).
 
-**Measured launch** (gnodev, gno v1.8.1, the wave-3 fixer's run; gas used
-/ storage):
+**Measured launch** (local gnodev v1.8.1, the wave-4 rehearsal of
+2026-12-11, with test files; gas used / storage):
 
 | Step | Gas | Storage |
 |---|---|---|
-| addpkg p/kit | 32.5M | 13,383 B |
-| addpkg p/grammar | 51.1M | 12,709 B |
-| addpkg p/scene | 234.0M | 217,935 B |
-| addpkg p/templates | 134.5M | 34,578 B |
-| addpkg p/mapsvg | 143.2M | 29,969 B |
-| addpkg p/kittest | 32.7M | 8,191 B |
-| addpkg r/world | 337.4M | 201,182 B |
-| SetOpen(threshold, false) | 8.1M | 12 B |
-| addpkg r/stewards | 86.3M | 32,863 B |
-| addpkg rooms/commons, library, tinker, observatory, portalhall | 50.9M to 69.9M | 14,682 to 20,575 B |
-| SetListed (5) | 10.7M to 11.3M | 120 to 165 B |
-| two-way Dig (5) | 13.8M to 16.7M | 4,539 to 5,798 B |
-| SetOpen(portalhall, true) | 8.7M | 0 B |
-| SetPolicy(stewards) | 8.0M | 157 B |
-| Propose(accept) | 10.4M | 281 B |
-| **Total, 27 transactions** | **1507M** | **664,353 B** |
+| addpkg p/kit | 34.50M | 13,515 B |
+| addpkg p/grammar | 51.11M | 12,709 B |
+| addpkg p/scene | 255.97M | 20,986 B |
+| addpkg p/templates | 135.86M | 34,578 B |
+| addpkg p/mapsvg | 146.63M | 29,969 B |
+| addpkg p/kittest | 32.80M | 8,191 B |
+| addpkg r/world | 367.74M | 117,274 B |
+| SetOpen(threshold, false) | 6.76M | 12 B |
+| addpkg r/stewards | 86.41M | 32,863 B |
+| addpkg rooms/commons | 73.08M | 19,203 B |
+| addpkg rooms/library | 54.72M | 20,165 B |
+| addpkg rooms/tinker | 53.39M | 16,815 B |
+| addpkg rooms/observatory | 54.80M | 17,576 B |
+| addpkg rooms/portalhall | 51.43M | 18,235 B |
+| SetListed (5) | 9.29M to 9.86M | 120 to 165 B |
+| two-way Dig (5) | 12.19M to 14.97M | 4,029 to 4,975 B |
+| SetOpen(portalhall, true) | 7.64M | 0 B |
+| SetSpawn(commons) | 9.93M | 98 B |
+| SetPolicy(stewards) | 6.70M | 157 B |
+| Propose(accept) | 9.12M | 281 B |
+| **Total, 28 transactions** | **1,555.1M** | **384,435 B** |
 
-The launch cost 1.96 GNOT in fees and locked 66.4 GNOT of deposit. The
-world's addpkg is 34M lower than before wave 3's fixes because its gas
-and render goldens moved to `p/nym-warren001/worldgas/v1`, which is never
-deployed. A second run sent 0 transactions; the same script with another
-key stopped at the first package before any transaction; after the
-stewards unlisted the tinker and the portal hall was closed, a re-run sent
-nothing and reported both; a stranger's scenery room was refused a dig
-from the closed Threshold (9.3M) and dug its one portal from the portal
-hall (16.9M, 4.7 KB). The quest then played through on chain (§9.7, On
-chain).
+The launch cost 2.02 GNOT in fees and locked 38.44 GNOT of deposit, 40.47
+GNOT in all, against wave 3's 68.39 GNOT (27 transactions, 1,507M gas,
+664,353 B): scene −196,949 B and the world −83,908 B. Deploy gas rose for
+scene (+22M) and the world (+30M), whose code is larger (switches and
+closures instead of stored tables); every call got cheaper. Each launch
+room stored about 2.04 KB more than the rooms' own measurements against an
+earlier world, the unchanged tinker included; the likely cause (not
+tested) is that each room's `RegisterRoom` now files its own slug entry,
+which the world used to file in its `init` (§9.7, Slugs). The rehearsal
+used the final code but for two one-line text fixes made after it (the
+observatory's logbook line, the home page's code fence), which change no
+launch transaction's shape. A second run sent 0 transactions. The
+stewards then moved the spawn to the library (`Propose spawn`, 18.5M,
+288 B); a re-run printed the `!!` line and sent nothing; `Propose spawn
+commons` moved it back (17.7M, 260 B). Builders' costs on the launch world
+are in §9.8 (a builder needs about 2 GNOT). The quest played through with
+two players, every echo heard by the other (§9.7, On chain).
+
+Wave 3's run, for comparison: kit 32.5M / 13,383 B; scene 234.0M / 217,935
+B; templates 134.5M; mapsvg 143.2M; kittest 32.7M; world 337.4M / 201,182
+B; stewards 86.3M; rooms 50.9M to 69.9M; SetListed 10.7M to 11.3M; Dig
+13.8M to 16.7M; SetPolicy 8.0M; Propose(accept) 10.4M. That run also
+showed the same script with another key stopping at the first package
+before any transaction; after the stewards unlisted the tinker and the
+portal hall was closed, a re-run sending nothing and reporting both; and a
+stranger's scenery room refused a dig from the closed Threshold (9.3M; 7.9M
+in wave 4) and digging its one portal from the portal hall.

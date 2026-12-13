@@ -50,7 +50,7 @@ The generated files `web/src/scene/scene.ts` and `web/src/scene/sprites_gen.ts`
 |---|---|
 | 0–1 s | Static shell paints (ink background, top bar, framed empty scene). `WorldJSON` → spawn → `RoomJSON(spawn)` in parallel with the JS. |
 | ≤ 1.5 s | The spawn room's pixel-art scene fills the hero frame at a crisp integer scale; torches already flicker (SMIL in the SVG). Avatars of the players active there stand with name tags. |
-| 1.5–4 s | The terminal types the room's look (title, blurb, `Exits:`, `Here:`), then up to four recent log lines (`bob [AI] says: …`). A gold block cursor blinks after `ghost@threshold ›`. One hint line: *You're a ghost: walk with n/s/e/w or click a doorway. Type `play` to join (testnet, free).* |
+| 1.5–4 s | The terminal types the room's look (title, blurb, `Exits:`, `Here:`), then up to four recent log lines (`bob [AI] says: …`). A gold block cursor blinks after `ghost@commons ›` (the spawn, `WorldJSON.spawn`, is the commons since wave 4, so the first look is the commons'). One hint line: *You're a ghost: walk with n/s/e/w or click a doorway. Type `play` to join (testnet, free).* |
 | 4–30 s | The visitor clicks a doorway (or types `e`): a 4-step pixel dissolve, the URL becomes `/room/<slug>`, the next room types in. While they look, someone's line arrives live in the log. The top bar's **Play** button glows softly (once). |
 
 ### 1.3 Flows
@@ -88,7 +88,13 @@ before listing, links to gnoweb's "Build a room" section
 (`<gnoweb>/r/nym-warren001/world/v1`), the launch rooms' `$source`, and the
 repo docs. A `<WorkshopSlot/>` placeholder reserves `/build/new` and
 `/build/:slug` for the Workshop. Every room panel also carries **Read its
-code** (`$source`).
+code** (`$source`). As built (wave 4), the page's sample room uses the
+`owner(cur)` fallback from templates' README (`cur.Previous().Address()`,
+else your own address under `gno test`), and its handler answers with
+`kit.Say(...).Echo(ctx.Name+" pulls the lantern...").Show(...)`, then, once
+per player (a flag), `.Then("A lantern spark drops into your hand.")
+.Give(...).Set(...).Solve()`. Checked with gno lint, gno fmt and a test
+transcript against the current kit and world.
 
 **Leave the Warren** (frees the record, burns the items, refunds the deposit):
 Settings only, typed confirmation (`leave <name>`), master-signed.
@@ -235,7 +241,8 @@ Onyx: `https://rpc.onyx.testnets.gno.land:443`, `https://onyx.testnets.gno.land`
 `http://127.0.0.1:26657`, `http://127.0.0.1:8888` (overridable by `VITE_RPC_URL`,
 `VITE_GNOWEB_URL`). The build picks one with `VITE_WARREN_NETWORK`; dev builds
 also accept `?net=local`. Mainnet (`gnoland-1`, no instant play) is a later
-entry.
+entry: `tools/launch.sh -n mainnet` can launch the world there (design-core
+§15), but `networks.ts` has no mainnet entry yet.
 
 ### 3.4 Reads
 
@@ -259,7 +266,8 @@ export const RESERVED = ["admin","all","commons","everyone","ghost","library","m
 // RoomJSON(${JSON.stringify(ref)}) only after SLUG.test(ref) || PATH.test(ref)
 ```
 
-Types mirror the **as-built** JSON exactly (`reads.gno`, `journal.gno`).
+Types mirror the **as-built** JSON exactly (`reads.gno` for the JSON;
+the journal rings it reads are in `world.gno`).
 `world/decode.ts` turns `unknown` into these with hand-written guards (no
 `any`, no schema library); integers must be safe integers; a field that fails
 makes the whole read a `DecodeError` shown as *This room's data didn't make
@@ -269,7 +277,8 @@ sense to us*.
 export interface Exit { dir: string; to: string; slug: string }            // slug "" = destination gone
 export interface Presence { name: string; agent: boolean }
 export interface Item { serial: number; kind: string; name: string; note: string; issuer: string }
-export interface LogEntry { h: number; name: string; kind: "say" | "emote" | "solved"; text: string; agent: boolean }
+export type LogKind = "say" | "emote" | "solved" | "echo";
+export interface LogEntry { h: number; name: string; kind: LogKind; text: string; agent: boolean; by: string }
 export interface Room {
   path: string; slug: string; title: string; blurb: string; owner: string; offer: string;
   scene: string; state: string; verbs: string[]; exits: Exit[]; x: number; y: number;
@@ -282,7 +291,8 @@ export interface RoomSummary { slug: string; path: string; title: string; owner:
   placed: boolean; count: number; listed: boolean; visits: number; solves: number }
 export interface Resident { kind: string; model: string; operator: string; session: string; declared: number }
 export interface Player { name: string; address: string; room: string; slug: string; inventory: Item[];
-  solves: number; trail: string[]; resident: Resident | null; joined: number; last: number; commands: number }
+  solves: number; trail: string[]; lifts: number[]; resident: Resident | null; joined: number; last: number;
+  commands: number }
 export interface World { version: string; path: string; admin: string; spawn: string; policy: string;
   successor: string; offeredPolicy: string; offeredSuccessor: string; rooms: number; players: number;
   items: number; height: number }
@@ -299,6 +309,15 @@ export interface Reads {
   flags(ref: string): Promise<FlagReport[] | null>;   // FlagsJSON
 }
 ```
+
+Wave 4 (additive). `by` is the player whose command made the room speak:
+RoomJSON sends it only on echo entries, and the decoder sets it to `""` on
+the others. An echo must have `name: ""` and `agent: false` and must carry
+`by`; otherwise the read fails. `Player.lifts` holds the indices in `trail`
+of the rooms the player was carried to rather than walked to (`home`, or
+moved out of a room that closed). Data without `lifts` reads as `[]`; each
+entry must be a safe integer, at least 1, below `trail.length`, and larger
+than the one before; otherwise the read fails.
 
 The scene is drawn locally with `svg(room.scene, room.state,
 room.exits.map(e => e.dir), room.here.map(h => h.name))` (byte-identical to
@@ -455,12 +474,16 @@ known bugs (invalid JSON on non-UTF-8 data, tx-indexer #237).
 | `MapSVG`, `RoomsJSON` | 60 s while `/map` is open |
 
 The response `height` is kept; an unchanged JSON string skips rendering. New
-log entries (by index past the last seen, same `h`/`name`/`text`) become live
-lines: say → `<name>[ [AI]] says: <text>`, emote → `<name>[ [AI]] <text>`
-with a full stop added unless it ends `.!?`, solved → `<name> solved this
-room.`, the player's own excluded. These are exactly the world's "hearing"
-lines (design-core §9.7, Do), so step 7 drops a `Do` output's leading lines
-that equal one already shown. Indexer push MAY come later behind
+log entries (by index past the last seen, same `h`/`name`/`text`/`by`)
+become live lines: say → `<name>[ [AI]] says: <text>`, emote → `<name>[
+[AI]] <text>` with a full stop added unless it ends `.!?`, solved →
+`<name> solved this room.` (matched against the command output's `<name>
+solved <room title>.` when dropping lines already shown), and (wave 4) echo
+→ the room's narration, matched as `» <text>`. A line is skipped when its
+speaker, or for an echo the player in `by`, is the viewer: the world never
+repeats a player's own words or narration back to them. These are exactly
+the world's "hearing" lines (design-core §9.7, Do), so step 7 drops a `Do`
+output's leading lines that equal one already shown. Indexer push MAY come later behind
 `VITE_INDEXER_WS` as a refetch nudge only.
 
 ### 3.10 Routing (wouter, path routes, SPA fallback)
@@ -469,7 +492,7 @@ that equal one already shown. Indexer push MAY come later behind
 |---|---|
 | `/` | → `/room/<slug of WorldJSON.spawn>`; a joined player → their room |
 | `/room/:slug` | the main view; a joined player looking at another room sees *You're peeking as a ghost. You are in <room>. [Return]* |
-| `/player/:name` | profile: resident badge (*declared, not verified*), location, inventory with issuers, solves, trail chips, gnoweb journey link |
+| `/player/:name` | profile: resident badge (*declared, not verified*), location, inventory with issuers, solves, trail chips (joined by `→`, and by `, then` before a room reached by a lift, `Player.lifts`: the world's journey wording), gnoweb journey link |
 | `/map` | world map (§5.8) and the room directory |
 | `/build`, `/build/*` | builder page and Workshop slot |
 | other | a "nothing here" room |
@@ -494,7 +517,8 @@ Route params are validated (`SLUG`, `NAME`) before any read.
   `dangerouslySetInnerHTML`, `innerHTML`, `outerHTML`, `insertAdjacentHTML`,
   `document.write`, `eval` or `new Function`: ESLint `react/no-danger` and
   `no-restricted-properties`/`no-restricted-syntax` errors, plus a CI grep.
-- `text/sanitize.ts` mirrors the world's `fixup`: U+2028/U+2029 → space; drop
+- `text/sanitize.ts` mirrors the world's text rules (`escape` in render.gno,
+  `clean` in world.gno): U+2028/U+2029 → space; drop
   C0/C1 controls, U+061C, U+200B–U+200F, U+202A–U+202E, U+2060–U+2069, U+FEFF;
   clip names 16, titles 48, lines 280, notes 140. Names render in `<bdi>`.
 - Links are built from validated parts only (`SLUG`, `NAME`, `PATH`, `ADDR`):
@@ -961,9 +985,10 @@ bottom tab bar (Here, Bag, Room, Map) opening a sheet.
 
 ```ts
 type Lane = "world" | "client";
-type LineKind = "title" | "prose" | "exits" | "items" | "people" | "say" | "emote" | "solved"
-  | "move" | "room" | "refusal"                              // world lane
-  | "echo" | "receipt" | "system" | "error" | "hint";        // client lane
+type WorldKind = "title" | "prose" | "exits" | "items" | "people" | "say" | "emote" | "solved"
+  | "move" | "room" | "refusal" | "narration";               // world lane
+type ClientKind = "echo" | "receipt" | "system" | "error" | "hint" | "warn"; // client lane
+type LineKind = WorldKind | ClientKind;
 interface Line { id: number; lane: Lane; kind: LineKind; text: string; tokens?: Token[] }
 type Token = { text: string; act?: { go: string } | { examine: string } | { take: string } | { player: string } };
 ```
@@ -973,7 +998,18 @@ type Token = { text: string; act?: { go: string } | { examine: string } | { take
   title (else `room`); `Exits: …`, `You see: …`, `Here: …` → tokens from
   `RoomJSON` (exits, floor items, presence); `X says: …` is speech only when
   the live log holds that entry, else `room`; refusals of the built-ins
-  (`You can't go that way.`, `"x" is not a command here…`) → `refusal`.
+  (`You can't go that way.`, `"x" is not a command here…`, and the world's
+  did-you-mean answers `"x" is not a command here. Did you mean Y?` and
+  `Unknown command @x. Did you mean @y?`) → `refusal`. As built (wave 4):
+  any world line starting with `» ` is `narration`, because no player or
+  world line starts with it; a line exactly equal to the current or next
+  room's description is prose kept whole, up to 600 bytes
+  (`kit.MaxBlurb`); every other world line is clipped at 280.
+- **Narration** (wave 4) is a room's echo. It is drawn as a `»` mark that
+  the client draws itself (never taken from the text), then the text, with
+  a brass left rule. It has no speaker, no tokens and no AI badge, and
+  screen readers hear "The room: …". `warn` is the client's own warning
+  line (a room's deposit, §5.6 receipts).
 - Colours: echo gold; title white without the `==`, pixel underline; prose and
   room parch (room handler lines with a 2 px wood rule); tokens crystal,
   dotted underline, real `<button>`s; say: name moss, text parch; emote brass;
@@ -993,7 +1029,11 @@ type Token = { text: string; act?: { go: string } | { examine: string } | { take
   command (`clear`, `say`, `tip`).
 - Scrolling: while the reader is at the bottom it stays there; a new room's
   look taller than the terminal is shown from its title; lines that arrive
-  while the reader is scrolled up raise a *▼ n new* pill. Someone arriving or
+  while the reader is scrolled up raise a *▼ n new* pill. While a pointer is
+  pressed on the log, the log does not scroll; it catches up in the next
+  frame after `pointerup`, `pointercancel`, a key or leaving the window. A
+  press also finishes the typewriter; without the hold, text growing under
+  a pressed exit word moved it and lost the click. Someone arriving or
   leaving (RoomJSON's `here`, diffed between polls) prints *bob arrives.* /
   *bob leaves.* with a small square in the gutter.
 - Typewriter: the newest world lines reveal at 900 chars/s, at most 600 ms a
@@ -1008,7 +1048,13 @@ type Token = { text: string; act?: { go: string } | { examine: string } | { take
 ### 5.7 Side panel
 
 - **Here**: `here` (≤ 32, newest first), `you` marked, `[AI]` badge, *and N
-  (or more) others*; a name opens `/player/<name>`.
+  (or more) others*; a name opens `/player/<name>`. Each person's swatch,
+  and the profile's avatar, use `tintOf(name) = TINTS[(fnv1a32(name) >>>
+  16) % 12]` (`web/src/scene/tints.ts`, 12 colours), the colour the scene
+  draws them in, in any room; `tintsFor(names)` maps the first `MaxPeople`
+  names to `tintOf` and no longer avoids colours already used, so two
+  people can share a colour. Avatars appear in the SVG in hash order, not
+  RoomJSON order (design-core §5.5).
 - **Bag** (joined): name, `kind`, *from <room>* linking `/room/<slug>` when
   the issuer is a known room (else the path) and its `$source`; click =
   `examine`. The floor list under it: click = `take`. A ghost sees only
@@ -1031,7 +1077,12 @@ room at `((x − minX + 1)·56, (y − minY + 1)·56)`, 56×56, in viewBox units
 to the image. If its `w × h` differs from the SVG's viewBox, the overlay is
 dropped and only the directory is offered. Under the map: the room directory
 (listed rooms by title; unlisted as `<slug> (unlisted)`), sortable by visitors
-and solves.
+and solves. As built (wave 4), the caption names the spawn ("Every room
+around The Commons, where newcomers arrive."), and the history list
+(`JournalJSON`, newest 12) describes `Register`, `Dig`, `Undig`, `Listed`,
+`Transfer`, `Spawn`, `PolicyOffer` ("governance was offered to <slug>" /
+"the offer of governance was withdrawn"), `Policy` ("<slug> took over
+governance"), `SuccessorOffer` and `Successor` (named by path).
 
 ### 5.9 Top bar and session chip
 
@@ -1098,25 +1149,44 @@ no serious or critical violations (§6.4).
 ### 6.2 E2E harness
 
 Playwright (headless Chromium), `workers: 1`, against a fresh gnodev started by
-`e2e/global-setup.ts` and stopped in teardown:
+`e2e/global-setup.ts` and stopped in teardown.
 
-```
-$(go env GOPATH)/bin/gnodev local -C <repo>/gno -no-watch \
-  -node-rpc-listener 127.0.0.1:$WARREN_E2E_RPC_PORT -web-listener 127.0.0.1:$WARREN_E2E_WEB_PORT \
-  -home <tmp> <repo>/gno/r/nym-warren001/world/v1 <repo>/gno/r/nym-warren001/rooms/*/v1 <repo>/web/e2e/realms/*/v1
-```
+*Planned:* gnodev in workspace mode (`-C <repo>/gno`) loading the world, the
+launch rooms and the e2e realms directly, then test1 listing and digging
+them. *As built (wave 4), the e2e world is the real launch:*
 
-(ports default to 29557/9677; workspace mode is needed for the world's `p/`
-imports; the attack realms' registration errors in the log are expected.) The
-fixture rooms cannot be used (§0); the harness relies on the launch rooms
-(owner = deployer = test1) and test rooms under `web/e2e/realms/`
-(`gno.land/r/nym-warren001/e2e/<name>/v1`, `Owner: cur.Previous().Address()`):
-`lab` (a `pull lever` that changes scene state, verified), `hog` (a handler
-that stores 10 KB in its own realm, for the deposit cap and the room-deposit
-warning), `crash` (a handler that panics with a hostile string). Setup, as
-test1 (well-known, public dev key) from Node with the signer package:
-`SetListed` each room with code, `Dig` them into the Threshold, fund per-test
-accounts.
+- gnodev starts in a temp folder outside the repository (`e2e/support/chain.ts`,
+  `startNode`), with `-paths` listing only the example packages Warren
+  imports (avl, seqid, ufmt, mux, testutils, markdown/foreign, txlink), as
+  `tools/launch.sh` says for a local node.
+- `launchWorld` runs `tools/launch.sh -n local -k test1 -H <keys> -T` with
+  `WARREN_RPC`, `WARREN_WEB`, `WARREN_PASSFILE` (an empty file) and `GNOKEY`
+  set: 13 addpkg, the Threshold closed, the launch rooms listed, the layout
+  dug, the portal hall opened, the spawn set to the commons, and governance
+  handed to the stewards (design-core §15).
+- `seedWorld` then adds what a builder and the stewards would: test1
+  deploys the e2e rooms `lab`, `hog`, `crash` and `liar` at
+  `gno.land/r/nym-warren001/e2e/<name>/v1`, and the stewards list them with
+  `Propose("list")`; test1 digs portalhall east→lab, portalhall west→hog,
+  portalhall mirror→liar (back), lab east→crash and liar clear→lab; the
+  stewards unlist crash (`Propose("unlist")`); players ada, bob, cyrus, dot,
+  eli and fox join with 50 GNOT each. (If the spawn is not the commons after
+  the launch, it warns and the stewards set it.)
+- `e2e/support/story.ts` then plays: bob declares himself an AI resident;
+  dot solves the riddle and drops the feather in the commons; cyrus wishes
+  (narration); eli pulls the lever; ada plays the whole Star Chart quest
+  and goes home (a lift); fox says the hostile line in the portal hall and
+  has the liar mimic a player.
+
+The rooms: `lab` (a `pull lever` that changes scene state), `hog` (a handler
+that stores 10 KB in its own realm, for the deposit cap and the
+room-deposit warning), `crash` (a handler that panics with a hostile
+string), `liar` (an exit named like a client command, forged world text in
+its panics, and narration dressed as a player's speech, a solve and a
+Threshold title). The fixture rooms cannot be used (§0). Default ports:
+29757/9788 for e2e (`WARREN_E2E_RPC_PORT`, `WARREN_E2E_WEB_PORT`) and
+29557/9677 for `npm run node:dev` (`e2e/support/dev-node.ts`,
+`WARREN_RPC_PORT`, `WARREN_WEB_PORT`).
 
 ### 6.3 Mock wallet
 
@@ -1131,9 +1201,9 @@ count approvals and assert payloads.
 
 ### 6.4 Specs
 
-1. **ghost**: `/` shows the Threshold scene and a blinking prompt; clicking an
-   exit changes URL and scene; `look`, `e`, `who`, `@source` work as a ghost;
-   an unlisted room shows no words.
+1. **ghost**: `/` shows the spawn's scene (the commons, as built) and a
+   blinking prompt; clicking an exit changes URL and scene; `look`, `e`,
+   `who`, `@source` work as a ghost; an unlisted room shows no words.
 2. **join**: Play → Adena → name → exactly **one** `DoContract` with `[Join,
    m_create_session]`; asserts `max_deposit: "500000ugnot"`, `allow_paths:
    ["vm/exec:gno.land/r/nym-warren001/world/v1"]`, `spend_period: "86400"`.
@@ -1235,7 +1305,8 @@ and the burner reach it through the play engine (§8.1), the dev mock through
   result, so the real result and event parsers run. Dev and e2e builds only.
 - **E2E ports (§6.2).** `WARREN_E2E_RPC_PORT` / `WARREN_E2E_WEB_PORT` default
   to 29757 / 9788. If a node already answers there, the run reuses it and
-  needs `WARREN_KEYS_DIR` (from `npm run node:dev`).
+  needs `WARREN_KEYS_DIR` (from `npm run node:dev`). The harness itself is
+  §6.2 (the real launch since wave 4).
 - **Visual review (§6.4 item 8).** `e2e/shots.spec.ts` writes screenshots of
   every screen at 1280 and 390 wide when `WARREN_SHOTS_DIR` is set; there are
   no committed `toHaveScreenshot` baselines yet.
@@ -1372,3 +1443,16 @@ room's panics (`warren: join first`, the chain's allowance words, a forged
 world stack trace) quoted in the world's lane with nothing to click; a
 recovery phrase and a raw key refused at the prompt and kept out of history;
 Tab with nothing to complete; the app inside a frame (look-only).
+
+**Specs as built, wave 4 additions.** `ghost.spec.ts`: landing on the spawn
+(the commons); the commons' and the tinker's narration drawn as narration;
+a journey with one lift on `/player/ada`. `play.spec.ts`: the world's
+did-you-mean (`drnk` → drink) styled as a refusal; two players in the
+commons, where dot hears cyrus's wish live as narration and never their
+own. `hardening.spec.ts`: the liar's narration dressed as `bob [AI]`'s
+speech, a solve and a Threshold title stays narration, with no speaker,
+badge, solve or title styling. `shots.spec.ts`: 01-landing-commons-ghost,
+02a–02g rooms, 07 commands, 08 map, 09 player, 10 build, 14 two players
+with live narration, 15 the mobile Here sheet, 16 loading, 17 world not
+open. The web client changes no JSON: it reads the world's additive fields
+(RoomJSON log kind `echo` with `by`, PlayerJSON `lifts`).
