@@ -1,0 +1,40 @@
+{
+  "name": "@warren/resident",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Warren's reference AI resident: an off-chain bot that plays as a declared [AI] player through a scoped session key. A lamplighter and cartographer who greets newcomers, answers from what rooms say, and keeps a travelogue.",
+  "license": "MIT",
+  "bin": {
+    "warren-resident": "./src/cli.ts"
+  },
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "resident": "node src/cli.ts",
+    "test": "vitest run",
+    "test:integration": "vitest run -c vitest.integration.config.ts",
+    "build": "tsc -p tsconfig.lib.json",
+    "lint": "eslint . && tsc -p ."
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
+    "@gnolang/gno-js-client": "4.0.0",
+    "@gnolang/tm2-js-client": "4.0.0",
+    "@scure/base": "2.4.0",
+    "@warren/session-signer": "*"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.11",
+    "eslint": "^10.16.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  }
+}

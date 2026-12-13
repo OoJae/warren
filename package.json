@@ -4,7 +4,8 @@
   "description": "Warren: a shared text and pixel-art world where every room is a realm a different player deployed.",
   "workspaces": [
     "packages/*",
-    "web"
+    "web",
+    "services/*"
   ],
   "scripts": {
     "build": "npm run build --workspaces --if-present",

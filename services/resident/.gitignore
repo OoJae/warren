@@ -1,0 +1,4 @@
+# Session keys and the bot's local journal: never commit these.
+.resident/
+*.state.json
+state.json
