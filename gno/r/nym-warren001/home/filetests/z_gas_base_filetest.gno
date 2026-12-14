@@ -1,7 +1,10 @@
 // PKGPATH: gno.land/r/nym-warren001/zhome
 
 // The world of z_render_filetest.gno, without a Render: the baseline of
-// z_gas_render_filetest.gno. Render costs the difference of their Gas.
+// z_gas_render_filetest.gno. gno test -v prints the gas of each filetest,
+// and Render costs the difference: 32,190,174 with gno v1.8.1 (39,978,849
+// less 7,788,675). There is no Gas: golden, because the count moves by a
+// unit or so with what other packages the same gno test worker ran first.
 package zhome
 
 import (
@@ -33,9 +36,6 @@ func main(cur realm) {
 	world.Join(cross(cur), "mira")
 	println(len(""))
 }
-
-// Gas:
-// 7788675
 
 // Output:
 // 0

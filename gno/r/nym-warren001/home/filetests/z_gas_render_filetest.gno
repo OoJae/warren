@@ -1,7 +1,7 @@
 // PKGPATH: gno.land/r/nym-warren001/zhome
 
-// One Render on the world of z_render_filetest.gno. Render costs this Gas
-// less z_gas_base_filetest.gno's.
+// One Render on the world of z_render_filetest.gno. Render costs this
+// filetest's gas less z_gas_base_filetest.gno's (see there).
 package zhome
 
 import (
@@ -33,9 +33,6 @@ func main(cur realm) {
 	world.Join(cross(cur), "mira")
 	println(len(home.Render("")))
 }
-
-// Gas:
-// 39978849
 
 // Output:
 // 14595
