@@ -193,23 +193,47 @@ export async function stopNode(h: NodeHandle): Promise<void> {
   clearTimeout(t);
 }
 
-/** Runs tools/launch.sh as the admin, under the sandbox's chain id (gnokey-chainid.sh). */
-export async function launch(cfg: Config): Promise<void> {
+/**
+ * True when tools/launch.sh stopped on a transaction whose own output says
+ * it went through ("... failed:" followed by gnokey's "OK!"). tools/chain.sh
+ * tests gnokey's output with `printf ... | grep -q '^OK!'` under
+ * `set -o pipefail`: when grep exits on the match before printf has written
+ * the rest, printf's write fails and the pipeline counts as failed. On this
+ * machine that stopped 3 of 3 launches run from the sandbox, each at a
+ * different addpkg; the same launch with a grep that reads all its input
+ * went through. The launch is safe to run again (it skips what is done), so
+ * the sandbox runs it again.
+ */
+export function misreadSuccess(out: string): boolean {
+  return /failed:\n(?:[^\n]*\n){0,2}OK!\n/u.test(out);
+}
+
+/** Runs tools/launch.sh as the admin, under the sandbox's chain id (gnokey-chainid.sh); returns how many runs it took. */
+export async function launch(cfg: Config, log: (line: string) => void = () => undefined): Promise<number> {
   const p = pathsOf(cfg);
-  const log = await freshLog(p.logs, "launch.log");
-  const r = await run("bash", [join(cfg.repoRoot, "tools/launch.sh"), "-n", "local", "-k", ADMIN_KEY, "-H", p.keys, "-T"], "", 1_800_000, {
-    ...process.env,
-    WARREN_RPC: rpcUrl(cfg),
-    WARREN_WEB: "http://127.0.0.1:0",
-    WARREN_PASSFILE: p.pass,
-    GNOKEY: join(cfg.repoRoot, "tools/sandbox/gnokey-chainid.sh"),
-    SANDBOX_GNOKEY: cfg.gnokey,
-    SANDBOX_CHAIN_ID: cfg.chainId,
-  });
-  await writeFile(log, r.out);
-  if (r.code !== 0) throw new Error(`tools/launch.sh failed (see ${log}): ${r.out.slice(-600)}`);
-  const w = JSON.parse(await qeval(rpcUrl(cfg), "WorldJSON()")) as { policy: string; admin: string };
-  if (w.policy !== STEWARDS) throw new Error(`after the launch the world is governed by ${w.policy}, not the stewards`);
+  const file = await freshLog(p.logs, "launch.log");
+  let all = "";
+  for (let runs = 1; ; runs++) {
+    const r = await run("bash", [join(cfg.repoRoot, "tools/launch.sh"), "-n", "local", "-k", ADMIN_KEY, "-H", p.keys, "-T"], "", 1_800_000, {
+      ...process.env,
+      WARREN_RPC: rpcUrl(cfg),
+      WARREN_WEB: "http://127.0.0.1:0",
+      WARREN_PASSFILE: p.pass,
+      GNOKEY: join(cfg.repoRoot, "tools/sandbox/gnokey-chainid.sh"),
+      SANDBOX_GNOKEY: cfg.gnokey,
+      SANDBOX_CHAIN_ID: cfg.chainId,
+    });
+    all += `${runs > 1 ? `\n# run ${String(runs)}\n` : ""}${r.out}`;
+    await writeFile(file, all);
+    if (r.code === 0) {
+      const w = JSON.parse(await qeval(rpcUrl(cfg), "WorldJSON()")) as { policy: string; admin: string };
+      if (w.policy !== STEWARDS) throw new Error(`after the launch the world is governed by ${w.policy}, not the stewards`);
+      return runs;
+    }
+    if (!misreadSuccess(r.out) || runs >= 12) throw new Error(`tools/launch.sh failed (see ${file}): ${r.out.slice(-600)}`);
+    const step = /^ {3}(\S.*) failed:$/mu.exec(r.out)?.[1] ?? "a step";
+    log(`launch: run ${String(runs)} stopped after ${step} although gnokey said OK!; running it again`);
+  }
 }
 
 /** A world read: the room by slug or path, or null. */

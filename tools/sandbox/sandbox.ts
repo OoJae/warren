@@ -111,8 +111,8 @@ async function main(cfg: Config): Promise<void> {
         });
         await waitForNode(rpc, 180_000);
         log(`reset: node up in ${String(Math.round((Date.now() - started) / 1000))} s; launching`);
-        await launch(cfg);
-        log(`reset: launched in ${String(Math.round((Date.now() - started) / 1000))} s`);
+        const runs = await launch(cfg, log);
+        log(`reset: launched in ${String(Math.round((Date.now() - started) / 1000))} s (${String(runs)} run${runs === 1 ? "" : "s"} of tools/launch.sh)`);
         if (cfg.seed === "templates") {
           const seeded = await seedTemplates(cfg, keys, adminTxs, lister, log);
           log(`reset: seeded ${String(seeded.length)} rooms in ${String(Math.round((Date.now() - started) / 1000))} s`);
