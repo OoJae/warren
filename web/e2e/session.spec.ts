@@ -269,7 +269,7 @@ test("an Adena that takes Join and the grant only apart: two approvals, the seco
   expect(adena.contracts).toHaveLength(3);
 });
 
-test("Adena on the chain at its own endpoint: no notice about it; Disconnect with the revoke ticked revokes on chain", async ({ page }) => {
+test("Adena on the chain at its own endpoint: no notice about it; moved to mainnet, it still approves here; Disconnect with the revoke ticked revokes on chain", async ({ page }) => {
   test.setTimeout(120_000);
   // as for every Adena user on Onyx and mainnet: Adena knows the chain, at an endpoint that is not the page's
   const adena = await installAdenaMock(page, { rpc, chainId: "dev", knows: ["gnoland-1", "onyx-1", "dev"] });
@@ -282,6 +282,11 @@ test("Adena on the chain at its own endpoint: no notice about it; Disconnect wit
   await expect(page.locator(".prompt-label")).toContainText("sorrel@commons");
   await expect(page.getByRole("log")).not.toContainText("sends your approvals");
   expect(await sessionsOnChain(adena.address)).toBe(1);
+
+  // the player moves Adena to mainnet: Adena keeps it, and still approves what the page asks on the page's chain
+  await adena.emit(page, "changedNetwork", "gnoland-1");
+  await expect(page.getByRole("log")).toContainText("Adena moved to gnoland-1. Warren stays on Local dev: your play session keeps working, and what you approve in Adena for Warren still goes to Local dev.");
+  await expect(page.getByRole("log")).not.toContainText("switches back");
 
   await page.locator(".chip").click();
   const panel = page.getByRole("dialog", { name: "Your session" });
