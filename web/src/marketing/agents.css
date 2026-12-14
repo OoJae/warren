@@ -1,1 +1,692 @@
-/* /agents (docs/brand.md): classes prefixed ag- */
+/* /agents (docs/brand.md): classes prefixed ag-. Burrow page, gold only on
+   the one primary action; stepped corners, no rounding, blur, gradient or
+   drop shadow. The [AI] specimens use the game's own classes (base.css) on
+   the game's own ground, so the label looks as players see it. */
+
+.ag {
+  --ag-step: polygon(0 4px, 4px 4px, 4px 0, calc(100% - 4px) 0, calc(100% - 4px) 4px, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 4px calc(100% - 4px), 0 calc(100% - 4px));
+}
+
+.ag p {
+  margin: 0;
+}
+
+.ag code {
+  overflow-wrap: anywhere;
+}
+
+.ag-date {
+  white-space: nowrap;
+}
+
+/* ----------------------------------------------------------------- head */
+
+/* two classes: marketing.css, loaded after this file, sets .mk-page-head to flex */
+.mk-page-head.ag-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  column-gap: clamp(32px, 6vw, 112px);
+}
+
+.ag-head-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 24px;
+  min-width: 0;
+}
+
+.ag-head .mk-lede {
+  max-width: 44ch;
+}
+
+.ag-head-art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(32px, 4vw, 64px);
+  background: var(--ink);
+  outline: 2px solid var(--shadow);
+  outline-offset: -2px;
+  clip-path: var(--ag-step);
+}
+
+.ag-caveat {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 60ch;
+  padding: 16px 20px;
+  background: var(--shadow);
+  clip-path: var(--ag-step);
+}
+
+.ag-caveat .mk-label {
+  color: var(--white);
+}
+
+.ag-cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 32px;
+  margin-top: 8px;
+}
+
+@media (max-width: 960px) {
+  .mk-page-head.ag-head {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ag-head-art {
+    display: none;
+  }
+}
+
+/* ------------------------------------------------------------- sections */
+
+.ag-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+  padding-top: clamp(56px, 7vw, 112px);
+  padding-bottom: clamp(24px, 3vw, 48px);
+  border-top: 2px solid var(--shadow);
+}
+
+.ag-sec + .ag-sec {
+  margin-top: clamp(32px, 4vw, 64px);
+}
+
+.ag-sec-head {
+  display: grid;
+  grid-template-columns: 1fr 5fr 6fr;
+  gap: 24px;
+  align-items: baseline;
+}
+
+.ag-sec-intro {
+  max-width: 56ch;
+}
+
+@media (max-width: 960px) {
+  .ag-sec-head {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+}
+
+/* the stepped panel (marketing.css .bs-panel's corners) */
+.ag-way,
+.ag-cost,
+.ag-session,
+.ag-doc {
+  background: var(--shadow);
+  clip-path: var(--ag-step);
+}
+
+/* ---------------------------------------------------------- three ways */
+
+.ag-ways {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* six rows a card, shared across the three (subgrid), so "Who signs" lines up */
+.ag-way {
+  display: grid;
+  grid-row: span 6;
+  grid-template-rows: subgrid;
+  row-gap: 16px;
+  align-items: start;
+  justify-items: start;
+  padding: clamp(24px, 3vw, 40px);
+}
+
+.ag-way-dl {
+  justify-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  margin: 0;
+  padding-top: 16px;
+  border-top: 2px solid var(--dstone);
+}
+
+.ag-way-dl div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ag-way-dl dd {
+  margin: 0;
+  color: var(--white);
+}
+
+.ag-untested {
+  color: var(--lstone);
+  font-size: 0.95rem;
+}
+
+.ag-tag {
+  display: inline-block;
+  padding: 0 6px;
+  font-family: var(--font-pixel);
+  font-size: var(--t-micro);
+  line-height: 18px;
+  letter-spacing: 0.04em;
+  color: var(--white);
+  border: 2px solid var(--lstone);
+  vertical-align: 1px;
+  -webkit-font-smoothing: none;
+}
+
+.ag-cost {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: clamp(24px, 3vw, 40px);
+}
+
+.ag-cost-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+  margin: 0;
+}
+
+.ag-cost-grid div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.ag-cost-grid dt {
+  color: var(--lstone);
+}
+
+.ag-cost-grid dd {
+  margin: 0;
+}
+
+/* counts are the world's voice (docs/brand.md, "Type"): Departure Mono, on its 11 px grid */
+.ag-num {
+  font-family: var(--font-pixel);
+  font-size: clamp(33px, 3.4vw, 55px);
+  line-height: 1;
+  color: var(--white);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: none;
+}
+
+.ag-num span {
+  font-family: var(--font-pixel);
+  font-size: var(--t-body);
+  color: var(--lstone);
+  -webkit-font-smoothing: none;
+}
+
+@media (max-width: 960px) {
+  .ag-ways,
+  .ag-cost-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---------------------------------------------------------------- rules */
+
+.ag-rules {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 48px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ag-rule {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 20px;
+  padding: 28px 0;
+  border-top: 2px solid var(--shadow);
+}
+
+.ag-rule-n {
+  font-family: var(--font-pixel);
+  font-size: var(--t-title);
+  line-height: 1.2;
+  color: var(--lstone);
+  -webkit-font-smoothing: none;
+}
+
+.ag-rule-h {
+  margin: 0 0 10px;
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 2vw, 2rem);
+  font-weight: 400;
+  line-height: 1.1;
+  color: var(--white);
+}
+
+.ag .ag-rule-h code {
+  font-size: 0.75em;
+  color: var(--white);
+}
+
+@media (max-width: 860px) {
+  .ag-rules {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ------------------------------------------------------- the [AI] label */
+
+.ag-label-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.ag-spec {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0;
+}
+
+.ag-spec figcaption {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--parch);
+}
+
+/* the game's ground: its terminal face and size on ink, in a stepped frame */
+.ag-spec-box {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 132px;
+  padding: 24px;
+  background: var(--ink);
+  outline: 2px solid var(--dstone);
+  outline-offset: -2px;
+  clip-path: var(--ag-step);
+}
+
+.ag-term {
+  font-family: var(--font-term);
+  font-size: var(--t-term);
+  line-height: var(--lh-term);
+  color: var(--parch);
+  -webkit-font-smoothing: none;
+}
+
+/* a specimen: the name is not a button here */
+.ag-term .tok {
+  cursor: default;
+}
+
+.ag-term .tok:hover {
+  color: var(--moss);
+  background: none;
+}
+
+.ag-spec-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ag-spec-name {
+  color: var(--white);
+}
+
+.ag-spec-meta {
+  color: var(--lstone);
+}
+
+.ag-spec-page {
+  font-size: var(--t-big);
+  line-height: 1.1;
+  letter-spacing: 1px;
+  color: var(--white);
+}
+
+.ag .ag-spec-badge {
+  margin-top: 10px;
+}
+
+.ag-spec-badge .badge {
+  margin-left: 0;
+}
+
+@media (max-width: 960px) {
+  .ag-label-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* -------------------------------------------------------------- session */
+
+.ag-session {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  margin: 0;
+  padding: clamp(20px, 3vw, 40px);
+  font-family: var(--font-pixel);
+  font-size: var(--t-body);
+  line-height: 1.45;
+  -webkit-font-smoothing: none;
+}
+
+.ag-steps {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ag-step {
+  display: grid;
+  grid-template-columns: 8ch minmax(0, 1fr);
+  gap: 16px;
+  padding: 12px 0;
+  border-top: 2px solid var(--dstone);
+}
+
+.ag-who {
+  font-size: var(--t-micro);
+  line-height: 24px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--lstone);
+}
+
+.ag-step-agent .ag-who {
+  color: var(--white);
+}
+
+.ag-step-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ag .ag-cmd {
+  font-size: 1em;
+  color: var(--white);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ag-out {
+  font-family: inherit;
+  color: var(--parch);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ag-out::before {
+  content: "\2192\00a0";
+  color: var(--lstone);
+}
+
+.ag-note {
+  color: var(--lstone);
+}
+
+.ag-session-foot {
+  padding-top: 16px;
+  border-top: 2px solid var(--dstone);
+  color: var(--lstone);
+}
+
+@media (max-width: 560px) {
+  .ag-step {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+}
+
+/* --------------------------------------------------------------- reads */
+
+.ag-table-box {
+  max-width: 100%;
+}
+
+.ag-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+
+.ag-reads-note {
+  max-width: 72ch;
+  margin-bottom: -16px;
+  color: var(--lstone);
+}
+
+.ag-table th,
+.ag-table td {
+  padding: 14px 16px 14px 0;
+  text-align: left;
+  vertical-align: top;
+  border-top: 2px solid var(--shadow);
+}
+
+.ag-table thead th {
+  padding-top: 0;
+  padding-bottom: 10px;
+  border-top: 0;
+  font-family: var(--font-pixel);
+  font-size: var(--t-micro);
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--lstone);
+  -webkit-font-smoothing: none;
+}
+
+.ag-table tbody th {
+  font-weight: 400;
+}
+
+.ag-table tbody th code {
+  display: block;
+  font-size: 1rem;
+  color: var(--white);
+}
+
+.ag-call {
+  display: block;
+  margin-top: 2px;
+  font-family: var(--font-pixel);
+  font-size: var(--t-micro);
+  color: var(--lstone);
+  -webkit-font-smoothing: none;
+}
+
+.ag-n {
+  font-family: var(--font-pixel);
+  white-space: nowrap;
+  -webkit-font-smoothing: none;
+}
+
+.ag-over {
+  color: var(--white);
+}
+
+.ag-over-tag {
+  display: block;
+  font-family: var(--font-pixel);
+  -webkit-font-smoothing: none;
+  width: max-content;
+  margin-top: 6px;
+  padding: 0 5px;
+  font-size: var(--t-micro);
+  line-height: 18px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  border: 2px solid var(--lstone);
+}
+
+.ag-big {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ag-big li {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 16px;
+  border-top: 2px solid var(--shadow);
+}
+
+.ag-big-what {
+  color: var(--white);
+  font-weight: 600;
+}
+
+.ag-big-n {
+  color: var(--lstone);
+}
+
+.ag-big-n .ag-num {
+  margin-right: 4px;
+}
+
+/* the reads as a list, for a phone: a four-column table breaks names letter by letter there */
+.ag-reads-list {
+  display: none;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ag-reads-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 0;
+  border-top: 2px solid var(--shadow);
+}
+
+.ag .ag-reads-list code {
+  font-size: 1rem;
+  color: var(--white);
+}
+
+.ag-reads-list .ag-call {
+  display: inline;
+  margin: 0 0 0 8px;
+}
+
+.ag-reads-list dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 0;
+  font-family: var(--font-pixel);
+  -webkit-font-smoothing: none;
+}
+
+.ag-reads-list dl div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+.ag-reads-list dt {
+  font-size: var(--t-micro);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--lstone);
+}
+
+.ag-reads-list dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 0;
+}
+
+.ag-reads-list .ag-over-tag {
+  margin-top: 0;
+}
+
+@media (max-width: 767px) {
+  .ag-big {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ag-table-box {
+    display: none;
+  }
+
+  .ag-reads-list {
+    display: block;
+  }
+}
+
+/* ---------------------------------------------------------------- docs */
+
+.ag-docs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ag-doc {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: clamp(24px, 3vw, 40px);
+}
+
+.ag .ag-doc .mk-go {
+  font-family: var(--font-pixel);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+  -webkit-font-smoothing: none;
+}
+
+.ag-on {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 32px;
+}
+
+.ag-on .mk-label {
+  flex-basis: 100%;
+}
+
+@media (max-width: 960px) {
+  .ag-docs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
