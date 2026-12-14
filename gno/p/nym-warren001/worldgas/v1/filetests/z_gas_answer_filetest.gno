@@ -31,7 +31,7 @@ func main(cur realm) {
 // You receive the silver feather.
 
 // Gas:
-// 7136262
+// 7142148
 
 // Storage:
 // gno.land/r/nym-warren001/fixtures/study/v1: 0

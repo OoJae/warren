@@ -27,7 +27,7 @@ func main(cur realm) {
 }
 
 // Gas:
-// 6571250
+// 6577136
 
 // Storage:
 // gno.land/r/nym-warren001/fixtures/study/v1: 0

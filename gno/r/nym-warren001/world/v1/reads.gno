@@ -11,7 +11,8 @@ import (
 )
 
 // Reads (§9.5). These are plain functions, free to query with vm/qeval.
-// They return JSON or SVG text, never the world's own pointers or slices.
+// They return JSON or SVG text, or a plain value (RoomOwner and the typed
+// reads below), never the world's own pointers or slices.
 
 // maxListed bounds the players a read lists by name in one room.
 const maxListed = 32
@@ -267,6 +268,73 @@ func RoomOwner(ref string) address {
 		return r.owner
 	}
 	return ""
+}
+
+// Typed reads, for other realms: a bool, a string or an int, with no JSON
+// to parse. They store nothing and run no room code. They answer about any
+// account, so the account is an argument: a realm that gates on them passes
+// its own caller. An account that has left (Leave) is a stranger again.
+// Each is one more function in the package block, which every transaction
+// reads: these four cost every command some 20k gas (docs/world-reads.md).
+
+// Solved reports whether the account addr has solved the room, by path or
+// by slug (as RoomJSON): false for an account that has not joined, a room
+// it has not solved, or no such room. A path is exact; a slug is whichever
+// room took it first.
+func Solved(addr address, room string) bool {
+	p := wd.playerOf(addr)
+	if p == nil {
+		return false
+	}
+	// The player's own record first, by path: a slug's lookup loads the
+	// slugs tree (some 1.8M gas on chain), so only what could be a slug is
+	// looked up there, and a path the player has not solved costs no more
+	// than one it has.
+	i := p.progIndex(room)
+	if i < 0 && len(room) <= MaxSlug {
+		if path, ok := slugs.Get(room).(string); ok {
+			i = p.progIndex(path)
+		}
+	}
+	return i >= 0 && p.marksAt(i)&markSolved != 0
+}
+
+// Holds reports whether the account addr holds an item of kind minted by
+// the realm at the path issuer: the world stamps each item with the path
+// of the room that minted it, which a look-alike from another realm cannot
+// copy. An empty kind matches any kind from issuer, and an empty issuer
+// matches nothing. Items can be given, so this is what the account holds
+// now, not what it earned; Solved is what it did.
+func Holds(addr address, issuer, kind string) bool {
+	if issuer == "" {
+		return false
+	}
+	if p := wd.playerOf(addr); p != nil {
+		for _, it := range p.inv {
+			if it.issuer == issuer && (kind == "" || it.kind == kind) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// NameOf returns the name the account addr plays under, or "" if it has
+// not joined.
+func NameOf(addr address) string {
+	if p := wd.playerOf(addr); p != nil {
+		return p.name
+	}
+	return ""
+}
+
+// SolvesOf returns how many rooms the account addr has solved, 0 if it has
+// not joined.
+func SolvesOf(addr address) int {
+	if p := wd.playerOf(addr); p != nil {
+		return p.solves
+	}
+	return 0
 }
 
 const hexDigits = "0123456789abcdef"
