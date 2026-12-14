@@ -2,12 +2,18 @@
 // retries, a paged walk over transactions, and block times by height.
 //
 // The walk goes window by window, at most `window` blocks a query (default
-// 10,000), and pages inside each window until a page comes back empty. On
-// 14 Dec 2026 the Onyx indexer once answered a page whose range ran from
-// block 1,778,848 to the chain's head with 38 transactions spread over
-// 1,784,195 to 1,852,015, where the same range holds 893, and no error; the
-// same query a minute later gave a full page. Short windows keep each scan
-// small. To check a run, run it again with another --window and compare.
+// 10,000), and pages inside each window by block height alone. A cursor of
+// the usual shape, `_or: [{height > H}, {height = H, index > I}]`, is
+// answered with nothing at all on the Onyx indexer when the filter also
+// names a message. On 14 Dec 2026, in window 1,710,001 to 1,720,000, the
+// page after the first 100 enables (the last at height 1,717,344) came back
+// empty with that cursor and held 9 with `height > 1,717,344`; one query
+// with limit 1,000 gave all 109. So the walk used to stop at the first 100
+// matches of every window. Now each page starts again at the
+// last height it saw, rows are kept once by height and index, and a window
+// ends when a page brings nothing new. A block whose matches fill a whole
+// page is read on its own. To check a run, run it again with another
+// --window and compare: the two must agree.
 
 export const INDEXERS: Record<string, string> = {
   onyx: "https://indexer.onyx.testnets.gno.land/graphql/query",
@@ -55,22 +61,42 @@ export function indexer(netOrUrl: string, opts: { window?: number } = {}): Index
   async function transactions<T extends { block_height: number; index: number }>(
     filter: Record<string, unknown>, fields: string, from: number, upTo: number,
   ): Promise<T[]> {
-    const q = `query($w: FilterTransaction!) { getTransactions(where: $w, order: {heightAndIndex: ASC}, limit: 100) { ${fields} } }`;
+    const LIMIT = 100;
+    const page = async (w: Record<string, unknown>, limit: number): Promise<T[]> =>
+      (await query<{ getTransactions: T[] | null }>(
+        `query($w: FilterTransaction!) { getTransactions(where: $w, order: {heightAndIndex: ASC}, limit: ${String(limit)}) { ${fields} } }`,
+        { w },
+      )).getTransactions ?? [];
     const out: T[] = [];
+    const seen = new Set<string>();
+    // take keeps the rows not seen before and says how many there were.
+    const take = (rows: readonly T[]): number => {
+      let fresh = 0;
+      for (const t of rows) {
+        const k = `${String(t.block_height)}:${String(t.index)}`;
+        if (seen.has(k)) continue;
+        seen.add(k);
+        out.push(t);
+        fresh++;
+      }
+      return fresh;
+    };
     for (let lo = Math.max(from, 1); lo <= upTo; lo += window) {
       const hi = Math.min(lo + window - 1, upTo);
-      let after: { height: number; index: number } | null = null;
+      let cursor = lo; // the lowest height the next page may hold
       for (;;) {
-        const lower: Record<string, unknown> =
-          after === null
-            ? { block_height: { gt: lo - 1 } }
-            : { _or: [{ block_height: { gt: after.height } }, { _and: [{ block_height: { eq: after.height } }, { index: { gt: after.index } }] }] };
-        const w: Record<string, unknown> = { _and: [lower, { block_height: { lt: hi + 1 } }, filter] };
-        const page: T[] = (await query<{ getTransactions: T[] | null }>(q, { w })).getTransactions ?? [];
-        out.push(...page);
-        const last: T | undefined = page.at(-1);
+        const rows = await page({ _and: [{ block_height: { gt: cursor - 1 } }, { block_height: { lt: hi + 1 } }, filter] }, LIMIT);
+        const fresh = take(rows);
+        const last = rows.at(-1);
         if (last === undefined) break;
-        after = { height: last.block_height, index: last.index };
+        if (rows.length >= LIMIT && rows[0]!.block_height === last.block_height) {
+          // One block fills the page: read it whole, then go past it.
+          take(await page({ _and: [{ block_height: { eq: last.block_height } }, filter] }, 10_000));
+          cursor = last.block_height + 1;
+          continue;
+        }
+        if (fresh === 0) break;
+        cursor = last.block_height;
       }
     }
     return out;
