@@ -61,10 +61,10 @@ func main(cur realm) {
 }
 
 // Gas:
-// 412771035
+// 413056548
 
 // Storage:
-// gno.land/r/nym-warren001/world/v1: 749560
+// gno.land/r/nym-warren001/world/v1: 749561
 // gno.land/r/nym-warren001/zrender: 0
 
 // Output:
