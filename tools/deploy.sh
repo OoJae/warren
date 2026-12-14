@@ -131,15 +131,24 @@ check_creator() {
   [ "$creator" = "$ADDR" ] || halt "$1 is $2 but was submitted by ${creator:-an unknown account}, not by $KEY ($ADDR)"
 }
 
-# submit: send every package that is absent, in order.
+# submit: send every package that is absent, in order. Every status is read
+# first, and the creator of every package already there checked, so that a
+# package someone else put at one of the paths stops the run before anything
+# is sent.
 submit() {
-  local i st mod dir floor src
+  local i st mod dir floor src sts
+  sts=()
   for i in "${!MODS[@]}"; do
-    mod=${MODS[$i]} dir=${DIRS[$i]}
-    st=$(pkg_status "$mod") || st=
+    st=$(pkg_status "${MODS[$i]}") || st=
     case $st in
-      live|inert) check_creator "$mod" "$st" ;;
+      live|inert) check_creator "${MODS[$i]}" "$st" ;;
+      absent) ;;
+      *) die "cannot read the status of ${MODS[$i]} from $RPC" ;;
     esac
+    sts[i]=$st
+  done
+  for i in "${!MODS[@]}"; do
+    mod=${MODS[$i]} dir=${DIRS[$i]} st=${sts[$i]}
     case $st in
       live)
         if pkg_meta "$mod" | grep -q '"pending":true'; then
@@ -151,8 +160,6 @@ submit() {
       inert)
         log "== $mod already submitted and parked; not resubmitting"
         continue ;;
-      absent) ;;
-      *) die "cannot read the status of $mod from $RPC" ;;
     esac
     floor=$(floor_for "$dir")
     src=$dir
@@ -216,9 +223,9 @@ wait_live() {
           live|inert) [ -n "${ST[$i]}" ] || check_creator "${MODS[$i]}" "$st" ;;
           absent)
             if [ "${ST[$i]}" = inert ]; then
-              halt "${MODS[$i]} was parked and is now absent: an approver rejected it, or its creator withdrew it. It is not resubmitted by itself; running the launch again submits it anew. Its last answer: $meta"
+              halt "${MODS[$i]} was parked and is now absent: an approver rejected it, or its creator withdrew it. Nothing resubmits it by itself; running the launch again submits it anew. Its last answer: $meta"
             fi
-            halt "${MODS[$i]} is absent: it was never submitted (run without -w to submit it)" ;;
+            halt "${MODS[$i]} is absent: an approver rejected it or its creator withdrew it after it was submitted, or it was never submitted. Nothing resubmits it by itself; running the launch again (or deploy.sh without -w) submits it anew." ;;
         esac
         ST[i]=$st WHY[i]=$why
       fi
