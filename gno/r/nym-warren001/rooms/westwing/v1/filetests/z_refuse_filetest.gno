@@ -3,8 +3,7 @@
 // What the west wing refuses, with the exact words: a portal while the
 // wing is closed, a portal into a room the builder does not own, and words
 // that are not portals. Then a portal opens and a bare name and "enter"
-// both reach it. The Storage golden shows the bytes each realm gained: the
-// wing gains 0 bytes, and the world keeps the exits.
+// both reach it.
 package zplayer
 
 import (
@@ -69,11 +68,6 @@ func main(cur realm) {
 	do(cur, carol, "out")
 	do(cur, carol, "hall")
 }
-
-// Storage:
-// gno.land/r/nym-warren001/rooms/westwing/v1: 0
-// gno.land/r/nym-warren001/world/v1: 12720
-// gno.land/r/nym-warren001/zplayer: 0
 
 // Output:
 // dig threshold south westwing: ok

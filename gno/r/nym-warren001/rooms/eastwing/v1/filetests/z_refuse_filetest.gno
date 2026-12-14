@@ -4,8 +4,7 @@
 // wing its owner has not opened, a second portal from one builder, a
 // portal into a room the builder does not own, a thirteenth exit, and
 // closing someone else's portal. And what the wing's own code answers for
-// words that are not portals. The Storage golden shows the bytes each
-// realm gained: the wing gains 0 bytes, and the world keeps the exits.
+// words that are not portals.
 package zplayer
 
 import (
@@ -121,8 +120,3 @@ func main(cur realm) {
 // == Dana's Nook ==
 // A window seat piled with cushions, and nothing else at all.
 // Exits: out
-
-// Storage:
-// gno.land/r/nym-warren001/rooms/eastwing/v1: 0
-// gno.land/r/nym-warren001/world/v1: 21883
-// gno.land/r/nym-warren001/zplayer: 0

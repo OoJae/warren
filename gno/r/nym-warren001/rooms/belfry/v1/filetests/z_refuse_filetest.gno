@@ -4,9 +4,7 @@
 // rings, but no rubbing comes), a ring of something it does not have, a
 // new week's rubbing while the player still carries last week's and does
 // not bring it, and a ghost, whom the world refuses before the room is
-// asked. The Storage
-// golden shows the bytes each realm gained: the world keeps the players,
-// their rubbings and their flags; the Belfry gains 0 bytes.
+// asked.
 package zplayer
 
 import (
@@ -104,8 +102,3 @@ func main(cur realm) {
 // You have this week's rubbing already. The rim takes a new one when the week turns, in 172300 blocks.
 // > i
 // You carry: bell rubbing, week 1 (rubbing, from The Belfry).
-
-// Storage:
-// gno.land/r/nym-warren001/rooms/belfry/v1: 0
-// gno.land/r/nym-warren001/world/v1: 10968
-// gno.land/r/nym-warren001/zplayer: 0

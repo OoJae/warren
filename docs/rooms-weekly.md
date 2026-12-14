@@ -76,8 +76,9 @@ Week n asks for page n % 6:
   back an older rubbing ("ring bell with rubbing") before it gives a new
   one. A player holds one of each, so no command names a stack of them (see
   Cost).
-- Neither room stores anything in its own realm. The filetests' storage
-  goldens show 0 bytes for both.
+- Neither room stores anything in its own realm. For each room's refusal
+  filetest, `gno test -v` lists the realms whose storage changed, and the
+  only one is the world.
 
 To add an errand, add a case to `page` in `errands.gno` and raise `pages`.
 A package cannot be replaced at its path, so new errands mean

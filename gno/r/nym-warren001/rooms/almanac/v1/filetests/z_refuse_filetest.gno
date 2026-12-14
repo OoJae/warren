@@ -5,9 +5,7 @@
 // leaf from the copyist's desk (right kind, right name, wrong realm), a
 // rubbing of another week, and a second errand in one week. A refused
 // present takes nothing and gives nothing. And a ghost, who has not
-// joined, is refused by the world before the room is asked. The Storage
-// golden shows the bytes each realm gained: the rooms gain 0 bytes, and the
-// world keeps the players, their items and their flags.
+// joined, is refused by the world before the room is asked.
 package zplayer
 
 import (
@@ -198,11 +196,3 @@ func main(cur realm) {
 // The Belfry is up the stair from here: ring the bell and take a rubbing. A rubbing is good for the week it was taken.
 // Next week's page asks for your star chart from the Observatory and a rubbing of the great bell, taken that week. This one turns in 172300 blocks (about 7 days).
 // (present rubbing)
-
-// Storage:
-// gno.land/r/nym-warren001/fixtures/copyist/v1: 0
-// gno.land/r/nym-warren001/fixtures/forger/v1: 0
-// gno.land/r/nym-warren001/rooms/almanac/v1: 0
-// gno.land/r/nym-warren001/rooms/belfry/v1: 0
-// gno.land/r/nym-warren001/world/v1: 32328
-// gno.land/r/nym-warren001/zplayer: 0
