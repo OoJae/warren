@@ -120,7 +120,7 @@ export function RoomPanel(props: { room: Room; visible: boolean; isSpawn: boolea
       ) : null}
       {/* A room built into the world (the Threshold) has no package of its own: the lint would fetch the world's
           own files, one read each, and report as an error that they do not register a room. */}
-      {room.path === network.worldPath ? <p className="code-check muted">Built into the world itself: its code is the world&apos;s.</p> : <CodeCheck room={room} />}
+      {room.path === network.worldPath ? <p className="code-check muted">Built into the world, with no package of its own to check.</p> : <CodeCheck room={room} />}
       <div className="room-actions">
         {src ? <a className="btn btn-wood btn-s" href={src} target="_blank" rel="noopener noreferrer">Read its code ↗</a> : null}
         {page ? <a className="btn btn-ghost btn-s" href={page} target="_blank" rel="noopener noreferrer">gnoweb page ↗</a> : null}
