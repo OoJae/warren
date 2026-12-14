@@ -198,7 +198,8 @@ describe("an agent through warren-mcp", () => {
     let deposit = 0n;
     for (const c of ["talk to warden", `'a line for the room's log from ${NAME}`, "read riddle"]) {
       const r = await client.call("warren_do", { command: c, dry_run: true });
-      const d = BigInt(String(r.structuredContent?.["depositUgnot"] ?? "0"));
+      const dep = r.structuredContent?.["depositUgnot"];
+      const d = typeof dep === "string" ? BigInt(dep) : 0n;
       if (d > 0n) {
         command = c;
         deposit = d;
@@ -341,7 +342,7 @@ describe.skipIf(GNOKEY === null)("the operator's own gnokey commands, from Join 
     const commands = setup.stdout.split("\n").filter((l) => l.startsWith("gnokey maketx "));
     expect(commands).toHaveLength(4);
     // The test has no terminal, so gnokey reads the key's password from stdin: the only change to what was printed.
-    const withPassword = (c: string): string => `${c.replace(/^gnokey /u, `${gnokey} `).replace(/ operator$/u, " -insecure-password-stdin operator")}`;
+    const withPassword = (c: string): string => c.replace(/^gnokey /u, `'${gnokey.replace(/'/gu, "'\\''")}' `).replace(/ operator$/u, " -insecure-password-stdin operator");
     for (const c of commands.slice(0, 3)) {
       const r = await run("/bin/sh", ["-c", withPassword(c)], { env, input: "integration\n" });
       expect(r.stdout + r.stderr).toMatch(/OK!/u);
