@@ -9,8 +9,8 @@
 // On a chain Render costs more, as the world's objects are loaded from the
 // store: on a local gnodev v1.8.1 with the Warren launched by
 // tools/launch.sh (the Commons the spawn, nobody in it), a simulated MsgRun
-// whose main prints len(home.Render("")) used 40,390,913 gas more than one
-// that only imports this realm (51,388,459 against 10,997,546). Where the
+// whose main prints len(home.Render("")) used 40,389,373 gas more than one
+// that only imports this realm (51,382,899 against 10,993,526). Where the
 // map does not fit and the spawn's picture is drawn instead, Render reads
 // both: on the world of z_crowd_filetest.gno it cost 69,925,320 under gno
 // test.
