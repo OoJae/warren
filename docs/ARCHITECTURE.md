@@ -68,7 +68,7 @@ methods took 0.21M off every transaction. In all, a look went from 7.48M to
 - **The world never trusts a room.** `kit.Validate` checks every reply against
   the world's limits, and the world cleans and caps all text. Item grants are
   stamped with the issuing room's path. A room can change only its own state
-  and what its reply asks for. The attack suite runs two dozen hostile rooms
+  and what its reply asks for. The attack suite plays 22 hostile realms
   against these rules.
 - **Rooms with code wait for review.** A room with a handler or describe func
   registers unlisted, and nobody can walk in until the stewards list it.

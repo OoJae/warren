@@ -2,7 +2,7 @@
 
 [![ci](https://github.com/OoJae/warren/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/OoJae/warren/actions/workflows/ci.yml)
 
-**A shared world in pixel art and text, where every room is a realm some player wrote and deployed.** Built on Gno.land.
+**A shared world in pixel art and text, built so that strangers can add rooms to it safely.** A room is a realm. The world keeps the room's crossing function, calls it inside the player's transaction, and applies nothing from the reply until it has checked it against its own records. Built on Gno.land.
 
 ![The web client: seven players in the Commons; one makes a wish and the room's own code tells everyone](docs/img/play.png)
 
@@ -20,9 +20,19 @@
 - The world realm, `gno.land/r/nym-warren001/world/v1`, stores each room's handler (a crossing closure the room registered from its own `init`) and calls it whenever a player's command reaches that room: `r.handle(cross(cur), ctx)`. One transaction runs the world's code and a stranger's.
 - The VM confines that stranger to their own realm, and the world checks every reply against its own records before applying any of it.
 - Ghosts walk in with no wallet. Players join with one transaction, then play through a session key, with no pop-ups.
-- Builders deploy a room. The stewards, a k-of-n council realm, list rooms with code after reading that code, and the builder digs a portal into the room from the Portal Hall.
+- Builders deploy a room. A room with code runs for nobody until the stewards, a council realm with a threshold (one steward today), have read that code and listed it. The builder then digs a portal into the room from the Portal Hall.
 
 The launch world has six rooms: the Threshold (built into the world), the Commons (where newcomers arrive and the Warden answers questions), the Lamplit Library, the Tinker's Workshop, the Observatory and the Portal Hall. A quest, **The Star Chart**, runs through three of them.
+
+### On chain since 2 December 2026
+
+| When (UTC) | What | Record |
+|---|---|---|
+| 2 Dec 2026, 18:57 | The namespace `nym-warren001` is registered on Onyx | block 1,578,634, [`FE0y8utS+VQb5lxd5MZFiQ7PVh96nl/R8aLYWx/Hnkc=`](https://rpc.onyx.testnets.gno.land/tx?hash=FE0y8utS%2BVQb5lxd5MZFiQ7PVh96nl%2FR8aLYWx%2FHnkc%3D) |
+| 2 Dec 2026, 19:02 | The first command through a stored crossing function: a test world calls a room realm's handler (`pull`), [spike (a)](docs/spikes.md) | block 1,578,704, [`Bu5VwlnKYMI0g+LCYqqKpsf9iC1dYcCIwgHkRoDadG0=`](https://rpc.onyx.testnets.gno.land/tx?hash=Bu5VwlnKYMI0g%2BLCYqqKpsf9iC1dYcCIwgHkRoDadG0%3D) |
+| 13 and 14 Dec 2026 | The Warren's 13 packages are submitted, enabled and launched on Onyx | [Launch transactions](#launch-transactions) |
+| 14 Dec 2026 | A whole quest is played through a session key, 19 transactions | [A tour with receipts](#a-tour-with-receipts) |
+| Mainnet | Not submitted yet | |
 
 ## Why this needs Gno
 
@@ -56,7 +66,7 @@ A room's code runs in a player's transaction under the room's own authority. Eve
 | take every exit of an open room | one exit per builder, counted by who dug it | `attack_spawnexits_filetest.gno` |
 | trap players with code that panics | `home` never runs room code | `attack_trap_filetest.gno` |
 | use a session key to give away what you hold | `give`, `drop`, `Join`, `Dig` and the other main-key actions refuse a session key. `gno test` cannot sign with a session key, so this is checked on gnodev | `Join` refused for a session key: `packages/session-signer/test/integration/session.int.ts`; `drop` sent to the main key: `web/e2e/session.spec.ts` |
-| make visitors pay its storage deposit, then collect the refund | **The world cannot stop this:** interrealm v2 has no read-only call. Rooms with code stay unlisted until the stewards have read them, and clients cap every command with `max_deposit` | `attack_leech_filetest.gno` measures the cost; `attacks/siphon` waits unlisted in `TestPolicyRealm` |
+| make visitors pay its storage deposit, then collect the refund | **The world cannot stop this:** interrealm v2 has no read-only call. Rooms with code stay unlisted until the stewards have read them, and the web client caps every command with `max_deposit` (gnoweb's own forms send no cap) | `attack_leech_filetest.gno` measures the cost; `attacks/siphon` waits unlisted in `TestPolicyRealm` |
 
 Also pinned: look-alike and unnameable items (`attack_lookalike`, `attack_unnameable`), flag stuffing and first-solver gaming across `Leave` (`attack_reflag`, `attack_resolve`), upper-case owner addresses (`attack_upperowner`), `Leave` and item identity (`attack_leave`), digging into someone else's room (`attack_backdig`), and player-index grinding, now bounded by B+ trees under each hash shelf (`attack_grind`, `attack_spread`).
 
@@ -179,7 +189,7 @@ The player is `tourguide`, the team's own account, which still stands in the Obs
 
 **Web client** ([warren-bbn.pages.dev](https://warren-bbn.pages.dev)). You start as a ghost in the Commons: walk with `n`/`s`/`e`/`w` or click a doorway. Ghost reads are free queries. **Play** offers two ways in:
 
-- **Connect Adena.** One approval signs one transaction holding `Join(name)` and a session grant. The Join dialog shows the cost before you sign: about 2.5 KB stored, a 0.25 GNOT deposit that you get back if you leave, plus gas. The session key is made in your browser. It can only call the world, spend at most 5 GNOT a day (the default), and it stops after 7 days. You can revoke it from the session panel.
+- **Connect Adena.** One approval signs one transaction holding `Join(name)` and a session grant. The Join dialog shows the cost before you sign: about 2.5 KB stored, a 0.25 GNOT deposit that you get back if you leave, plus gas. Playing on stores more: the whole Star Chart locked 1.15 GNOT and paid 0.26 GNOT in fees on Onyx ([Costs](#costs-measured)). The session key is made in your browser. It can only call the world, spend at most 5 GNOT a day (the default), and it stops after 7 days. You can revoke it from the session panel.
 - **Play on testnet without a wallet.** A throwaway key in your browser, funded from the Onyx faucet (behind a captcha). Testnet only.
 
 <img src="docs/img/join.png" alt="The Join dialog: the cost before signing, then one approval for a play session" width="70%">
@@ -329,7 +339,7 @@ alice> inventory
   lantern spark (light, from The Lantern Room)
 ```
 
-Run `gno test -v ./r/<you>/lantern/v1/` inside this repository's workspace (`gno/gnowork.toml`). Outside it, first run `gno mod download -remote-overrides gno.land=https://rpc.onyx.testnets.gno.land:443`, and again after every new import.
+Run `gno test -v ./r/<you>/lantern/v1/` inside this repository's workspace (`gno/gnowork.toml`). Outside it, first run `gno mod download -remote-overrides gno.land=https://rpc.onyx.testnets.gno.land:443`, and again after every new import. That fetches the kit, templates and world as Onyx runs them (commit `3b45dfc`), which is what a room deployed to Onyx will meet.
 
 **5. Deploy it** under a namespace your key can deploy to:
 
@@ -390,7 +400,7 @@ Each builder gets one portal from the hall, counted by who dug it; `Undig("porta
 | `r/nym-warren001/world/v1` | The world: players, rooms, items, the Threshold; `Join`, `Do`, `Dig` and the rest; JSON and SVG reads; `Render`. |
 | `r/nym-warren001/stewards/v1` | The listing policy: a council of up to 9 stewards with a threshold. It lists and unlists rooms, moves the spawn and hands governance on. |
 | `r/nym-warren001/rooms/*/v1` | The five launch rooms: commons, library, tinker, observatory, portalhall. |
-| `r/nym-warren001/attacks/*/v1` | 26 hostile realms and the suite that plays them (28 filetests plus `TestPolicyRealm`). Never deployed. |
+| `r/nym-warren001/attacks/*/v1` | 22 hostile realms, 3 victim rooms and a stand-in policy, with the suite that plays them (28 filetests plus `TestPolicyRealm`). Never deployed. |
 | `r/nym-warren001/fixtures/*/v1` | Test rooms. Never deployed. |
 | `p/…/spike`, `r/…/spike` | The feasibility spikes run on Onyx before the build ([`docs/spikes.md`](docs/spikes.md)). Not part of the launch. |
 
@@ -420,6 +430,8 @@ Measured in a launch rehearsal on a local gnodev v1.8.1, with the same script an
 
 **The launch** (`tools/launch.sh`): 28 transactions, **1,569.6M gas**, **2.04 GNOT** in fees, **386,274 B** stored (a **38.63 GNOT** deposit). **40.67 GNOT** in all. A second run sends 0 transactions.
 
+The launch on Onyx (commit `3b45dfc`, read back from the chain and its indexer): 28 transactions, 1,391.6M gas used, **1.81 GNOT** in fees and **38.45 GNOT** of deposit, **40.26 GNOT** in all.
+
 | Stored by the launch | Bytes | Deposit |
 |---|---|---|
 | `r/world` | 118,387 | 11.84 GNOT |
@@ -442,13 +454,17 @@ Measured in a launch rehearsal on a local gnodev v1.8.1, with the same script an
 | A quest step that grants an item and solves the room | 11.0M to 17.3M | 1.4 to 2.4 KB |
 | `give` / `home` | 10.2M / 8.5M to 8.6M | 74 B / 127 B |
 
-The web client sets gas to the simulated amount × 1.2 + 500k, so a command costs about 0.01 to 0.02 GNOT in fees. No command in the rehearsal used more than 20M gas.
+The [tour on Onyx](#a-tour-with-receipts) ran up to 6% above these: `look` 7.0M, a say 8.0M, a move 8.6M to 13.9M, and the last quest step 18.1M.
 
-**Building:** see step 5 (deploy) and step 7 (portal) above. A builder needs about 2 GNOT in all. A refused transaction still pays its fee.
+The web client sets gas to the simulated amount × 1.2 + 500k, so a command costs about 0.01 to 0.02 GNOT in fees. No command in the rehearsal or the tour used more than 20M gas.
+
+**A whole quest.** The Star Chart on Onyx, from `Join` to the chart, was 18 transactions: **0.26 GNOT** in fees and **1.15 GNOT** of storage deposit (0.25 for the player's record; most of the rest for the three items and the record of rooms visited and solved), **1.41 GNOT** in all.
+
+**Building:** see step 5 (deploy) and step 7 (portal) above. The launch rooms locked 1.68 to 2.02 GNOT each in the rehearsal, and a portal about 0.41 GNOT, so a builder needs about 2.5 GNOT in all. A refused transaction still pays its fee.
 
 ## Tests
 
-The Gno side has 94 test files (196 test functions and 62 filetests). With gno v1.8.1, from `gno/`:
+The Gno side has 98 test files (199 test functions and 66 filetests, the spikes' four included). With gno v1.8.1, from `gno/`:
 
 ```sh
 gno test ./p/nym-warren001/... ./r/nym-warren001/...
@@ -486,10 +502,12 @@ VITE_WARREN_NETWORK=local npm run dev -w @warren/web
 ## Limits
 
 - **Room code can charge its visitors.** A room's handler may write its own state in your transaction. You pay that deposit, and the room's owner can later free the bytes and collect the refund. Interrealm v2 has no read-only call, so the world cannot prevent this. What limits it: rooms with code stay unlisted until reviewed, and every command the client sends caps storage at 0.5 GNOT. gnoweb's transaction forms set no cap. The warden ([`services/warden`](services/warden/README.md)) reads the chain's storage-deposit events and reports rooms that do this, with the transactions as evidence.
-- **Review is people.** The launch council is one steward (the launch key) with a threshold of 1. A listed room can still change its words through `UpdateRoom`; the stewards check for that, but nothing in the world enforces it.
+- **No outside room yet.** All five room realms were deployed by the launch key. The world is built for rooms by other people, and the first one has not been built.
+- **Review is people.** The launch council is one steward (the launch key) with a threshold of 1. On Onyx the admin listed the five launch rooms before the council took over, so the council's only act there is accepting governance. A listed room can still change its words through `UpdateRoom`; the stewards check for that, but nothing in the world enforces it.
+- **A room's owner is whoever signed its registration.** A wallet tricked into signing a call into a hostile realm that has not registered yet can be named as that room's owner. That wallet pays the transaction's fee and storage deposit, as for anything it signs; nothing else of its own moves, and the room can be handed on, but the name is on it.
 - **Counts rest on accounts.** Visitors, solves, flags and first solvers can be inflated with many accounts. A departed player's name can be taken. Slugs are first come, first served, except the launch rooms'.
 - **Player text is only cleaned, not moderated.** Only rooms can be unlisted. A full floor (32 items) burns its oldest item.
-- **Every command is a transaction.** Onyx makes a block about every 3.7 s, so a command takes 1 to 6 s, and each costs about 0.01 to 0.02 GNOT.
+- **Every command is a transaction.** Onyx makes a block about every 3.6 s and mainnet every 3.5 s (20,000 blocks each, measured 14 December 2026), so a command takes 1 to 6 s. Each costs about 0.01 to 0.02 GNOT in fees, and the storage it adds is a deposit on top ([Costs](#costs-measured)).
 - **Adena.** The one-approval grant (`Join` plus `m_create_session` in one `DoContract`) was built from Adena v1.23.0's source and tested against a stand-in. It has not yet been confirmed with the live extension in a browser. If Adena cannot make sessions, Join takes two approvals and Warren falls back to wallet mode. Wallet-less play needs the captcha-gated faucet.
 - **The session key lives in the browser,** encrypted in IndexedDB. That does not protect it from code running in the page. Its scope (this world only; by default 5 GNOT a day for 7 days) bounds what it can lose.
 - **`gno test` cannot fake a session,** so the session gate is checked on gnodev (integration and e2e tests) and by the [tour on Onyx](#a-tour-with-receipts), not in the Gno suite.

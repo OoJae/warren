@@ -1,7 +1,7 @@
 {
   "name": "warren",
   "private": true,
-  "description": "Warren: a shared text and pixel-art world where every room is a realm a different player deployed.",
+  "description": "Warren: a shared text and pixel-art world where a room is a realm anyone can deploy, and the world checks every reply of a room's code before applying it.",
   "workspaces": [
     "packages/*",
     "web",
