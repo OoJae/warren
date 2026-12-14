@@ -96,7 +96,8 @@ describe("connecting Adena (§3.6)", () => {
     vi.stubGlobal("window", { adena: f.api });
     const w = new AdenaWallet(rpc({ ugnot: 9n }), { waitMs: 0 });
     const a = await w.connect(LOCAL);
-    expect(f.calls).toEqual(["AddEstablish", `AddNetwork dev Warren ${LOCAL.label}`, "AddEstablish", "GetNetwork", "SwitchNetwork dev", "GetNetwork", "GetAccount"]);
+    // (no second GetNetwork after the switch: it was read only for the endpoint notice, which is gone)
+    expect(f.calls).toEqual(["AddEstablish", `AddNetwork dev Warren ${LOCAL.label}`, "AddEstablish", "GetNetwork", "SwitchNetwork dev", "GetAccount"]);
     expect(a).toEqual({ address: KEY.address, pubKeyB64: PUB, balance: 9n, chainId: "dev" });
     expect(w.notice).toBeNull();
   });
