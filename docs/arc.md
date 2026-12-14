@@ -55,17 +55,17 @@ commons     --east--->  Keystone Vault
   cannot evaluate it. A player gets it by reading the code (`@source`, or
   gnoweb's `$source` view). There are 32^5 = 33,554,432 possible second
   words, so finding one by simulating whispers would take up to that many
-  simulations. The etching, the
-  book and the blurb say that the clue is the room's own code. This is the
-  only room in the arc that needs code to be read.
-- **The Archivist's Door.** It needs the Star Chart's chart. The Archivist asks three
-  of twelve questions, chosen per player from sha256(room path | player
-  address). Each question names the launch room that holds the answer in
-  plain text: the commons, the library, the tinker's workshop or the
-  observatory. The archive's test walks those rooms and
-  checks that every answer is in what they say (`pins` in `archive_test.gno`),
-  against both this repository's launch rooms and Onyx's. `answer <words>`
-  answers, and so does the answer typed alone.
+  simulations. The etching, the book and the blurb say that the clue is the
+  room's own code. This is the only room in the arc that needs code to be
+  read.
+- **The Archivist's Door.** It needs the Star Chart's chart. The Archivist
+  asks three of twelve questions, chosen per player from sha256(room path |
+  player address). Each question names the launch room that holds the answer
+  in plain text: the commons, the library, the tinker's workshop or the
+  observatory. The archive's test walks those rooms and checks that every
+  answer is in what they say (`pins` and the transcript in
+  `archive_test.gno`), against both this repository's launch rooms and
+  Onyx's. `answer <words>` answers, and so does the answer typed alone.
 - **The Lightwell.** `read` shows the carving: WHAT THE LIGHT CARRIES,
   GLASS WILL SHOW. `read light` says that starlight is every colour at once
   and looks only white to plain eyes. A player holds glass in the light
@@ -137,26 +137,27 @@ leads to a room that is missing.
 
 ## What it cost on a local chain
 
-Measured on 14 December 2026. The chain was gnodev v1.8.1, started with
-`npm run node:dev -w @warren/web` (tools/launch.sh and then the e2e seed) on
-chain-id `dev`. The calls above were sent with gnokey, signed by test1 (the
-local launch key). Then three fresh funded keys played the rooms: wren took
-the explorers' way, piper the code readers' way, and moth was refused.
-Gas is `GAS USED`; storage is gnokey's `STORAGE DELTA` and `STORAGE FEE`
-(100 ugnot per byte). Nothing here was measured on Onyx or mainnet.
+Measured on 14 December 2026. The chain was a fresh gnodev v1.8.1, started
+with `npm run node:dev -w @warren/web` (tools/launch.sh and then the e2e
+seed) on chain-id `dev`. The calls above were sent with gnokey, signed by
+test1 (the local launch key). Then three fresh funded keys played the rooms:
+wren took the explorers' way, piper the code readers' way, and moth was
+refused. Gas is `GAS USED`; storage is gnokey's `STORAGE DELTA` and
+`STORAGE FEE` (100 ugnot per byte). Nothing here was measured on Onyx or
+mainnet.
 
 Deploy, without tests:
 
 | Room | Gas | Storage | Deposit |
 |---|---|---|---|
 | glass | 37,182,272 | 15,351 bytes | 1,535,100 ugnot |
-| archive | 41,810,231 | 18,310 bytes | 1,831,000 ugnot |
+| archive | 41,787,241 | 18,310 bytes | 1,831,000 ugnot |
 | lightwell | 35,281,833 | 14,661 bytes | 1,466,100 ugnot |
 | bindery | 38,437,030 | 17,217 bytes | 1,721,700 ugnot |
 | vault | 37,856,454 | 15,562 bytes | 1,556,200 ugnot |
 
 That is 8,110,100 ugnot of deposit for the five rooms. Simulating each
-deploy with its tests included gave 46,126,547 to 56,007,059 gas, and
+deploy with its tests included gave 45,964,950 to 55,491,147 gas, and
 storage within 54 bytes of the deploy without tests.
 
 - Each `Propose("list", …)`: 15,838,218 to 16,328,265 gas, 201 to 299
@@ -166,45 +167,47 @@ storage within 54 bytes of the deploy without tests.
 - `Dig("glass", "north", "lightwell", "glass")`: 14,215,327 gas and 1,073
   bytes.
 
-Visitor commands. The highest of each room's commands are listed; every
-refusal stored 0 bytes:
+Visitor commands. Each room's costliest commands are listed; every refusal
+stored 0 bytes:
 
 | Room | Command | Gas | Storage | Deposit |
 |---|---|---|---|---|
-| glass | `whisper <first> <second>` (first solver, gives the shard) | 11,082,423 | 2,587 bytes | 258,700 ugnot |
-| glass | a wrong whisper, `n` at the shut door, `read` | 7,638,644 to 8,230,569 | 0 | 0 |
-| archive | `talk to archivist`, a wrong answer, `n` at the shut door | 8,015,160 to 8,880,401 | 0 | 0 |
-| archive | first right answer | 9,865,157 | 449 bytes | 44,900 ugnot |
-| archive | third right answer (gives the card) | 12,001,493 | 1,416 bytes | 141,600 ugnot |
-| lightwell | `hold lens in light` (gives the page) | 12,957,437 | 1,844 bytes | 184,400 ugnot |
-| bindery | `bind page` (gives the index) | 14,223,946 | 1,858 bytes | 185,800 ugnot |
-| bindery | `read index` | 9,570,157 to 9,894,485 | 0 | 0 |
-| vault | `present`, first seal, wakes stone 1 | 14,433,144 | 1,744 bytes | 174,400 ugnot |
-| vault | `present`, second seal, wakes stone 2 | 14,565,890 | 1,055 bytes | 105,500 ugnot |
-| vault | `present`, second seal, stone already awake | 11,982,879 | 987 bytes | 98,700 ugnot |
-| vault | `present`, third seal, wakes stone 3, solves the room | 15,379,771 | 1,426 bytes | 142,600 ugnot |
-| vault | `present` refused, `read`, `read seals` | 7,989,738 to 10,065,440 | 0 | 0 |
-| moves | walking into an arc room (18 measured) | 8,587,318 to 12,542,814 | up to 303 bytes | up to 30,300 ugnot |
+| glass | `whisper <first> <second>` (first solver, gives the shard) | 11,071,975 | 2,587 bytes | 258,700 ugnot |
+| glass | a wrong whisper, `n` at the shut door, `read` | 7,625,416 to 8,220,121 | 0 | 0 |
+| archive | `talk to archivist`, a wrong answer, `n` at the shut door | 8,009,089 to 8,880,224 | 0 | 0 |
+| archive | first right answer | 9,837,748 | 449 bytes | 44,900 ugnot |
+| archive | third right answer (gives the card) | 12,006,400 | 1,416 bytes | 141,600 ugnot |
+| lightwell | `hold lens in light` (gives the page) | 12,957,183 | 1,844 bytes | 184,400 ugnot |
+| bindery | `bind page` (gives the index) | 14,223,692 | 1,858 bytes | 185,800 ugnot |
+| bindery | `read index` | 9,556,929 to 9,894,231 | 0 | 0 |
+| vault | `present`, first seal, wakes stone 1 | 14,432,890 | 1,744 bytes | 174,400 ugnot |
+| vault | `present`, first seal, stone already awake | 11,685,471 | 1,357 bytes | 135,700 ugnot |
+| vault | `present`, second seal, wakes stone 2 | 14,565,952 | 1,055 bytes | 105,500 ugnot |
+| vault | `present`, second seal, stone already awake | 11,981,047 | 987 bytes | 98,700 ugnot |
+| vault | `present`, third seal, wakes stone 3, solves the room | 15,376,250 | 1,426 bytes | 142,600 ugnot |
+| vault | `present` refused, `read`, `read seals` | 7,989,769 to 10,065,471 | 0 | 0 |
+| moves | walking into an arc room (18 measured) | 8,587,064 to 12,542,560 | up to 303 bytes | up to 30,300 ugnot |
 
-In all, 118 visitor transactions went through, counting joins, the Star
-Chart and the stalls. The most gas any of them used was 15,379,771 (the
-third seal), and the most deposit was 258,700 ugnot (the Glass Room's first
-solve). Both are under the client's 20M-gas and 0.3-GNOT prompts. Another 18
-transactions failed with `insufficient funds`: the script pays a flat 1 GNOT
-gas fee per transaction, and wren ran out partway through. They were sent
-again after wren was funded once more, and the table counts them only once.
+In all, 118 visitor transactions went through and none failed, counting
+joins, the Star Chart and the stalls. The most gas any of them used was
+15,376,250 (the third seal), and the most deposit was 258,700 ugnot (the
+Glass Room's first solve): under 20M gas, and under the 0.3 GNOT of
+deposit at which the client asks the player first. Three commands used over 15M gas: the third seal, the
+observatory's `dial` (15,265,625) and a walk up into the library
+(15,313,261).
 
-The second and third seals were opened on the local chain with four stalls,
+The second and third seals were opened on the same chain with four stalls,
 deployed for the measurement only. A fresh key deployed them under its own
 address namespace (`gno.land/r/<address>/stallN/v1`) from
 `fixtures/outsider`, with the owner set to that key. test1 listed them, and
-the key dug them in from the portal hall. Each stall's deploy used 29,439,000 to
-31,288,320 gas and 13,203 to 13,240 bytes.
+the key dug them in from the portal hall. Each stall's deploy used
+29,439,031 to 31,288,351 gas and 13,203 to 13,240 bytes.
 
-vm/qeval on the same chain returned `First(address)` for any address, and
-also returned the Archivist's unexported `asked` and `question`. So a code
-reader can skip the walk to the questions. The questions are a walk for
-players, not a secret. Nothing returns the Glass Room's second word.
+vm/qeval on the same chain returned `First` for any address, and also
+returned the Archivist's unexported `asked` and `question`, answers
+included. So a code reader can get the answers without the walk: the
+questions are a walk for players, not a secret. Nothing returns the Glass
+Room's second word.
 
 ## Against Onyx
 
@@ -212,7 +215,8 @@ The five rooms and the fixtures were copied outside the repository. Each
 copy ran `gno mod download -remote-overrides
 gno.land=https://rpc.onyx.testnets.gno.land:443`, which fetched the kit,
 templates, kittest, world and launch rooms that Onyx runs. `gno test` and
-`gno lint` then passed on every package (gno v1.8.1, 14 December 2026).
+`gno lint` then passed on every package (gno v1.8.1, 14 December 2026). The
+code ran in gno v1.8.1's VM on this machine, not on an Onyx node.
 
 ## Limits
 
