@@ -1,6 +1,6 @@
 # Typed reads in the world
 
-Branch `wip/world-reads`. This change reopens the frozen world (`gno/r/nym-warren001/world/v1`, commit `ed27917` on `main`) to add four read functions. It is meant to be merged only if everything below holds on the day of the mainnet submit. Nothing here has run on Onyx or mainnet.
+Branch `wip/world-reads`. This change reopens the frozen world (`gno/r/nym-warren001/world/v1`, last changed in the freeze pass `ed27917`) to add four read functions. It is meant to be merged only if everything below holds on the day of the mainnet submit. Nothing here has run on Onyx or mainnet.
 
 ## What changed
 
@@ -13,11 +13,11 @@ func NameOf(addr address) string                     // the name addr plays unde
 func SolvesOf(addr address) int                      // how many rooms addr has solved, 0 if it has not joined
 ```
 
-The diff is 70 lines in `reads.gno`, 38 of them code, plus a new test, `typed_test.gno` (123 lines). Nothing else in the world changed: no new state, no new type, no change to any existing function, and nothing that calls room code. The 28 gas goldens that moved are listed below.
+The diff is 69 added lines in `reads.gno` (38 of them code) and one comment line reworded there, plus a new test, `typed_test.gno` (123 lines). Nothing else in the world changed: no new state, no new type, no change to any existing function, and nothing that calls room code. The 28 gas goldens that moved are listed below.
 
 How they behave:
 
-- **Exact.** A path must match a room's path byte for byte, and an issuer must match an item's issuer the same way. There is no prefix, case or trailing-byte slack, and the test tries each of those. A slug is looked up only if it is no longer than `MaxSlug` (24 bytes), since no slug is longer. A slug names whichever room took it first. The launch rooms' slugs are reserved (`slugOf` in `build.gno`), and for any other room a gate should pass the path.
+- **Exact.** A path must match a room's path byte for byte, and an issuer must match an item's issuer the same way. There is no prefix, case or trailing-byte slack, and the test tries each of those. A room string is looked up as a slug only if it is at most `MaxSlug` (24) bytes long, since no slug is longer. A slug names whichever room took it first. The launch rooms' slugs are reserved (`slugOf` in `build.gno`), and for any other room a gate should pass the path.
 - **An empty issuer matches nothing.** The world stamps each item with the path of the room that minted it, and that stamp is the only part of an item that another realm cannot copy. So `Holds(addr, "", "lens")` is false even when `addr` holds a lens. An empty kind matches any kind from that issuer.
 - **Holds is possession, Solved is history.** Items can be given away, so `Holds` says what the account holds now. `Solved` says what it did.
 - **Leave forgets.** An account that leaves is a stranger to all four reads. If it joins again, it has solved nothing, as the world itself treats it.
@@ -27,7 +27,7 @@ The research prototype had a fifth read, `PlayersJSON(shelf, after)`, a paged li
 
 ## Why
 
-Another realm, or a room's handler, could already learn what a player did, but only by parsing `PlayerJSON`. The research measured that route (an adapter realm) at 9M to 53M gas per check, growing with the player's record (`tmp/research/w2out/verify_rooms-b.json`, C12). The core-engineer judge called native reads "the right design at 4.7 to 5.1M gas a check". All three judges said not to reopen the world if doing so delays the submit (`judge_*.json`, C12). The owner decided to build them anyway. This branch is that build, kept as small as the four reads allow, and verified as the frozen world was.
+Another realm, or a room's handler, could already learn what a player did, but only by parsing `PlayerJSON`. The research measured that route (an adapter realm) at 9M to 53M gas per check, growing with the player's record (`tmp/research/w2out/verify_rooms-b.json`, C12). The core-engineer judge called native reads "the right design at 4.7 to 5.1M gas a check". All three judges advised against reopening the world before the submit (`judge_*.json`, C12). The owner decided to build them anyway. This branch is that build, kept as small as the four reads allow, and verified as the frozen world was.
 
 Use from another realm:
 
@@ -64,7 +64,7 @@ All figures are from local gnodev v1.8.1 chains. Gas is gas used. Prices are 1 u
 
 That is 0.14% (`answer star`) to 0.31% (`@whoami`) of a command. The web client asks for the simulated gas × 1.2 + 500k (README, Costs), so a command's fee goes up about 23.5 ugnot (0.0000235 GNOT). A whole Star Chart is 18 transactions (README), so it costs about 0.0004 GNOT more.
 
-On a seeded chain the same comparison gave +5,751 and +26,005 gas for two players. The seeded players' addresses are random on each chain, so a player's neighbours on its index shelf differ, and with them the steps of the binary search. Only the unseeded comparison above isolates the change.
+On a seeded chain the same comparison gave +5,751 and +26,005 gas for two players. The seeded players' addresses are random on each chain, so the two chains' player indexes differ; that is probably the cause, but it was not traced. The unseeded comparison above, with one fixed key on both chains, is the one that isolates the change.
 
 Admin calls in the launch cost 19,580 to 36,467 gas more each. Each launch room's deployment costs 83,813 more, because its `init` calls the world.
 
@@ -108,7 +108,7 @@ The goldens were regenerated with `gno test -update-golden-tests` on `p/nym-warr
 | `render_base`, `render_ghost`, `render_home`, `render_lost` | +285,513 each | world 749,560 → 749,561 B (+1) |
 | `attack_grind` / `attack_spread` | +3,114 / +3,162 | unchanged |
 
-That makes 26 worldgas goldens and 2 attack-suite goldens. Filetests do not count gas as a chain does, so these are smaller than the 19,580 measured on chain. The cause of the +1 B in the four render goldens was not traced. It is 1 B in 749,560, in filetests that build a large world. No transaction on chain stored a different number of bytes.
+That makes 26 worldgas goldens and 2 attack-suite goldens. Filetests do not count gas as a chain does, so these are smaller than the 19,580 measured on chain. The cause of the +1 B in the four render goldens was not traced. It is 1 B in 749,560, in filetests that build a large world. No transaction measured on chain stored a different number of bytes.
 
 ## Verified
 
@@ -122,14 +122,14 @@ All on this branch, on local chains:
 
 ## Never run on a public chain
 
-- **The typed reads have never run on Onyx or mainnet.** Onyx's world is commit `3b45dfc` and has none of the four functions. A package cannot be replaced at its path, so they can never run there. The only public run before mainnet would be the whole tree at new paths.
+- **The typed reads have never run on Onyx or mainnet.** Onyx's world is commit `3b45dfc` and has none of the four functions. A package cannot be replaced at its path, so they can never run there. They could run on Onyx only in a new package at another path: this world compiles against Onyx's packages and passes its read tests there (above), but it has not been deployed anywhere public.
 - The tree they extend, the freeze pass `ed27917`, has not run on a public chain either (README, Launch transactions). This change adds to that gap; it does not create it.
 - A realm calling the reads in a transaction, and a room's handler calling them during a command, were measured on local gnodev only. The figure that Onyx matches gnodev gas within a few percent is the README's (Costs), not measured here.
 - Session keys play no part in the reads, and no session-signed command that reaches a room calling them was run.
 
 ## The objections that remain
 
-- **The submit waits for this.** The judges' condition was "only if it does not delay the mainnet submit". Merging means the 13 packages go in from a tree that is not the one the README, the BUIDL text and the nightly smoke report describe.
+- **The submit waits for this.** Two judges listed the world patch as backfiring if it delays the mainnet submit, and the third ruled it out before the submit. Merging means the 13 packages go in from a tree that is not the one the README, the BUIDL text and the nightly smoke report describe.
 - **Mainnet runs a world that never ran on Onyx.** That was already true of `ed27917`. With this change it is also true of four exported functions that no reviewer has seen on a public chain.
 - **Every player pays for them.** The cost is 19,580 gas a command, whether or not anything ever calls the reads. The red team expected nobody to import them by 21 December.
 - **Documents go stale.** If this is merged, the README's launch and storage figures change (above). This branch adds the four reads to design-core §9.5 and changes no other document.
