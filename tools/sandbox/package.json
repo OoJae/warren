@@ -6,7 +6,7 @@
   "description": "A throwaway public chain for Warren: gnodev with the Warren launched, behind a JSON-RPC filter, with a faucet, a lister and a nightly reset. Not an npm workspace: it has no dependencies of its own, and its tests and checks use the repository root's tooling.",
   "license": "MIT",
   "engines": {
-    "node": ">=24"
+    "node": ">=24.2"
   },
   "scripts": {
     "start": "node sandbox.ts",
