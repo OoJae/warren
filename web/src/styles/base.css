@@ -414,6 +414,7 @@ b {
 
 .btn-gold:hover:not(:disabled) {
   background: var(--white);
+  color: var(--ink); /* a link's hover colour (a:hover) is this same white */
 }
 
 .btn-gold:active:not(:disabled) {
