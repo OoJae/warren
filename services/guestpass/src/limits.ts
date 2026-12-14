@@ -46,9 +46,14 @@ export function refusal(rec: ClientRecord | undefined, nowMs: number, perClientS
   if (hasLivePass) return { code: "has-pass", message: "This connection already holds a guest pass. Return it first, or let it expire.", retryAfterSec: 60 };
   if (rec && nowMs - rec.lastIssue < perClientSec * 1000) {
     const wait = Math.ceil((rec.lastIssue + perClientSec * 1000 - nowMs) / 1000);
-    return { code: "rate-limited", message: `One guest pass per connection every ${String(Math.round(perClientSec / 3600))} h. Try again later.`, retryAfterSec: wait };
+    return { code: "rate-limited", message: `One guest pass per connection every ${span(perClientSec)}. Try again later.`, retryAfterSec: wait };
   }
   return null;
+}
+
+/** "6 h", "10 min". */
+function span(sec: number): string {
+  return sec >= 3600 ? `${String(Math.round(sec / 3600))} h` : `${String(Math.max(1, Math.round(sec / 60)))} min`;
 }
 
 /** The UTC day of a time, "2026-12-14". */

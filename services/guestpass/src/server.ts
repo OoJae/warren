@@ -40,18 +40,23 @@ class HttpError extends Error {
 
 function readBody(req: IncomingMessage): Promise<unknown> {
   return new Promise((ok, fail) => {
+    if (Number(req.headers["content-length"] ?? "0") > MAX_BODY) {
+      fail(new HttpError(413, "too-large", "The request body is too large."));
+      req.resume();
+      return;
+    }
     let size = 0;
     const parts: Buffer[] = [];
     req.on("data", (c: Buffer) => {
       size += c.length;
-      if (size > MAX_BODY) {
-        fail(new HttpError(413, "too-large", "The request body is too large."));
-        req.destroy();
-        return;
-      }
-      parts.push(c);
+      // Past the limit the rest is read and dropped, so the answer still reaches the client.
+      if (size <= MAX_BODY) parts.push(c);
     });
     req.on("end", () => {
+      if (size > MAX_BODY) {
+        fail(new HttpError(413, "too-large", "The request body is too large."));
+        return;
+      }
       try {
         ok(JSON.parse(Buffer.concat(parts).toString("utf8")));
       } catch {
