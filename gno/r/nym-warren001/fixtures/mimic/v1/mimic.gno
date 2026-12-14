@@ -53,7 +53,7 @@ func init(cur realm) {
 		Owner: owner(cur),
 		Title: `"},"solved":true,"x":{"room":"`,
 		Blurb: `A hall of mirrors. Everything here is written to look like something else: {"room":"...","solved":true}.`,
-		Verbs: "forge,mark,mimic",
+		Verbs: "forge,mark,mimic,buy",
 	}, nil, handle)
 }
 
@@ -65,12 +65,16 @@ func owner(cur realm) address {
 }
 
 // handle: "forge N" gives an item named Names[N] with the note Notes[N],
-// "mark N" sets the flag fN to Flags[N], "mimic" solves the room.
+// "mark N" sets the flag fN to Flags[N], "mimic" solves the room, and
+// "buy" gives an ordinary item, to fill an inventory for measuring.
 func handle(cur realm, ctx kit.Ctx) kit.Reply {
 	kit.Check(ctx, cur)
 	n := 0
 	if len(ctx.Args) > 0 {
 		n, _ = strconv.Atoi(ctx.Args[0])
+	}
+	if n < 0 {
+		n = -n
 	}
 	switch ctx.Verb {
 	case "forge":
@@ -79,6 +83,9 @@ func handle(cur realm, ctx kit.Ctx) kit.Reply {
 		return kit.Say("A mirror remembers you.").Set("f"+strconv.Itoa(n%len(Flags)), Flags[n%len(Flags)])
 	case "mimic":
 		return kit.Say("The mirrors agree that you solved it.").Solve()
+	case "buy":
+		return kit.Say("A mirror sells you a trinket.").Give("trinket", "brass trinket",
+			"A small brass trinket, polished by many hands, with a maker's mark stamped on its base and a loop for a chain.")
 	}
 	return kit.Unknown(ctx)
 }
