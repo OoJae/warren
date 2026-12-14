@@ -33,6 +33,21 @@ function noscriptLink(env: Record<string, string>, dev: boolean): Plugin {
 }
 
 /**
+ * The social card's address. Link previews want an absolute og:image, so a
+ * build that names where it is hosted (VITE_WARREN_SITE_URL) gets one, with
+ * og:url beside it; without it the card stays a path on whatever host serves it.
+ */
+function siteUrl(env: Record<string, string>): Plugin {
+  const site = (env["VITE_WARREN_SITE_URL"] ?? "").replace(/\/+$/u, "");
+  return {
+    name: "warren-site-url",
+    transformIndexHtml: (html) => site === "" ? html : html
+      .replace('content="/brand/social.png"', `content="${site}/brand/social.png"`)
+      .replace('<meta property="og:type"', `<meta property="og:url" content="${site}/" />\n    <meta property="og:type"`),
+  };
+}
+
+/**
  * The Content-Security-Policy (docs/design-web.md §3.12). Production builds
  * carry it as a <meta>, and emit `_headers` (Netlify / Cloudflare Pages
  * format) with it as a header plus what a <meta> cannot say: frame-ancestors,
@@ -95,6 +110,10 @@ function checkEnv(env: Record<string, string>, build: boolean): void {
   if (env["VITE_WARREN_NETWORK"] === "sandbox" && !/^https?:\/\/[^/@\s]+(?:\/\S*)?$/.test(env["VITE_RPC_URL"] ?? "")) {
     throw new Error("VITE_RPC_URL is required for a sandbox build: the sandbox's address, as in `VITE_WARREN_NETWORK=sandbox VITE_RPC_URL=https://sandbox.example npm run build` (web/README.md, \"Build for the sandbox\")");
   }
+  const site = env["VITE_WARREN_SITE_URL"] ?? "";
+  if (site !== "" && !/^https:\/\/[^/@\s"]+\/?$/.test(site)) {
+    throw new Error(`VITE_WARREN_SITE_URL must be an https origin, as in https://warren.example, not ${site}`);
+  }
   const twin = env["VITE_WARREN_TWIN_URL"] ?? "";
   if (twin !== "" && !/^https?:\/\/[^/@\s]+(?:\/\S*)?$/.test(twin)) {
     throw new Error(`VITE_WARREN_TWIN_URL must be an absolute http(s) address, not ${twin}`);
@@ -106,7 +125,7 @@ export default defineConfig(({ mode, command }) => {
   checkEnv(env, command === "build");
   const { headers } = policies(env);
   return {
-    plugins: [react(), csp(env), noscriptLink(env, command === "serve")],
+    plugins: [react(), csp(env), noscriptLink(env, command === "serve"), siteUrl(env)],
     // The signer's chain libraries (loaded only when a visitor starts to play)
     // import Node's `crypto` for one function and read `global`
     // (docs/design-web.md §3.2, §4.1).
