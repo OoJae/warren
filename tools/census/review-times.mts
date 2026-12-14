@@ -4,7 +4,7 @@
 // names it; the enable message carries pkg_height, the height of the deploy,
 // so the wait is the time between the two blocks. Read-only: GraphQL only.
 //
-//   node tools/census/review-times.mts [mainnet|onyx|<indexer url>] [--since <YYYY-MM-DD>]
+//   node tools/census/review-times.mts [mainnet|onyx|<indexer url>] [--since <YYYY-MM-DD>] [--window <blocks>]
 //
 // It prints one JSON object: every enable since the date with its wait, the
 // waits summarised (percentiles, and how many fell in each hour), each
@@ -21,7 +21,7 @@ function arg(name: string, fallback: string): string {
 }
 
 const net = process.argv[2] !== undefined && !process.argv[2].startsWith("--") ? process.argv[2] : "mainnet";
-const ix = indexer(net);
+const ix = indexer(net, { window: Number(arg("--window", "10000")) });
 const since = arg("--since", "1970-01-01");
 if (!/^\d{4}-\d{2}-\d{2}$/.test(since)) throw new Error("--since takes a date, YYYY-MM-DD");
 const sinceMs = Date.parse(`${since}T00:00:00Z`);
