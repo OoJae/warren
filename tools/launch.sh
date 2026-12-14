@@ -126,9 +126,14 @@ if [ -z "${WARREN_LAUNCH_ATTEMPT:-}" ]; then
   if [ "$ATTEMPTS" -gt 1 ]; then
     n=1
     while :; do
+      # Each run in a process group of its own (set -m), so that stopping
+      # this script stops the run and whatever it is running (deploy.sh,
+      # gnokey), and nothing of it carries on unseen.
+      set -m
       WARREN_LAUNCH_ATTEMPT=$n bash "$0" ${ARGS[@]+"${ARGS[@]}"} &
       child=$!
-      trap 'kill -TERM "$child" 2>/dev/null || true; exit 143' TERM INT
+      set +m
+      trap 'kill -TERM -- "-$child" 2>/dev/null || true; exit 143' TERM INT
       rc=0
       wait "$child" || rc=$?
       trap - TERM INT
