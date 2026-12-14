@@ -33,7 +33,7 @@ The room's code runs only while the room is **listed** and only for a non-nil fu
 | `look` (no object), arrival | World. Then `describe`, if set. |
 | `examine X` | World if X is an item in the player's hands or on the floor. Otherwise `handle`. |
 | `take X` | World if X is on the floor and the command has no "from". Otherwise `handle`. |
-| `go X` | `handle` first if `Verbs` includes `go`, else the world. |
+| `go X` | `handle`, if `Verbs` includes `go`; else the world. A room that declares `go` answers **every** move: it must return `.Go(exit)` for the exits it lets through (`templates.Walk` does), and `kit.Unknown` reads as "You can't go that way." |
 | `say`, `emote`, `who`, `inventory`, `drop`, `give`, `home`, `help`, `@...` | World only. |
 | anything else | `handle`. |
 
