@@ -5,7 +5,8 @@ name: ci
 #   toolchain  gno, gnokey and gnodev built from the gno tag Warren targets
 #              (tools/ci/gno-toolchain.sh), cached; the gno and e2e jobs
 #              restore that cache
-#   gno        gno test, gno lint and gno fmt over gno/
+#   gno        gno test (each package in its own process), gno lint and
+#              gno fmt over gno/
 #   tiles      the generated sprite tables are current
 #   web        build, unit tests and lint of both npm workspaces
 #   e2e        the launch rehearsal (tools/launch.sh stopped three times and
@@ -99,9 +100,10 @@ jobs:
 
       - run: gno version
 
+      # Each package in a gno process of its own, so that no package's tests
+      # see realms another package's tests imported (tools/ci/gno-test.sh).
       - name: gno test
-        working-directory: gno
-        run: gno test ./p/nym-warren001/... ./r/nym-warren001/...
+        run: tools/ci/gno-test.sh
 
       - name: gno lint
         if: ${{ !cancelled() && steps.gno.outcome == 'success' }}
