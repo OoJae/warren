@@ -163,6 +163,11 @@ b {
   color: var(--parch);
   text-transform: none;
   white-space: nowrap;
+  text-underline-offset: 2px;
+}
+
+.net-code:hover {
+  color: var(--white);
 }
 
 .counts {
@@ -2267,6 +2272,22 @@ b {
   }
 }
 
+/* the Onyx commit under the network's name below 1024 px, so the Play button
+   keeps its room on a tablet (768 px) and a small phone (360 px) */
+@media (max-width: 1023px) {
+  .net:has(.net-code) {
+    display: inline-grid;
+    grid-template-columns: auto 1fr;
+    justify-items: start;
+    column-gap: 6px;
+    padding: 1px 8px;
+    line-height: 1.25;
+  }
+  .net-code {
+    grid-column: 1 / -1;
+  }
+}
+
 @media (max-width: 767px) {
   .topbar {
     gap: 10px;
@@ -2290,18 +2311,6 @@ b {
   }
   .net {
     margin-right: auto;
-  }
-  /* the Onyx commit under the network's short name, so the Play button keeps its room at 360 px */
-  .net:has(.net-code) {
-    display: inline-grid;
-    grid-template-columns: auto 1fr;
-    justify-items: start;
-    column-gap: 6px;
-    padding: 1px 8px;
-    line-height: 1.25;
-  }
-  .net-code {
-    grid-column: 1 / -1;
   }
   .settings {
     display: none;

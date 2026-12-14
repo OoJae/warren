@@ -78,15 +78,21 @@ test("the testnet builds: the join hint says free, and only the Onyx build names
   await page.goto("/room/commons?net=onyx");
   await expect(page.locator(".ln-hint").filter({ hasText: "You're a ghost" })).toContainText("Type play to join (testnet, free).");
   await expect(page.locator(".net-code")).toHaveText("code 3b45dfc");
+  // a touch screen shows no title, so the label links to why
+  await expect(page.locator(".net-code")).toHaveAttribute("href", /#launch-transactions$/);
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Play in the Warren" }).getByText("Play free on the testnet")).toHaveCount(0);
   await page.keyboard.press("Escape");
-  // and on a small phone, where the top bar keeps only the network's short name, and the Play button its room
-  await page.setViewportSize({ width: 360, height: 740 });
-  await expect(page.locator(".net-short")).toBeVisible();
-  await expect(page.locator(".net-code")).toBeVisible();
-  const play = await page.getByRole("button", { name: "Play", exact: true }).boundingBox();
-  expect(play ? play.x + play.width : Infinity).toBeLessThanOrEqual(360);
+  // the label never pushes the Play button off the top bar: on a small phone (the network's short
+  // name), a tablet held upright, and the narrowest desktop layout
+  for (const [width, short] of [[360, true], [768, false], [800, false], [1024, false]] as const) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(page.locator(short ? ".net-short" : ".net-long"), String(width)).toBeVisible();
+    await expect(page.locator(".net-code"), String(width)).toBeVisible();
+    const play = await page.getByRole("button", { name: "Play", exact: true }).boundingBox();
+    expect(play ? play.x + play.width : Infinity, String(width)).toBeLessThanOrEqual(width);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), String(width)).toBeLessThanOrEqual(width);
+  }
 });
 
 test("the Threshold, built into the world, has no code check and reads no package files", async ({ page }) => {

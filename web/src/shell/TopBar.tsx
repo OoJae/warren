@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { network } from "../config/networks.ts";
-import { codeCommit } from "../config/site.ts";
+import { CODE_COMMIT_WHY, codeCommit } from "../config/site.ts";
 import { usePlay } from "../session/store.ts";
 import { useSettings } from "../session/settings.ts";
 import { useBurnerHint } from "../session/burnerHint.ts";
@@ -49,8 +49,12 @@ export function TopBar(): ReactNode {
         <span className="net-dot" aria-hidden="true" />
         <span className="net-long">{network.label}</span>
         <span className="net-short">{network.shortLabel}</span>
-        {/* the world here runs older code than this repository's (README, "Launch transactions") */}
-        {commit !== null ? <span className="net-code" title={`The world on ${network.label} runs the code of commit ${commit}`}>code {commit}</span> : null}
+        {/* the world here runs older code than this repository's: a link, since a touch screen shows no title */}
+        {commit !== null ? (
+          <a className="net-code" href={CODE_COMMIT_WHY} target="_blank" rel="noopener noreferrer" title={`The world on ${network.label} runs the code of commit ${commit}: why, in the README`}>
+            code {commit}
+          </a>
+        ) : null}
       </span>
       {world ? (
         <p className="counts" aria-label="The world right now">

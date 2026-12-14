@@ -12,6 +12,9 @@ import { type Network, network } from "./networks.ts";
  */
 export const ONYX_COMMIT = "3b45dfc";
 
+/** Where the repository says why (README, "Launch transactions"); the top bar links its commit there. */
+export const CODE_COMMIT_WHY = "https://github.com/OoJae/warren#launch-transactions";
+
 /** The commit the world on `net` runs when it is not this repository's code; null otherwise. */
 export function codeCommit(net: Network = network): string | null {
   return net.key === "onyx" ? ONYX_COMMIT : null;
