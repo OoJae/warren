@@ -53,7 +53,7 @@ function encode(m: PoolMsg): { type_url: string; value: Uint8Array } {
   return { type_url: m.type, value: MsgRevokeAllSessions.encode({ creator: m.value.creator }).finish() };
 }
 
-interface Unsigned {
+export interface Unsigned {
   readonly msgs: readonly PoolMsg[];
   readonly gasWanted: bigint;
   readonly feeUgnot: bigint;
@@ -72,13 +72,27 @@ function signDoc(tx: Unsigned, chainId: string, accountNumber: string, sequence:
   return new TextEncoder().encode(encodeCharacterSet(sortedJsonStringify(doc)));
 }
 
-function encodeTx(tx: Unsigned, pub: Uint8Array, signature: Uint8Array): Uint8Array {
+function encodeTx(tx: Unsigned, pub: Uint8Array, signature: Uint8Array, sessionAddr = ""): Uint8Array {
   return Tx.encode({
     messages: tx.msgs.map(encode),
     fee: { gas_wanted: tx.gasWanted, gas_fee: `${tx.feeUgnot.toString()}ugnot` },
-    signatures: [{ pub_key: { type_url: PUBKEY_SECP256K1, value: PubKeySecp256k1.encode({ key: pub }).finish() }, signature, session_addr: "" }],
+    signatures: [{ pub_key: { type_url: PUBKEY_SECP256K1, value: PubKeySecp256k1.encode({ key: pub }).finish() }, signature, session_addr: sessionAddr }],
     memo: tx.memo,
   }).finish();
+}
+
+/**
+ * Signs any of these messages by hand, with a given account number and
+ * sequence, and (for a session key) its session address: what a pass
+ * holder who skips every client check can send. The tests use it to show
+ * what the chain itself refuses.
+ */
+export function signRaw(
+  tx: Unsigned, key: { readonly priv: Uint8Array; readonly pub: Uint8Array }, chainId: string,
+  acct: { readonly accountNumber: string; readonly sequence: string }, sessionAddr = "",
+): Uint8Array {
+  const sig = secp256k1.sign(signDoc(tx, chainId, acct.accountNumber, acct.sequence), key.priv, { prehash: true, lowS: true, format: "compact" });
+  return encodeTx(tx, key.pub, sig, sessionAddr);
 }
 
 /** The most one pool transaction may pay in fees: 0.2 GNOT (a lease is about 0.015). */
@@ -133,9 +147,7 @@ export function poolSigner(rpc: Rpc, chainId: string, key: KeyPair): PoolSigner 
     if (fee > POOL_FEE_CEILING) {
       throw new WarrenTxError({ code: "price-spike", action: "retry", message: `A pool transaction would pay ${fee.toString()} ugnot in fees; refused.`, detail: `fee=${fee.toString()}` });
     }
-    const tx: Unsigned = { msgs, gasWanted, feeUgnot: fee, memo };
-    const sig = secp256k1.sign(signDoc(tx, chainId, a.accountNumber, a.sequence), key.priv, { prehash: true, lowS: true, format: "compact" });
-    return broadcast(rpc, encodeTx(tx, key.pub, sig));
+    return broadcast(rpc, signRaw({ msgs, gasWanted, feeUgnot: fee, memo }, key, chainId, a));
   }
 
   async function send(msgs: readonly PoolMsg[], memo: string): Promise<TxOutcome> {

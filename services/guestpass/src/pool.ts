@@ -425,7 +425,7 @@ export class Pool {
     const lease: Lease = {
       id: randomBytes(12).toString("hex"), source: req.source, client: req.client, session, sessionPub: Buffer.from(req.pub).toString("base64"),
       returnTokenHash: returnToken === "" ? "" : sha256hex(returnToken), name, kind: this.cfg.kind, cap: this.cfg.capUgnot.toString(),
-      grantHeight: out.height, expiresAt,
+      grantHeight: out.height, grantTx: out.hash, expiresAt,
     };
     await this.locked(async () => {
       slot.status = "leased";
@@ -522,7 +522,12 @@ export class Pool {
       if (sessions.length > 0) msgs.push(revokeAllMsg(slot.address));
       if (player !== null) msgs.push(callMessage(slot.address, this.chain.world, "Leave", []));
       let height = (await this.chain.status()).height;
-      if (msgs.length > 0) height = (await this.sendFor(slot, msgs, "end")).height;
+      let endTx = "";
+      if (msgs.length > 0) {
+        const out = await this.sendFor(slot, msgs, "end");
+        height = out.height;
+        endTx = out.hash;
+      }
       const left = await this.chain.sessions(slot.address);
       if (left.length > 0) throw new Error(`${String(left.length)} sessions remain after the release`);
       const bal = await this.chain.balance(slot.address);
@@ -533,7 +538,7 @@ export class Pool {
         if (lease || slot.cycleStart !== null) {
           closed = {
             id: lease?.id ?? "", account: slot.address, name: lease?.name ?? slot.name, kind: lease?.kind ?? this.cfg.kind, source: lease?.source ?? "dispenser",
-            grantHeight: lease?.grantHeight ?? 0, endHeight: height, reason, burn: burn.toString(), spendUsed: spend?.toString() ?? "", endedAt: new Date(this.clock()).toISOString(),
+            grantHeight: lease?.grantHeight ?? 0, grantTx: lease?.grantTx ?? "", endHeight: height, endTx, reason, burn: burn.toString(), spendUsed: spend?.toString() ?? "", endedAt: new Date(this.clock()).toISOString(),
           };
           this.state.closed.push(closed);
           const d = this.day();

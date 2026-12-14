@@ -40,6 +40,8 @@ export interface Lease {
   readonly kind: PassKind;
   readonly cap: string;
   readonly grantHeight: number;
+  /** the hash of the transaction that granted the session (base64) */
+  readonly grantTx: string;
   readonly expiresAt: number;
 }
 
@@ -62,7 +64,10 @@ export interface Closed {
   readonly kind: PassKind;
   readonly source: "dispenser" | "minted";
   readonly grantHeight: number;
+  readonly grantTx: string;
   readonly endHeight: number;
+  /** the hash of the transaction that ended it, "" if none was needed */
+  readonly endTx: string;
   readonly reason: string;
   /** what the whole cycle cost the pool: fees plus deposits that did not come back (ugnot) */
   readonly burn: string;
