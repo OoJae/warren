@@ -8,9 +8,9 @@
 // What runs: setup --auto, status, the server over stdio with every tool, a
 // command sent and read back from the chain (signed by the session key, with
 // the deposit cap and the memo), the deposit cap refusing a command, a world
-// refusal, a player that never declared itself refused, the table, and, when
-// gnokey is installed, the operator's printed gnokey commands from Join to
-// revoke.
+// refusal, a player that never declared itself refused, a grant wider than
+// the world realm refused, the table, and, when gnokey is installed, the
+// operator's printed gnokey commands from Join to revoke.
 
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -22,7 +22,7 @@ import { fileURLToPath } from "node:url";
 import { PubKeySecp256k1, Tx } from "@gnolang/tm2-js-client";
 import { decodeTx } from "@warren/feed";
 import {
-  WarrenTxError, callMessage, createRpc, fromBase64, grantMessage, keyFromMnemonic, keySigner, newMnemonic, newSessionKey,
+  WarrenTxError, callMessage, createRpc, fromBase64, grantMessage, keyFromMnemonic, keySigner, newMnemonic, newSessionKey, type AdenaMessage,
 } from "@warren/session-signer";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -46,6 +46,7 @@ const stamp = Date.now().toString(36).slice(-6);
 const NAME = `it${stamp}`;
 const UNDECLARED = `iu${stamp}`;
 const OPERATED = `io${stamp}`;
+const WIDE = `iw${stamp}`;
 
 let dir: string;
 let statePath: string;
@@ -278,6 +279,54 @@ describe("a player that never declared itself", () => {
     } finally {
       await c.close();
     }
+  });
+});
+
+describe("a grant wider than the world realm", () => {
+  it("is refused: status is not ready, and look and do sign nothing", async () => {
+    const path = join(dir, "wide", "state.json");
+    const master = newSessionKey();
+    await fundFromTest1(RPC, master.address, 5_000_000);
+    const { key } = await createState({
+      network: NET, statePath: path, name: WIDE, kind: "llm", model: "integration-test", operator: "warren-mcp tests",
+      spendLimitUgnot: 1_000_000n, spendPeriodSec: 0, expires: "1h", master: master.address, force: false,
+    });
+    // The grant an Adena or gnomcp operator might give: any realm, any message.
+    const narrow = grantMessage({ master: master.address, sessionPub: key.pub, worldPath: NET.world, spendLimitUgnot: 1_000_000n, spendPeriodSec: 0, expiresAt: Math.floor(Date.now() / 1000) + 3600 });
+    if (narrow.type !== "/auth.m_create_session") throw new Error("grantMessage made no grant");
+    const grant: AdenaMessage = { type: narrow.type, value: { ...narrow.value, allow_paths: ["*"] } };
+    const st = await rpc.status();
+    await keySigner(rpc, st.chainId, master).send([
+      callMessage(master.address, NET.world, "Join", [WIDE]),
+      grant,
+      callMessage(master.address, NET.world, "DeclareResident", [key.address, "llm", "integration-test", "warren-mcp tests"]),
+    ], "warren-mcp tests: join, grant any realm, declare");
+    expect((await rpc.session(master.address, key.address))?.allowPaths).toEqual(["*"]);
+
+    const status = await cli(["status", "--state", path]);
+    expect(status.code).toBe(13);
+    expect(status.stdout).toContain("Declared AI resident with this session key: yes");
+    expect(status.stdout).toMatch(/The session cannot go on \(grant-too-wide\): Not signing: the session may call \*/u);
+    expect(status.stdout).toContain("Writes: not ready");
+    const c = await serve(path);
+    try {
+      const before = await commandsOf(WIDE);
+      const r = await c.call("warren_do", { command: "look" });
+      expect(r.isError).toBe(true);
+      expect(r.structuredContent).toMatchObject({ sent: false, code: "grant-too-wide" });
+      expect((await c.call("warren_look")).isError).toBe(true);
+      expect(await commandsOf(WIDE)).toBe(before);
+    } finally {
+      await c.close();
+    }
+  });
+
+  it("setup --auto refuses a node that is not on this machine before it writes a state file", async () => {
+    const path = join(dir, "remote", "state.json");
+    const r = await cli(["setup", "--state", path, "--network", "local", "--rpc", "http://203.0.113.7:26657", "--name", "remote", "--model", "m", "--operator", "o", "--auto"]);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toMatch(/only runs against a local node/u);
+    expect(existsSync(path)).toBe(false);
   });
 });
 

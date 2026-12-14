@@ -4,7 +4,9 @@
 // mapping), in the shape of services/resident's sender:
 //
 //   1. read the session: refuse once it has expired or its allowance can no
-//      longer pay (a StopError);
+//      longer pay, and refuse a grant wider than the one setup prints (any
+//      path but the world realm, no expiry or one past 7 days, or more than
+//      10 GNOT it could spend before it expires), all as a StopError;
 //   2. simulate, unsigned, with a probe the allowance and the fee cap can
 //      pay for. A refusal here (the world's, a room's, the chain's) costs
 //      nothing, and the simulation also gives the world's answer, so a dry
@@ -24,6 +26,8 @@ import {
   type AdenaMessage, type ChainEvent, type GasPrice, type Rpc, type SessionInfo, type UnsignedTx,
 } from "@warren/session-signer";
 
+import { GRANT_CLOCK_SKEW_SEC, GRANT_SPEND_CEILING_UGNOT, MAX_EXPIRES_SEC, grantSpendBound } from "./config.ts";
+
 /** gas wanted = ceil(simulated x 1.2). */
 export function gasFor(simulated: bigint): bigint {
   const g = (simulated * 12n + 9n) / 10n;
@@ -35,7 +39,7 @@ export const PROBE_MAX = 60_000_000n;
 /** Below this the allowance cannot pay for any command (a look is about 6.5M gas). */
 export const PROBE_MIN = 5_000_000n;
 
-export type StopReason = "session-expired" | "session-missing" | "spend-limit" | "not-allowed" | "insufficient-funds" | "wrong-chain";
+export type StopReason = "session-expired" | "session-missing" | "spend-limit" | "not-allowed" | "insufficient-funds" | "wrong-chain" | "grant-too-wide";
 
 /** The session is over or cannot pay: no command can be sent until the operator grants a new one. */
 export class StopError extends Error {
@@ -122,6 +126,30 @@ const STOP_CODES: Readonly<Record<string, StopReason>> = {
   "not-allowed": "not-allowed",
   "insufficient-funds": "insufficient-funds",
 };
+
+/**
+ * Why the server will not sign under this grant, or null. The server signs
+ * only under a grant as narrow as the one setup prints: calls to the world
+ * realm and nothing else, an expiry at most 7 days away, and at most
+ * GRANT_SPEND_CEILING_UGNOT it could spend before then. A wider grant (an
+ * Adena or gnomcp grant with "*", no expiry, a large limit) would leave a
+ * key on disk that could spend that much anywhere if the state file leaked.
+ */
+export function grantProblem(s: SessionInfo, world: string, now: number): string | null {
+  const want = `vm/exec:${world}`;
+  if (s.allowPaths.length !== 1 || s.allowPaths[0] !== want) {
+    return `the session may call ${s.allowPaths.join(", ") || "nothing listed"}; this server signs only under a grant for ${want} alone`;
+  }
+  if (s.expiresAt <= 0) return "the session never expires; this server signs only under a grant that expires within 7 days";
+  if (s.expiresAt > now + MAX_EXPIRES_SEC + GRANT_CLOCK_SKEW_SEC) {
+    return `the session expires at ${new Date(s.expiresAt * 1000).toISOString()}, more than 7 days from now; this server signs only under a grant that expires within 7 days`;
+  }
+  const bound = grantSpendBound(s.spendLimit, s.spendPeriod, s.expiresAt - now);
+  if (bound > GRANT_SPEND_CEILING_UGNOT) {
+    return `the session could spend up to ${bound.toString()} ugnot before it expires; this server signs only under a grant of at most ${GRANT_SPEND_CEILING_UGNOT.toString()} ugnot (${gnot(GRANT_SPEND_CEILING_UGNOT)} GNOT)`;
+  }
+  return null;
+}
 
 /** The StopError a chain refusal means, if it means the session cannot go on. */
 export function stopOf(e: unknown): StopError | null {
@@ -227,6 +255,8 @@ export function sessionSender(o: SenderOptions): Sender {
     if (s.expiresAt > 0 && now >= s.expiresAt) {
       throw new StopError("session-expired", `The session expired at ${new Date(s.expiresAt * 1000).toISOString()}.`);
     }
+    const wide = grantProblem(s, o.world, now);
+    if (wide !== null) throw new StopError("grant-too-wide", `Not signing: ${wide}. Revoke it and grant the one \`warren-mcp setup\` prints.`);
     return { session: s, left: allowanceLeft(s, now), now, height: st.height };
   }
 

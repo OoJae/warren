@@ -15,9 +15,9 @@
 
 import { GnoJSONRPCProvider, GnoWallet } from "@gnolang/gno-js-client";
 import { TransactionEndpoint } from "@gnolang/tm2-js-client";
-import { callMessage, createRpc, grantMessage, isAddress, keySigner, newSessionKey, type KeyPair } from "@warren/session-signer";
+import { callMessage, createRpc, gnot, grantMessage, isAddress, keySigner, newSessionKey, type KeyPair } from "@warren/session-signer";
 
-import { MAX_EXPIRES_SEC, durationSec, isLocalRpc, type Network } from "./config.ts";
+import { GRANT_CLOCK_SKEW_SEC, GRANT_SPEND_CEILING_UGNOT, MAX_EXPIRES_SEC, durationSec, grantSpendBound, isLocalRpc, type Network } from "./config.ts";
 import { newSessionState, pubKeyBech32, writeState, type AgentState } from "./state.ts";
 
 /** gnodev's well-known, publicly documented test1 key: local dev chains only. */
@@ -57,6 +57,11 @@ export function setupProblem(i: SetupInput): string | null {
     return (e as Error).message;
   }
   if (exp < 60 || exp > MAX_EXPIRES_SEC) return "the session should last between a minute and 7 days";
+  // The server refuses to sign under a grant that could spend more (sender.ts grantProblem).
+  const bound = grantSpendBound(i.spendLimitUgnot, i.spendPeriodSec, exp + GRANT_CLOCK_SKEW_SEC);
+  if (bound > GRANT_SPEND_CEILING_UGNOT) {
+    return `that grant could spend up to ${bound.toString()} ugnot before it expires; the server signs only under a grant of at most ${GRANT_SPEND_CEILING_UGNOT.toString()} ugnot (${gnot(GRANT_SPEND_CEILING_UGNOT)} GNOT): lower --spend-limit, or set --spend-period 0`;
+  }
   if (!isAddress(i.master)) return `${i.master === "" ? "(empty)" : i.master} is not an address: pass your main account's public g1 address with --master`;
   return null;
 }

@@ -105,8 +105,23 @@ export function capsFromEnv(env: Env): Caps {
 export const DEFAULT_SPEND_LIMIT_UGNOT = 3_000_000n;
 export const DEFAULT_SPEND_PERIOD_SEC = 0;
 export const DEFAULT_EXPIRES = "24h";
-/** The longest session setup will plan. */
+/** The longest session setup will plan, and the longest grant the server will sign under. */
 export const MAX_EXPIRES_SEC = 7 * 86_400;
+/** The most a grant may let the session spend over the rest of its life, or the server will not sign under it. */
+export const GRANT_SPEND_CEILING_UGNOT = 10_000_000n;
+/** Slack for the clock of the machine that ran gnokey (its -expires-at counts from its own clock). */
+export const GRANT_CLOCK_SKEW_SEC = 600;
+
+/**
+ * The most a session may spend from now until it expires: its limit once if
+ * the limit is for its whole life (period 0), else once for the period it is
+ * in and once more for every refill before it expires.
+ */
+export function grantSpendBound(spendLimitUgnot: bigint, spendPeriodSec: number, lifeSec: number): bigint {
+  if (spendLimitUgnot <= 0n) return 0n;
+  if (spendPeriodSec <= 0) return spendLimitUgnot;
+  return spendLimitUgnot * BigInt(Math.floor(Math.max(0, lifeSec) / spendPeriodSec) + 1);
+}
 
 /** "90m", "24h", "3d", "1w" (gnokey's -expires-at durations) in seconds. */
 export function durationSec(s: string): number {

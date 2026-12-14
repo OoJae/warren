@@ -7,7 +7,7 @@ import { decodeTx } from "@warren/feed";
 import { WarrenTxError, fromBase64, newSessionKey, toBase64, type GasPrice, type Rpc, type SessionInfo, type TxOutcome } from "@warren/session-signer";
 import { describe, expect, it } from "vitest";
 
-import { PROBE_MAX, StopError, gasFor, sessionSender, simulateWithReply, stopOf, type SenderLimits } from "../src/sender.ts";
+import { PROBE_MAX, StopError, gasFor, grantProblem, sessionSender, simulateWithReply, stopOf, type SenderLimits } from "../src/sender.ts";
 
 const WORLD = "gno.land/r/nym-warren001/world/v1";
 const MASTER = "g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5";
@@ -160,6 +160,46 @@ describe("preview", () => {
     const e = await rejection(senderFor(f).preview("look"));
     expect((e as WarrenTxError).code).toBe("not-allowed");
     expect(stopOf(e)?.reason).toBe("not-allowed");
+  });
+});
+
+describe("the grant", () => {
+  const narrow: SessionInfo = {
+    address: "g1wgajj7e2j64zy3j2uq49dq5fw6ad7uhhqj6jn6", master: MASTER, accountNumber: "7", sequence: "3", expiresAt: NOW + 86_400,
+    spendLimit: 3_000_000n, spendPeriod: 0, spendUsed: 0n, spendReset: 0, allowPaths: [`vm/exec:${WORLD}`],
+  };
+  const problem = (o: Partial<SessionInfo>): string | null => grantProblem({ ...narrow, ...o }, WORLD, NOW);
+
+  it("accepts the grant setup prints: the world realm alone, at most 7 days, at most 10 GNOT", () => {
+    expect(problem({})).toBeNull();
+    expect(problem({ expiresAt: NOW + 7 * 86_400 })).toBeNull();
+    // gnokey counts -expires-at from its own clock: a few minutes of skew pass.
+    expect(problem({ expiresAt: NOW + 7 * 86_400 + 300 })).toBeNull();
+    expect(problem({ spendLimit: 10_000_000n })).toBeNull();
+    expect(problem({ spendLimit: 1_000_000n, spendPeriod: 86_400, expiresAt: NOW + 3 * 86_400 })).toBeNull();
+  });
+
+  it("refuses any other path, no expiry or one past 7 days, and more than 10 GNOT over its life", () => {
+    expect(problem({ allowPaths: ["*"] })).toMatch(/may call \*; this server signs only under a grant for vm\/exec:gno\.land\/r\/nym-warren001\/world\/v1 alone/u);
+    expect(problem({ allowPaths: [`vm/exec:${WORLD}`, "bank/send"] })).toMatch(/may call vm\/exec:.*, bank\/send/u);
+    expect(problem({ allowPaths: ["vm/exec:gno.land/r/someone/else"] })).toMatch(/alone/u);
+    expect(problem({ allowPaths: [] })).toMatch(/may call nothing listed/u);
+    expect(problem({ expiresAt: 0 })).toMatch(/never expires/u);
+    expect(problem({ expiresAt: NOW + 30 * 86_400 })).toMatch(/more than 7 days from now/u);
+    expect(problem({ spendLimit: 10_000_001n })).toMatch(/could spend up to 10000001 ugnot before it expires; this server signs only under a grant of at most 10000000 ugnot \(10 GNOT\)/u);
+    // 2 GNOT a day for 7 days refills six or seven times: up to 16 GNOT.
+    expect(problem({ spendLimit: 2_000_000n, spendPeriod: 86_400, expiresAt: NOW + 7 * 86_400 })).toMatch(/could spend up to 16000000 ugnot/u);
+  });
+
+  it("is checked on every read of the session, so status, look and do all refuse before simulating", async () => {
+    for (const session of [{ allowPaths: ["*"] }, { expiresAt: 0 }, { spendLimit: 50_000_000n }]) {
+      const f = fakeNode({ session });
+      const e = await rejection(senderFor(f).preview("look"));
+      expect(stopOf(e)?.reason).toBe("grant-too-wide");
+      expect((e as StopError).message).toMatch(/^Not signing: .* Revoke it and grant the one `warren-mcp setup` prints\.$/u);
+      expect(f.simulated).toHaveLength(0);
+      expect(stopOf(await rejection(senderFor(f).budget()))?.reason).toBe("grant-too-wide");
+    }
   });
 });
 
