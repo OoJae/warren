@@ -66,11 +66,11 @@ launched ([Tests](#tests)).
 | Starts in | the Commons, as a new player | the Library, holding the feather and the lens |
 | Cap (`GUESTPASS_CAP_UGNOT`) | 1.2 GNOT | 0.4 GNOT |
 | Reserve beyond the cap (`GUESTPASS_RESERVE_UGNOT`) | 0.4 GNOT | 1.0 GNOT |
-| Star Chart from the start, measured | 17 commands, 0.840 to 0.910 GNOT of allowance | 5 commands, 0.230 to 0.257 GNOT |
+| Star Chart from the start, measured | 17 commands, 0.839 to 0.910 GNOT of allowance | 5 commands, 0.230 to 0.257 GNOT |
 
 **Why 1.2 GNOT for `full`.** Most of the cost of a Star Chart run is storage
-deposit, not fees. On this tree, the 17-command route used between 0.840 and
-0.910 GNOT of allowance (two suite runs and one probe). The research
+deposit, not fees. On this tree, the 17-command route used between 0.839 and
+0.910 GNOT of allowance (three suite runs and one probe). The research
 verifier's runs used 0.797 (11 commands, the shortest route), 0.928 (16) and
 0.978 (20). On Onyx, with the older world code, the tour's 17 session-key
 commands paid 0.250 GNOT in fees and 0.895 in deposits, 1.145 GNOT in all
@@ -139,7 +139,7 @@ deposits, mostly deposit), and the lend and release fees.
   storage can then keep up to the whole remaining cap in one command. The
   bound is the cap: the session's spend limit covers deposits. Measured with
   the e2e hog room, a hand-signed `hoard` stored about 10 KB (a 1.007 to
-  1.038 GNOT deposit, in two runs) and left the session at 1.205 to 1.241 of
+  1.038 GNOT deposit, in three runs) and left the session at 1.205 to 1.241 of
   its 1.5 GNOT cap. The watcher ends a pass
   as soon as it pays any storage deposit to a realm other than the world
   (`GUESTPASS_FOREIGN_DEPOSIT_UGNOT`, default 0), and bans the client. The
@@ -267,18 +267,18 @@ Every amount is in ugnot (1 GNOT = 1,000,000 ugnot). Durations take `90s`,
 
 ## Costs measured on gnodev
 
-These come from gnodev v1.8.1 on this tree, from two runs of the integration
+These come from gnodev v1.8.1 on this tree, from three runs of the integration
 suite (2026-12-14) and one probe. Numbers vary between runs because the
 world's stored state grows.
 
 | What | Measured |
 | --- | --- |
-| Full pass, Star Chart from the Commons (17 commands) | allowance used 0.840 to 0.910 GNOT (in the suite: fees 0.244, deposits 0.596 to 0.627) |
+| Full pass, Star Chart from the Commons (17 commands) | allowance used 0.839 to 0.910 GNOT (in the suite: fees 0.244, deposits 0.595 to 0.627) |
 | Staged pass, rest of the Star Chart (5 commands) | allowance used 0.230 to 0.257 GNOT |
 | Staging an account (Join and 9 commands by the sponsor key, probe) | 0.786 to 0.842 GNOT in fees and deposits, mostly deposit |
-| Burn per full pass (lend to release, after Leave's refund) | 0.276 to 0.350 GNOT |
+| Burn per full pass (lend to release, after Leave's refund) | 0.269 to 0.350 GNOT |
 | Burn per staged pass, staging included | 0.230 to 0.310 GNOT |
-| Ten full passes at once (170 commands) | all finished in 5.2 to 7.9 s; burn 2.78 to 2.98 GNOT; at most 8.55 GNOT drawn at once; the float fell by exactly the burn |
+| Ten full passes at once (170 commands) | all finished in 5.2 to 8.3 s; burn 2.74 to 2.98 GNOT; at most 8.55 GNOT drawn at once; the float fell by exactly the burn |
 | Most gas in one guest command | 15,971,176 (under the 20M limit) |
 | Most deposit in one guest command | 0.177 GNOT (under the client's 0.3 GNOT confirm) |
 | Lend (Join and two grants, probe) | 10.2M gas, 0.013 GNOT fee, 0.25 GNOT deposit |
