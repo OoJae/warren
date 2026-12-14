@@ -73,7 +73,6 @@ alice> x shard
 bob> @join bob
 bob> s
   Earlier here:
-  » alice whispers to the glass door, and it clears for them.
   alice solved The Glass Room.
 bob> whisper {alice1} {alice2}
   The glass

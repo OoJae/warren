@@ -152,9 +152,11 @@ func handle(cur realm, ctx kit.Ctx) kit.Reply {
 		if words[1] != second {
 			return kit.Say("The glass warms at your first word, then darkens again at the second.")
 		}
+		// No Echo: the world already tells the room "<name> solved The
+		// Glass Room.", and an echo would store some 110 bytes more in the
+		// arc's costliest reply (docs/arc.md).
 		return kit.Say("The smoked glass clears, and the door swings open to the north: you read the room, and the room read you.",
 			"A shard of clear glass comes away in your hand.").
-			Echo(ctx.Name+" whispers to the glass door, and it clears for them.").
 			Give("shard", "glass shard", "Proof that "+ctx.Name+" read the Glass Room's code.").
 			Set("glass", "open").
 			Solve()

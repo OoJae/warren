@@ -62,7 +62,7 @@ func question(i int) (string, []string) {
 	case 1:
 		return "What is chalked on the lid of the tinker's toolbox?", []string{"tools stay"}
 	case 2:
-		return "How many volumes long is the history of weather on the library's shelves?", []string{"ninety", "90"}
+		return "How many volumes long is the history of weather on the library's shelves?", []string{"ninety", "90", "ninety volumes", "90 volumes", "ninety-volume"}
 	case 3:
 		return "What sleeps by the candles in the library?", []string{"cat", "ginger cat"}
 	case 4:
@@ -119,7 +119,7 @@ func handle(cur realm, ctx kit.Ctx) kit.Reply {
 		// A word typed on its own ("owl", "tools stay") is an answer when
 		// it is the right one. The world passes on verbs it does not know.
 		_, answers := question(qs[done])
-		if right(answers, ctx.Verb, ctx.Args) {
+		if right(answers, ctx.Verb, ctx.Args, false) {
 			ctx.Args = append([]string{ctx.Verb}, ctx.Args...)
 			ctx.Verb = "answer"
 		}
@@ -138,6 +138,10 @@ func handle(cur realm, ctx kit.Ctx) kit.Reply {
 		}
 		return kit.Say("You can't go that way.")
 	case "talk", "ask", "answer":
+		// Answered is answered, chart or no chart: the door stays open.
+		if done == 3 {
+			return kit.Say("\"You have answered, reader,\" says the Archivist. \"The door is open to you.\"")
+		}
 		if !charted {
 			if ctx.Has("", "chart") {
 				return kit.Say("The brass face opens one eye and squints at your chart. \"That was not drawn in the observatory. " +
@@ -145,9 +149,6 @@ func handle(cur realm, ctx kit.Ctx) kit.Reply {
 			}
 			return kit.Say("The brass face opens one eye. \"I keep the records of those who have charted a star. " +
 				"Come back with your chart from the observatory, above the library.\"")
-		}
-		if done == 3 {
-			return kit.Say("\"You have answered, reader,\" says the Archivist. \"The door is open to you.\"")
 		}
 		q, answers := question(qs[done])
 		if ctx.Verb != "answer" {
@@ -157,7 +158,7 @@ func handle(cur realm, ctx kit.Ctx) kit.Reply {
 		if len(ctx.Args) == 0 {
 			return kit.Say("Answer what? " + ask(done, q))
 		}
-		if !right(answers, ctx.Args[0], ctx.Args[1:]) {
+		if !right(answers, ctx.Args[0], ctx.Args[1:], true) {
 			return kit.Say("\"No,\" says the Archivist. \"Look again, and look closely.\" " + ask(done, q))
 		}
 		if done < 2 {
@@ -189,15 +190,20 @@ func ask(n int, q string) string {
 }
 
 // right reports whether the words first, then rest, joined by spaces, are
-// one of answers.
-func right(answers []string, first string, rest []string) bool {
-	s := first
-	for _, w := range rest {
-		s += " " + w
-	}
-	for _, a := range answers {
-		if s == a {
-			return true
+// one of answers. With lead, as after "answer", up to two words may come
+// before it ("faintly of stone", "mostly leeks"); a word typed on its own
+// must be the answer exactly, or "examine stone" would answer too.
+func right(answers []string, first string, rest []string, lead bool) bool {
+	words := append([]string{first}, rest...)
+	for skip := 0; skip < len(words) && (skip == 0 || lead && skip <= 2); skip++ {
+		s := words[skip]
+		for _, w := range words[skip+1:] {
+			s += " " + w
+		}
+		for _, a := range answers {
+			if s == a {
+				return true
+			}
 		}
 	}
 	return false

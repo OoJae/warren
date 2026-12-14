@@ -110,6 +110,25 @@ carol> hold glass shard in light
   You hold the glass shard in the shaft of starlight.
 carol> i
   page of starlight (page, from The Lightwell)
+
+# dave bought the look-alike lens before he made the true one: "lens"
+# names both, and the true one is the one held up.
+dave> @join dave
+dave> e
+dave> e
+dave> buy lens
+dave> w
+dave> answer star
+dave> n
+dave> assemble lens
+  You receive the brass lens.
+dave> s
+dave> s
+dave> whisper {dave}
+dave> n
+dave> hold lens in light
+  You hold the brass lens in the shaft of starlight.
+  You take up the page of starlight.
 `
 
 func TestTranscript(cur realm, t *testing.T) {
@@ -117,6 +136,7 @@ func TestTranscript(cur realm, t *testing.T) {
 		"{alice}", words(kittest.Addr("alice")),
 		"{bob}", words(kittest.Addr("bob")),
 		"{carol}", words(kittest.Addr("carol")),
+		"{dave}", words(kittest.Addr("dave")),
 	).Replace(transcript)
 	for _, s := range kittest.Parse(script) {
 		testing.SetRealm(testing.NewUserRealm(kittest.Addr(s.Actor)))
@@ -136,7 +156,7 @@ func TestTranscript(cur realm, t *testing.T) {
 			t.Fatal(diff)
 		}
 	}
-	if r := world.RoomJSON("lightwell"); !strings.Contains(r, `"solves":3`) {
+	if r := world.RoomJSON("lightwell"); !strings.Contains(r, `"solves":4`) {
 		t.Errorf("RoomJSON(lightwell): %s", r)
 	}
 }

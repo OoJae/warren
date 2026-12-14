@@ -53,8 +53,16 @@ func handle(cur realm, ctx kit.Ctx) kit.Reply {
 	switch ctx.Verb {
 	case "hold", "use", "raise", "lift", "put", "place", "show", "shine", "tilt":
 		// The glass is whatever lens or shard the command names; the world
-		// matched it against what the player carries (ctx.Items).
-		held, ok := ctx.Named("lens")
+		// matched it against what the player carries (ctx.Items). "lens"
+		// names every lens the player holds, so true glass is looked for
+		// first: a look-alike carried beside it must not hide it.
+		held, ok := ctx.NamedFrom(tinker, "lens")
+		if !ok {
+			held, ok = ctx.NamedFrom(glass, "shard")
+		}
+		if !ok {
+			held, ok = ctx.Named("lens")
+		}
 		if !ok {
 			held, ok = ctx.Named("shard")
 		}
@@ -71,12 +79,12 @@ func handle(cur realm, ctx kit.Ctx) kit.Reply {
 			return kit.Say("You hold up your " + held.Name + ", but it only blurs the light: it is not true glass. " +
 				"A lens ground at the tinker's would split it, or a shard from the Glass Room.")
 		}
+		if ctx.HasFlag("page") {
+			return kit.Say("Colours spill across the desk again. Your page is written already: take it up the stair to the bindery.")
+		}
 		if !ctx.Has(archive, "card") && !ctx.Has(glass, "shard") {
 			return kit.Say("The light splits into colours, but the page stays blank. It writes only for a reader: " +
 				"one the Archivist has given a card, or one the Glass Room has given a shard.")
-		}
-		if ctx.HasFlag("page") {
-			return kit.Say("Colours spill across the desk again. Your page is written already: take it up the stair to the bindery.")
 		}
 		return kit.Say("You hold the "+held.Name+" in the shaft of starlight. It splits into colours that spill across the desk, "+
 			"and where they fall the blank page fills with writing, in a small neat hand:",
