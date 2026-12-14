@@ -177,10 +177,11 @@ jobs:
       - name: A client build without a network fails
         working-directory: web
         run: |
-          if npx vite build --outDir "$RUNNER_TEMP/no-network" --emptyOutDir; then
+          if out=$(npx vite build --outDir "$RUNNER_TEMP/no-network" --emptyOutDir 2>&1); then
             echo "vite build succeeded without VITE_WARREN_NETWORK"
             exit 1
           fi
+          echo "$out" | grep -F "VITE_WARREN_NETWORK is required"
 
       - name: Unit tests
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
