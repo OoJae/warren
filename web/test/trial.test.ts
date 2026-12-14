@@ -21,7 +21,8 @@ const P = (slug: string): string => `gno.land/r/nym-warren001/rooms/${slug}/v1`;
 const TRIAL = newSessionKey();
 
 // A small world: commons —south→ threshold —east→ library —up→ observatory,
-// the ladder gated on a lens; and an unlisted room east of the commons' hall.
+// the ladder gated on a lens; past the observatory a roof (north) and a dome
+// (west); and an unlisted vault.
 const ROOMS: Partial<Record<string, TrialRoom & { title: string }>> = {
   [P("commons")]: { path: P("commons"), title: "The Commons", listed: true, exits: [{ dir: "south", to: W, slug: "threshold" }] },
   [W]: { path: W, title: "The Threshold", listed: true, exits: [{ dir: "north", to: P("commons"), slug: "commons" }, { dir: "east", to: P("library"), slug: "library" }] },
@@ -29,7 +30,12 @@ const ROOMS: Partial<Record<string, TrialRoom & { title: string }>> = {
     path: P("library"), title: "The Lamplit Library", listed: true,
     exits: [{ dir: "west", to: W, slug: "threshold" }, { dir: "up", to: P("observatory"), slug: "observatory" }],
   },
-  [P("observatory")]: { path: P("observatory"), title: "The Observatory", listed: true, exits: [{ dir: "down", to: P("library"), slug: "library" }] },
+  [P("observatory")]: {
+    path: P("observatory"), title: "The Observatory", listed: true,
+    exits: [{ dir: "down", to: P("library"), slug: "library" }, { dir: "north", to: P("roof"), slug: "roof" }, { dir: "west", to: P("dome"), slug: "dome" }],
+  },
+  [P("roof")]: { path: P("roof"), title: "The Roof", listed: true, exits: [{ dir: "south", to: P("observatory"), slug: "observatory" }] },
+  [P("dome")]: { path: P("dome"), title: "The Dome", listed: true, exits: [{ dir: "east", to: P("observatory"), slug: "observatory" }] },
   [P("vault")]: { path: P("vault"), title: "Vault", listed: false, exits: [] },
 };
 const NOTE = 'A note on the bottom rung stops you: "Bring a lens of your own, or do not climb."';
@@ -146,6 +152,44 @@ describe("the replay", () => {
     // back where the guest stands, the trial goes on from there
     const here = await t.run("inventory", P("library"));
     expect(here).toMatchObject({ ok: true, walked: [] });
+  });
+
+  it("quotes the gate's own words when it stops the guest part way, on the trial's first command", async () => {
+    // to the roof: south, east, up (the gate), north; from the library, north leads nowhere
+    const w = world();
+    const t = trialOver(w);
+    const a = await t.run("look", P("roof"));
+    expect(a).toMatchObject({ ok: false, why: "blocked", worldText: NOTE, roomPath: P("library"), used: 1, first: true });
+    expect(w.sims).toEqual([[`Join:${t.name}`, "Do:go south", "Do:go east", "Do:go up", "Do:go north"]]);
+    expect(t.roomPath).toBe(P("library"));
+    // the steps after the gate are not replayed
+    expect(await t.run("inventory", P("library"))).toMatchObject({ ok: true, walked: [] });
+    expect(w.sims.at(-1)).toEqual([`Join:${t.name}`, "Do:go south", "Do:go east", "Do:go up", "Do:inventory"]);
+  });
+
+  it("keeps no step after the gate, even one that walked the guest elsewhere", async () => {
+    // to the dome: south, east, up (the gate), west; from the library, west leads back to the threshold
+    const w = world();
+    const t = trialOver(w);
+    const a = await t.run("look", P("dome"));
+    expect(a).toMatchObject({ ok: false, why: "blocked", worldText: NOTE, roomPath: P("library"), used: 1 });
+    // one more simulation, without the last step, to see where the gate left the guest
+    expect(w.sims).toEqual([
+      [`Join:${t.name}`, "Do:go south", "Do:go east", "Do:go up", "Do:go west"],
+      [`Join:${t.name}`, "Do:go south", "Do:go east", "Do:go up"],
+    ]);
+    expect(t.roomPath).toBe(P("library"));
+    await t.run("inventory", P("library"));
+    expect(w.sims.at(-1)).toEqual([`Join:${t.name}`, "Do:go south", "Do:go east", "Do:go up", "Do:inventory"]);
+  });
+
+  it("quotes the gate's words after a refused first command, and after starting over", async () => {
+    const w = world({ fail: (cmd, i) => (cmd === "poke" ? roomPanic(i) : null) });
+    const t = trialOver(w);
+    expect(await t.run("poke", P("commons"))).toMatchObject({ ok: false, why: "refused", used: 1 });
+    expect(await t.run("look", P("roof"))).toMatchObject({ ok: false, why: "blocked", worldText: NOTE, roomPath: P("library"), first: false });
+    t.reset();
+    expect(await t.run("look", P("roof"))).toMatchObject({ ok: false, why: "blocked", worldText: NOTE, roomPath: P("library"), first: true, used: 1 });
   });
 
   it("cannot walk into an unlisted room", async () => {

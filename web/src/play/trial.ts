@@ -39,6 +39,8 @@ export const TRIAL_FEE_UGNOT = 1n;
 export const TRIAL_MIN_UGNOT = 1_500_000n;
 /** How long one request to the node may take before the trial gives up on it (one try, no retry). */
 export const TRIAL_TIMEOUT_MS = 10_000;
+/** Enter events a replay's Join emits: Join puts the guest in the spawn through enterRoom, once (world.gno Join). */
+const JOIN_ENTERS = 1;
 
 export interface TrialExit { readonly dir: string; readonly to: string; readonly slug: string }
 /** What the guest's walking needs of RoomJSON (a Room fits). */
@@ -127,6 +129,8 @@ function cryptoRandom(): number {
 }
 
 type WorldEvent = Extract<ChainEvent, { kind: "world" }>;
+/** One step of the guest's walk: the exit it takes and the room that exit leads to, as RoomJSON says. */
+interface Step { readonly dir: string; readonly to: string }
 
 export function createTrial(d: TrialDeps): Trial {
   const rnd = d.random ?? cryptoRandom;
@@ -134,7 +138,8 @@ export function createTrial(d: TrialDeps): Trial {
   /** The Do commands replayed after Join, oldest first. */
   let log: string[] = [];
   let at = d.spawnPath;
-  let enters = 0;
+  /** The guest's Enter events in Join and the log: where this command's own begin. */
+  let enters = JOIN_ENTERS;
   let grants = 0;
   let solves = 0;
   let used = 0;
@@ -168,9 +173,9 @@ export function createTrial(d: TrialDeps): Trial {
     }
   }
 
-  /** Shortest walk between two rooms through listed rooms' exits (breadth first), as exit names; null if there is none. */
-  async function route(from: string, to: string): Promise<string[] | null> {
-    const seen = new Map<string, string[]>([[from, []]]);
+  /** Shortest walk between two rooms through listed rooms' exits (breadth first): each step's exit and the room it leads to; null if there is none. */
+  async function route(from: string, to: string): Promise<Step[] | null> {
+    const seen = new Map<string, Step[]>([[from, []]]);
     const queue = [from];
     for (let fetched = 0; queue.length > 0 && fetched < 32; fetched++) {
       const here = queue.shift() ?? "";
@@ -180,7 +185,7 @@ export function createTrial(d: TrialDeps): Trial {
       if (!room || (!room.listed && room.path !== d.spawnPath)) continue;
       for (const x of room.exits) {
         if (x.slug === "" || seen.has(x.to)) continue;
-        seen.set(x.to, [...steps, x.dir]);
+        seen.set(x.to, [...steps, { dir: x.dir, to: x.to }]);
         queue.push(x.to);
       }
     }
@@ -191,7 +196,7 @@ export function createTrial(d: TrialDeps): Trial {
     name = guestName(rnd);
     log = [];
     at = d.spawnPath;
-    enters = 0;
+    enters = JOIN_ENTERS;
     grants = 0;
     solves = 0;
     used = 0;
@@ -227,16 +232,18 @@ export function createTrial(d: TrialDeps): Trial {
     };
 
     if (used >= TRIAL_MAX_COMMANDS) return fail("limit");
-    let walk: string[] = [];
+    if (!alive()) return fail("down");
+    let steps: Step[] = [];
     if (visitorRoom !== at) {
       if (stopped !== null && stopped.from === at && stopped.to === visitorRoom) {
         return fail("blocked", { worldText: stopped.worldText, roomPath: stopped.at });
       }
-      const steps = await route(at, visitorRoom);
+      const found = await route(at, visitorRoom);
       if (!alive()) return fail("down");
-      if (steps === null) return fail("blocked", { roomPath: at });
-      walk = steps.map((s) => `go ${s}`);
+      if (found === null) return fail("blocked", { roomPath: at });
+      steps = found;
     }
+    let walk = steps.map((s) => `go ${s.dir}`);
     if (2 + log.length + walk.length > TRIAL_MAX_MESSAGES) return fail("limit");
 
     let walkedEnters = enters;
@@ -248,11 +255,25 @@ export function createTrial(d: TrialDeps): Trial {
         return alive() ? refusal(e, log.length, -1) : fail("down");
       }
       if (!alive()) return fail("down");
-      const stood = whereAfter(r.events);
-      if (stood !== visitorRoom) {
-        // The first step that did not move the guest stopped it: its reply is the room's own words.
-        const moved = mine(r.events, "Enter").length - enters;
-        const k = Math.min(Math.max(moved, 0), walk.length - 1);
+      if (whereAfter(r.events) !== visitorRoom) {
+        // The rooms the guest entered on this walk, in order (`enters` counts Join's and the log's). The first step
+        // that did not enter the room the route expects stopped the guest (a gate, or a room's own verb that took it
+        // elsewhere), and its reply is the room's own words. The steps after it are not kept: from where the guest
+        // stood they could lead anywhere.
+        const went = mine(r.events, "Enter").slice(enters).map((e) => e.attrs["room"] ?? "");
+        let k = 0;
+        while (k < steps.length - 1 && went[k] === steps[k]?.to) k++;
+        walk = walk.slice(0, k + 1);
+        // When a later step moved the guest, one more simulation, without those steps, shows where it stands.
+        if (walk.length < steps.length && went.length > k) {
+          try {
+            r = await sim([...log, ...walk]);
+          } catch (e) {
+            return alive() ? refusal(e, log.length, -1) : fail("down");
+          }
+          if (!alive()) return fail("down");
+        }
+        const stood = whereAfter(r.events);
         const said = r.returns?.[1 + log.length + k] ?? null;
         stopped = { from: stood, to: visitorRoom, worldText: said, at: stood };
         log = [...log, ...walk];
@@ -287,7 +308,7 @@ export function createTrial(d: TrialDeps): Trial {
     const answer: TrialAnswer = {
       ok: true,
       lines: (r.returns?.at(-1) ?? "").split("\n"),
-      walked: walk.map((c) => c.slice(3)),
+      walked: steps.map((x) => x.dir),
       roomPath: visitorRoom,
       nowPath: whereAfter(r.events),
       gained: g.slice(grants).map((e) => e.attrs["item"] ?? "").filter((x) => x !== ""),
