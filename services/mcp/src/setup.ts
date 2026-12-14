@@ -15,9 +15,9 @@
 
 import { GnoJSONRPCProvider, GnoWallet } from "@gnolang/gno-js-client";
 import { TransactionEndpoint } from "@gnolang/tm2-js-client";
-import { callMessage, createRpc, grantMessage, isAddress, keySigner, newSessionKey, type KeyPair } from "@warren/session-signer";
+import { callMessage, createRpc, gnot, grantMessage, isAddress, keySigner, newSessionKey, type KeyPair } from "@warren/session-signer";
 
-import { MAX_EXPIRES_SEC, durationSec, isLocalRpc, type Network } from "./config.ts";
+import { GRANT_CLOCK_SKEW_SEC, GRANT_SPEND_CEILING_UGNOT, MAX_EXPIRES_SEC, durationSec, grantSpendBound, isLocalRpc, type Network } from "./config.ts";
 import { newSessionState, pubKeyBech32, writeState, type AgentState } from "./state.ts";
 
 /** gnodev's well-known, publicly documented test1 key: local dev chains only. */
@@ -57,6 +57,11 @@ export function setupProblem(i: SetupInput): string | null {
     return (e as Error).message;
   }
   if (exp < 60 || exp > MAX_EXPIRES_SEC) return "the session should last between a minute and 7 days";
+  // The server refuses to sign under a grant that could spend more (sender.ts grantProblem).
+  const bound = grantSpendBound(i.spendLimitUgnot, i.spendPeriodSec, exp + GRANT_CLOCK_SKEW_SEC);
+  if (bound > GRANT_SPEND_CEILING_UGNOT) {
+    return `that grant could spend up to ${bound.toString()} ugnot before it expires; the server signs only under a grant of at most ${GRANT_SPEND_CEILING_UGNOT.toString()} ugnot (${gnot(GRANT_SPEND_CEILING_UGNOT)} GNOT): lower --spend-limit, or set --spend-period 0`;
+  }
   if (!isAddress(i.master)) return `${i.master === "" ? "(empty)" : i.master} is not an address: pass your main account's public g1 address with --master`;
   return null;
 }
@@ -109,7 +114,7 @@ export function operatorCommands(state: AgentState, keyName: string): { title: s
   const period = state.grant.spendPeriodSec === 0 ? "for its whole life" : `every ${String(state.grant.spendPeriodSec)} s`;
   return [
     {
-      title: `1. Join the world as ${state.name} (skip if this account has joined; it stored 0.2491 GNOT of deposit on a local gnodev)`,
+      title: `1. Join the world as ${state.name} (it stored 0.2491 GNOT of deposit on a local gnodev). Skip it if this account has joined: the world keeps the name it joined with, and step 3 then labels that player [AI] for good`,
       command: `gnokey maketx call -pkgpath ${w} -func Join -args ${shq(state.name)} -gas-fee 30000ugnot -gas-wanted 30000000 -max-deposit 500000ugnot ${net} ${key}`,
     },
     {
@@ -141,6 +146,16 @@ export async function fundFromTest1(rpcUrl: string, to: string, ugnot: number): 
   const funder = await GnoWallet.fromMnemonic(TEST1_MNEMONIC);
   funder.connect(await GnoJSONRPCProvider.create(rpcUrl));
   await funder.transferFunds(to, new Map([["ugnot", ugnot]]), TransactionEndpoint.BROADCAST_TX_COMMIT, { gas_wanted: 5_000_000n, gas_fee: "5000ugnot" });
+}
+
+/**
+ * Refuses a node --auto may not sign for (not on this machine, or not a
+ * gnodev on chain "dev"), before setup writes a state file it would orphan.
+ */
+export async function checkAutoTarget(rpcUrl: string): Promise<void> {
+  if (!isLocalRpc(rpcUrl)) throw new Error(`--auto signs with gnodev's public test1 key and only runs against a local node, not ${rpcUrl}`);
+  const st = await createRpc(rpcUrl).status();
+  if (st.chainId !== "dev") throw new Error(`--auto only runs on a gnodev chain (chain id dev), not ${st.chainId}`);
 }
 
 /** A throwaway main key for --auto (made before the state file, which records its address). */

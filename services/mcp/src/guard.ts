@@ -1,11 +1,16 @@
 // The server's own limits on top of the session's limits on chain: commands
 // and spend per UTC day, a pause between commands and a longer one between
 // says, and a stop after repeated failures. Counters live in a file next to
-// the state file so that a restart does not reset a day. Every command, sent
-// or refused, is written to journal.jsonl (no keys, no secrets).
+// the state file so that a restart does not reset a day. The failure stop
+// outlives both a restart and the change of day: only the operator clears
+// it, with `warren-mcp reset-failures`. The server
+// writes every command it sends or refuses to journal.jsonl (no keys, no
+// secrets); dry runs are not written.
 
 import { appendFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+
+import { gnot } from "@warren/session-signer";
 
 import type { Caps } from "./config.ts";
 
@@ -31,10 +36,14 @@ export function freshCounters(nowMs: number): Counters {
 export interface Guard {
   /** Why a command may not be sent now, or null. */
   check(speech: boolean): Promise<string | null>;
+  /** Why a command that would cost `costUgnot` (fee and deposit) may not be sent today, or null. */
+  affords(costUgnot: bigint): Promise<string | null>;
   /** After a command was sent and landed. */
   sent(speech: boolean, spentUgnot: bigint): Promise<void>;
-  /** After a signed command was refused by the chain. */
-  failed(): Promise<void>;
+  /** After a signed command landed and the chain refused it: its fee was still paid. */
+  failed(feeUgnot?: bigint): Promise<void>;
+  /** The operator's reset of the failure stop (`warren-mcp reset-failures`). */
+  resetFailures(): Promise<void>;
   counters(): Promise<Counters>;
   journal(entry: Readonly<Record<string, unknown>>): Promise<void>;
 }
@@ -75,7 +84,7 @@ export function guard(caps: Caps, dir: string | null, now: () => number = Date.n
       const c = await load();
       const t = now();
       if (c.failures >= caps.maxFailures) {
-        return `${String(c.failures)} commands in a row were refused after signing; this server has stopped sending. Its operator can restart it after looking at journal.jsonl.`;
+        return `${String(c.failures)} commands in a row were refused after signing, so this server has stopped sending; a restart does not clear this: its operator reads data/journal.jsonl, then runs \`warren-mcp reset-failures --state <state file>\``;
       }
       if (c.commands >= caps.dailyCommands) return `today's ${String(caps.dailyCommands)} commands are used up; the count resets at 00:00 UTC`;
       if (BigInt(c.spentUgnot) >= caps.dailySpendUgnot) return "today's spending cap is used up; it resets at 00:00 UTC";
@@ -84,6 +93,14 @@ export function guard(caps: Caps, dir: string | null, now: () => number = Date.n
       if (speech) {
         const w = c.lastSpeechMs + caps.speechIntervalSec * 1000 - t;
         if (w > 0) return `too soon to speak again: wait ${String(Math.ceil(w / 1000))} s between says and emotes`;
+      }
+      return null;
+    },
+    async affords(costUgnot) {
+      const c = await load();
+      const spent = BigInt(c.spentUgnot);
+      if (spent + costUgnot > caps.dailySpendUgnot) {
+        return `this command would cost ${costUgnot.toString()} ugnot; with the ${spent.toString()} ugnot spent today that passes the day's cap of ${caps.dailySpendUgnot.toString()} ugnot (${gnot(caps.dailySpendUgnot)} GNOT); it resets at 00:00 UTC`;
       }
       return null;
     },
@@ -99,9 +116,13 @@ export function guard(caps: Caps, dir: string | null, now: () => number = Date.n
         failures: 0,
       });
     },
-    async failed() {
+    async failed(feeUgnot = 0n) {
       const c = await load();
-      await save({ ...c, failures: c.failures + 1, lastSentMs: now() });
+      await save({ ...c, failures: c.failures + 1, spentUgnot: (BigInt(c.spentUgnot) + feeUgnot).toString(), lastSentMs: now() });
+    },
+    async resetFailures() {
+      const c = await load();
+      await save({ ...c, failures: 0 });
     },
     async counters() {
       return load();

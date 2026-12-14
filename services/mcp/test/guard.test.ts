@@ -94,6 +94,28 @@ describe("guard", () => {
     expect((await stat(join(dir, "journal.jsonl"))).mode & 0o777).toBe(0o600);
   });
 
+  it("counts the next command's cost against the day's spend, and a failed command's fee", async () => {
+    const g = guard({ ...caps, minIntervalSec: 0, maxFailures: 5 }, null, now);
+    await g.sent(false, 60_000n);
+    expect(await g.affords(40_000n)).toBeNull();
+    expect(await g.affords(40_001n)).toMatch(/would cost 40001 ugnot; with the 60000 ugnot spent today that passes the day's cap of 100000 ugnot \(0\.1 GNOT\)/u);
+    await g.failed(30_000n);
+    expect((await g.counters()).spentUgnot).toBe("90000");
+    expect(await g.affords(10_001n)).not.toBeNull();
+  });
+
+  it("keeps the failure stop past the change of day until the operator resets it", async () => {
+    const g = guard({ ...caps, minIntervalSec: 0 }, dir, now);
+    await g.failed();
+    await g.failed();
+    const msg = await g.check(false);
+    expect(msg).toMatch(/a restart does not clear this: its operator reads data\/journal\.jsonl, then runs `warren-mcp reset-failures --state <state file>`$/u);
+    t = Date.UTC(2026, 11, 15, 0, 0, 1);
+    expect(await guard({ ...caps, minIntervalSec: 0 }, dir, now).check(false)).toBe(msg);
+    await guard({ ...caps, minIntervalSec: 0 }, dir, now).resetFailures();
+    expect(await guard({ ...caps, minIntervalSec: 0 }, dir, now).check(false)).toBeNull();
+  });
+
   it("a success clears the failure count", async () => {
     const g = guard({ ...caps, minIntervalSec: 0 }, null, now);
     await g.failed();

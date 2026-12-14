@@ -4,6 +4,7 @@
 // process (except the throwaway main key `setup --auto` makes on a local
 // gnodev, which is never saved).
 
+import { join } from "node:path";
 import { parseArgs } from "node:util";
 
 import { createRpc, gnot } from "@warren/session-signer";
@@ -16,7 +17,7 @@ import { serveStdio } from "./mcp.ts";
 import { worldReader } from "./reads.ts";
 import { sessionSender } from "./sender.ts";
 import { MEMO, buildServer, type Agent } from "./server.ts";
-import { autoLocal, createState, operatorCommands, revokeCommand, throwawayMaster } from "./setup.ts";
+import { autoLocal, checkAutoTarget, createState, operatorCommands, revokeCommand, throwawayMaster } from "./setup.ts";
 import { dataDirFor, readState, sessionKeyOf } from "./state.ts";
 import { census, censusMarkdown } from "./table.ts";
 
@@ -25,6 +26,7 @@ const HELP = `warren-mcp: Warren for AI agents, over the Model Context Protocol 
   setup    make a session key and print the operator's gnokey commands (Join, session, DeclareResident)
   status   check the player, the AI declaration and the session on chain (read only)
   revoke   print the gnokey command that revokes the session
+  reset-failures   clear the stop after repeated failures (read data/journal.jsonl first)
   serve    run the MCP server on stdin/stdout
   table    print the table of declared AI and undeclared players (read only)
 
@@ -118,6 +120,8 @@ async function main(argv: readonly string[]): Promise<number> {
       if (v.state === undefined) throw new Error("--state PATH is required");
       const net = network(v.network ?? "local", { rpc: v.rpc, chainId: v["chain-id"] });
       const auto = v.auto === true;
+      // Refuse a node --auto may not sign for before a state file is written.
+      if (auto) await checkAutoTarget(net.rpc);
       const masterKey = auto ? throwawayMaster() : null;
       const { state, key } = await createState({
         network: net, statePath: v.state, name: v.name ?? "", kind: v.kind ?? "llm", model: v.model ?? "", operator: v.operator ?? "",
@@ -144,6 +148,15 @@ async function main(argv: readonly string[]): Promise<number> {
       out(revokeCommand(await readState(v.state), v["key-name"] ?? "mykey"));
       return 0;
     }
+    case "reset-failures": {
+      if (v.state === undefined) throw new Error("--state PATH is required");
+      await readState(v.state);
+      const g = guard(capsFromEnv(process.env), dataDirFor(v.state));
+      const before = (await g.counters()).failures;
+      await g.resetFailures();
+      out(`Cleared ${String(before)} failure${before === 1 ? "" : "s"} in a row; warren_do may send again. The journal is ${join(dataDirFor(v.state), "journal.jsonl")}.`);
+      return 0;
+    }
     case "status": {
       if (v.state === undefined) throw new Error("--state PATH is required");
       const { net, agent } = await agentFrom(v.state, v["allow-mainnet"] === true);
@@ -157,14 +170,19 @@ async function main(argv: readonly string[]): Promise<number> {
     case "serve": {
       let net: Network;
       let agent: Agent | null = null;
+      let playerName: string | undefined;
       if (v.state !== undefined) {
         ({ net, agent } = await agentFrom(v.state, v["allow-mainnet"] === true));
-        err(`warren-mcp: playing as ${agent.state.name} on ${net.name} with session ${agent.sender.sessionAddress}; caps ${gnot(agent.caps.maxDepositUgnot)} GNOT deposit, ${gnot(agent.caps.maxFeeUgnot)} GNOT fee a command${agent.writes ? "" : "; warren_do is off"}`);
+        // An account that joined before setup keeps the name it joined with.
+        const joined = await worldReader(createRpc(net.rpc), net.world).player(agent.state.master).catch(() => null);
+        playerName = joined?.name;
+        if (joined !== null && joined.name !== agent.state.name) err(`warren-mcp: the account joined as ${joined.name}, not ${agent.state.name}; the agent plays as ${joined.name}`);
+        err(`warren-mcp: playing as ${playerName ?? agent.state.name} on ${net.name} with session ${agent.sender.sessionAddress}; caps ${gnot(agent.caps.maxDepositUgnot)} GNOT deposit, ${gnot(agent.caps.maxFeeUgnot)} GNOT fee a command${agent.writes ? "" : "; warren_do is off"}`);
       } else {
         net = network(v.network ?? "local", { rpc: v.rpc, chainId: v["chain-id"] });
         err(`warren-mcp: read only on ${net.name} (${net.rpc})`);
       }
-      const spec = buildServer({ network: net, reader: worldReader(createRpc(net.rpc), net.world), agent });
+      const spec = buildServer({ network: net, reader: worldReader(createRpc(net.rpc), net.world), agent, ...(playerName !== undefined ? { playerName } : {}) });
       await serveStdio(spec, process.stdin, process.stdout, err);
       return 0;
     }

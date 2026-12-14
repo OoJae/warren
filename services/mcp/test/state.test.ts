@@ -55,6 +55,10 @@ describe("setupProblem", () => {
     expect(setupProblem(input({ expires: "forever" }))).toMatch(/duration/u);
     expect(setupProblem(input({ spendLimitUgnot: 0n }))).toMatch(/spend limit/u);
     expect(setupProblem(input({ master: "" }))).toMatch(/--master/u);
+    // No plan the server would refuse to sign under (sender.ts grantProblem).
+    expect(setupProblem(input({ spendLimitUgnot: 10_000_000n, expires: "7d" }))).toBeNull();
+    expect(setupProblem(input({ spendLimitUgnot: 10_000_001n }))).toMatch(/at most 10000000 ugnot \(10 GNOT\)/u);
+    expect(setupProblem(input({ spendLimitUgnot: 2_000_000n, spendPeriodSec: 86_400, expires: "7d" }))).toMatch(/could spend up to 16000000 ugnot before it expires/u);
   });
 });
 

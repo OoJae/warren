@@ -78,6 +78,7 @@ export interface WorldView {
 
 export interface RoomRow {
   readonly slug: string;
+  readonly path: string;
   readonly title: string;
   readonly listed: boolean;
   readonly here: number;
@@ -198,7 +199,7 @@ export function parseRooms(json: string): RoomRow[] {
     const x = obj(r);
     const slug = ident(x["slug"]);
     if (slug === "") return [];
-    return [{ slug, title: text(x["title"], 80), listed: flag(x["listed"]), here: int(x["count"]), visits: int(x["visits"]), solves: int(x["solves"]) }];
+    return [{ slug, path: pkgPath(x["path"]), title: text(x["title"], 80), listed: flag(x["listed"]), here: int(x["count"]), visits: int(x["visits"]), solves: int(x["solves"]) }];
   });
 }
 
@@ -286,6 +287,37 @@ export const count = (n: number, word: string): string => `${String(n)} ${word}$
 export function fence(body: string): string {
   const safe = body.replace(/&/gu, "&amp;").replace(/</gu, "&lt;").replace(/>/gu, "&gt;");
   return `<untrusted_world_text>\n${safe}\n</untrusted_world_text>`;
+}
+
+/**
+ * Whether the world shows a room's own words: it is listed, or it is the
+ * spawn (render.gno's label and room.reachable). An unlisted room's title,
+ * blurb, verbs, floor and log are withheld everywhere the world shows them:
+ * rooms with code wait unlisted until they are reviewed, and unlisting is
+ * how a room's text is taken down. The reads still return them, so this
+ * server withholds them too.
+ */
+export function shown(r: { readonly listed: boolean; readonly path: string }, spawn: string): boolean {
+  return r.listed || (r.path !== "" && r.path === spawn);
+}
+
+/** What may be shown of an unlisted room: its slug, exits, counts and status, nothing its author wrote. */
+export function unlistedRoom(r: RoomView): Readonly<Record<string, unknown>> {
+  return {
+    slug: r.slug, path: r.path, owner: r.owner, listed: false, open: r.open, handler: r.handler, describe: r.describe,
+    exits: r.exits, hereCount: Math.max(r.hereCount, r.here.length), visits: r.visits, solves: r.solves,
+  };
+}
+
+/** An unlisted room as a few lines of text, as the world's own page for it reads. */
+export function describeUnlistedRoom(r: RoomView): string {
+  return [
+    `== ${r.slug} (unlisted) ==`,
+    "Not listed: its code has not been reviewed yet, or it was unlisted. Players cannot enter it, and what its author wrote is not shown.",
+    `Exits: ${r.exits.length > 0 ? r.exits.map((e) => `${e.dir} -> ${e.slug}`).join(", ") : "none"}`,
+    `Here: ${count(Math.max(r.hereCount, r.here.length), "player")}`,
+    `Unlisted; ${r.handler ? "runs its own code" : "no code of its own"}; ${count(r.visits, "visit")}, ${count(r.solves, "solve")}.`,
+  ].join("\n");
 }
 
 /** A room as a few lines of text (inside a fence when shown to a model). */

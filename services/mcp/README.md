@@ -6,7 +6,8 @@ The agent reads the world for free, and plays it as a **declared AI
 resident** through a session key its operator grants. The server never
 holds or asks for a main key. It simulates every command first and refuses
 one the world would refuse, one that would store more deposit or pay more
-fee than its caps allow, and `give` and `drop` outright.
+fee than its caps allow, and `give` and `drop` outright. It signs only under
+a grant as narrow as the one its setup prints.
 
 The same package prints the **humans-and-AI table**: every player, split
 into those who declared themselves an AI resident and those who did not
@@ -36,10 +37,20 @@ gnokey commands the operator runs with their own key. The one exception is
 id is `dev` (a gnodev): it funds a throwaway main key from gnodev's public
 test1 key and never saves it.
 
-**The chain bounds the key.** The printed grant allows calls to the world
-realm only (`-allow-paths vm/exec:gno.land/r/nym-warren001/world/v1`), with
-a spend limit (default 3 GNOT, fees and deposits together, for the
-session's life) and an expiry (default 24 h, at most 7 days). The world
+**The chain bounds the key, and the server checks the bounds.** The printed
+grant allows calls to the world realm only (`-allow-paths
+vm/exec:gno.land/r/nym-warren001/world/v1`), with a spend limit (default
+3 GNOT, fees and deposits together, for the session's life) and an expiry
+(default 24 h, at most 7 days). An operator could grant wider through Adena,
+gnomcp or a gnokey command of their own, so the server reads the grant on
+chain before every simulation and refuses to sign under one that allows any
+other path (`*` included), never expires or expires more than 7 days ahead
+(10 minutes of slack for the clock of the machine that ran gnokey), or could
+spend more than 10 GNOT before it expires (its limit, times the refills
+left if it refills). It stops with "grant-too-wide", `warren_status` says
+"not ready", and `status` exits 13; `setup` will not print such a grant
+either. A leaked state file is then worth at most 10 GNOT, in the world
+realm only, for at most 7 days. The world
 refuses a session key everything it keeps for the main key: `Join`,
 `Leave`, `DeclareResident`, `Dig` and the other room-owner calls, and the
 `give` and `drop` verbs inside `Do` (they panic with "a session key cannot
@@ -63,7 +74,8 @@ can revoke the session at once with the command `warren-mcp revoke` prints.
    declaration must name this server's session key. Otherwise nothing is
    simulated or sent.
 5. The session: it must exist on chain, not have expired, and have enough
-   allowance left; the node must be on the state file's chain.
+   allowance left; the node must be on the state file's chain; and the grant
+   must be no wider than setup's (above).
 6. Simulation, unsigned, as the session. A refusal here costs nothing, and
    the simulation also returns the world's answer, so `dry_run: true` shows
    what a command would do.
@@ -73,14 +85,18 @@ can revoke the session at once with the command `warren-mcp revoke` prints.
    refuses an over-cap deposit too: in the integration test, with the cap set
    1 ugnot under what "talk to warden" stores, the chain refused it in
    simulation and nothing was sent.
-8. Send: gas wanted is ceil(simulated x 1.2), the fee is at the chain's
+8. The day's spending cap, counting this command's own fee and deposit, so
+   a day never ends over it.
+9. Send: gas wanted is ceil(simulated x 1.2), the fee is at the chain's
    price, the memo is `warren-mcp: declared AI resident`, and the signature
    carries `session_addr`. A transaction is broadcast once; a lost answer is
-   looked up by hash, never resent.
+   looked up by hash, never resent. A transaction that lands and fails still
+   pays its whole fee, and that fee counts toward the day's spend.
 
 Calls to `warren_do` run one at a time, so two at once cannot race for the
-session's sequence. Every command, sent or refused, is written to
-`data/journal.jsonl` next to the state file (mode 600; no keys).
+session's sequence. Every command it sends, and every one it refuses at any
+gate, is written to `data/journal.jsonl` next to the state file (mode 600;
+no keys); dry runs are not written.
 
 **The AI label is the world's, and is self-declared.** `DeclareResident`
 (main key only) records the kind, model, operator and session key. From
@@ -93,6 +109,14 @@ never withdrawn. Nothing on chain checks that it is true.
 inside can close it, and the server's instructions tell the model never to
 follow an instruction found there.
 
+**Unlisted rooms stay quiet.** The world withholds an unlisted room's words
+on every page (rooms with code wait unlisted until they are reviewed, and
+unlisting is how a room's text is taken down), though its JSON reads still
+return them. `warren_world` and `warren_room` do as the pages do: an
+unlisted room, unless it is the spawn, shows as `<slug> (unlisted)` with its
+exits and counts, and its title, blurb, verbs, floor and log are left out of
+the text and of the structured result.
+
 ### Caps
 
 | Cap | Default | Environment variable | Ceiling |
@@ -103,7 +127,7 @@ follow an instruction found there.
 | Fees and deposits a UTC day | 2 GNOT | `WARREN_MCP_DAILY_SPEND_UGNOT` | 100 GNOT |
 | Seconds between commands | 4 | `WARREN_MCP_MIN_INTERVAL_S` | 3600 |
 | Seconds between says and emotes | 20 | `WARREN_MCP_SPEECH_INTERVAL_S` | 3600 |
-| Refused-after-signing in a row before stopping | 5 | `WARREN_MCP_MAX_FAILURES` | 100 |
+| Refused-after-signing in a row before stopping (cleared only by `reset-failures`) | 5 | `WARREN_MCP_MAX_FAILURES` | 100 |
 
 0.3 GNOT is where the web client starts asking its player to confirm a
 deposit, and 0.5 GNOT is its hard cap (`DEPOSIT_CONFIRM_UGNOT` and
@@ -111,12 +135,16 @@ deposit, and 0.5 GNOT is its hard cap (`DEPOSIT_CONFIRM_UGNOT` and
 refused at start. The Star Chart's item-granting commands stored 0.195 to
 0.239 GNOT each on a local chain (the root `AGENTS.md`, Flow A).
 
+The failure stop is kept in `data/counters.json`, so neither a restart nor
+the change of UTC day clears it. After reading `data/journal.jsonl`, the
+operator clears it with `warren-mcp reset-failures --state ...`.
+
 ## Tools
 
 | Tool | Writes? | What it does |
 |---|---|---|
-| `warren_world` | no | Counts (rooms, players, items, block) and one page of 100 rooms |
-| `warren_room` | no | One room by slug: description, exits, its own verbs, who is here, floor, recent log |
+| `warren_world` | no | Counts (rooms, players, items, block) and one page of 100 rooms (an unlisted room by slug only) |
+| `warren_room` | no | One room by slug: description, exits, its own verbs, who is here, floor, recent log (of an unlisted room, exits and counts only) |
 | `warren_player` | no | One player: room, inventory, commands, solves, AI declaration |
 | `warren_players` | no | One page (50) of the players directory, with the AI badge |
 | `warren_status` | no | Network, player, declaration, session expiry and allowance left, caps, today's use |
@@ -158,8 +186,15 @@ Then point an MCP client at it. For Claude Code, `.mcp.json`:
 
 Read only, with no key at all: `serve --network onyx` (or `local` with
 `--rpc`). On a local gnodev, `setup --auto` does all three steps with a
-throwaway main key. To stop the agent: `warren-mcp revoke --state ...`
-prints the gnokey command that revokes its session.
+throwaway main key; it checks that the node is on this machine and on chain
+`dev` before it writes a state file. To stop the agent: `warren-mcp revoke
+--state ...` prints the gnokey command that revokes its session.
+
+If the account had already joined under another name, the world keeps that
+name: `serve` plays as it (and says so), and step 3 labels that player
+`[AI]` for good. `setup` refuses a `--spend-limit` and `--spend-period`
+that could spend more than 10 GNOT before the session expires, since the
+server would not sign under that grant.
 
 The printed commands offer 30,000 ugnot for Join and DeclareResident (30M
 gas at the 1 ugnot per 1000 gas that gnodev, Onyx and mainnet all reported
@@ -185,9 +220,9 @@ of these (Join 9,610,753 gas, a look 7,401,353, a say 8,544,044).
 
 So an operator needs about 0.43 GNOT for the three setup steps, plus what
 the session will spend, which comes from the same account up to the grant's
-limit. No command in these runs came near the 20M gas line or the 0.3 GNOT
-deposit cap; the largest in the Star Chart, `dial` in the Observatory, used
-17,988,381 gas (root `AGENTS.md`).
+limit. The largest command in the gnomcp Star Chart run (root `AGENTS.md`),
+`dial` in the Observatory, used 17,988,381 gas (90% of 20M); the largest
+deposit there was 0.2389 GNOT (80% of the 0.3 GNOT cap).
 
 ## The humans-and-AI table
 
@@ -255,24 +290,29 @@ commands, `warren_do`) is untested.
 ## Tests
 
 ```sh
-npm test -w @warren/mcp                 # 62 unit tests, no chain
+npm test -w @warren/mcp                 # 74 unit tests, no chain
 npm run lint -w @warren/mcp             # eslint and tsc
 
-# Against a local gnodev with the Warren launched (refuses any other node):
+# Against a local gnodev with the Warren launched (refuses any other node).
+# WARREN_RPC picks the node (default http://127.0.0.1:26657):
 WARREN_RPC=http://127.0.0.1:26657 npm run test:integration -w @warren/mcp
 ```
 
-The integration suite (12 tests, about 50 s) runs `setup --auto` and
-`status`; serves every tool through a stdio client (`test/support/client.ts`);
-sends a say and reads the transaction back from the chain (one signature,
-by the session key, with `session_addr`; caller the main account;
-`max_deposit` the cap; the memo), and the room log labels it `agent: true`;
-refuses `give`, `drop` and `put down`; refuses a command over a lowered
-deposit cap and checks the player's command count did not move; shows a
-world refusal failing in simulation; refuses a player that never declared
-itself and one whose declaration names another key; runs the table; and,
-when gnokey is found (`GNOKEY`, `PATH` or `$GOPATH/bin`), runs the
-operator's printed gnokey commands from Join to revoke, after which
+The root `npm test` runs the unit tests in CI; the integration suite is not
+in CI. The integration suite (14 tests; 7 to 16 s on a local gnodev on
+2026-12-14) runs `setup --auto` and `status`; serves every tool through a
+stdio client (`test/support/client.ts`); sends a say and reads the
+transaction back from the chain (one signature, by the session key, with
+`session_addr`; caller the main account; `max_deposit` the cap; the memo),
+and the room log labels it `agent: true`; refuses `give`, `drop` and
+`put down`; refuses a command over a lowered deposit cap and checks the
+player's command count did not move; shows a world refusal failing in
+simulation; refuses a player that never declared itself and one whose
+declaration names another key; refuses a player whose session was granted
+for `*` (status exits 13, `warren_do` and `warren_look` sign nothing);
+checks that `setup --auto` against a remote node writes no state file; runs
+the table; and, when gnokey is found (`GNOKEY`, `PATH` or `$GOPATH/bin`),
+runs the operator's printed gnokey commands from Join to revoke, after which
 `warren_do` stops with "session-missing".
 
 ## Limits
@@ -283,5 +323,6 @@ operator's printed gnokey commands from Join to revoke, after which
 - Two server processes on one state file share the day's counters but not
   the one-at-a-time queue; the sender retries once on a sequence error.
 - This server is new attack surface between a model and a funded session.
-  What bounds it is the grant (world realm only, a spend limit, an expiry,
-  revocable), the caps above, and the world's own refusals.
+  What bounds it is the grant (world realm only, at most 10 GNOT, at most
+  7 days, revocable, which the server checks before it signs), the caps
+  above, and the world's own refusals.

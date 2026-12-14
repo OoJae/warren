@@ -12,8 +12,8 @@ import { checkCommand } from "./command.ts";
 import type { Caps, Network } from "./config.ts";
 import type { Guard } from "./guard.ts";
 import { toolError, type ServerSpec, type Tool, type ToolResult } from "./mcp.ts";
-import { count, describeRoom, fence, type PlayerView, type WorldReader } from "./reads.ts";
-import { StopError, stopOf, type Sender } from "./sender.ts";
+import { count, describeRoom, describeUnlistedRoom, fence, shown, unlistedRoom, type PlayerView, type WorldReader } from "./reads.ts";
+import { StopError, stopOf, type Preview, type Sender } from "./sender.ts";
 import type { AgentState } from "./state.ts";
 
 export const SERVER_NAME = "warren-mcp";
@@ -36,6 +36,12 @@ export interface ServerOptions {
   readonly network: Network;
   readonly reader: WorldReader;
   readonly agent: Agent | null;
+  /**
+   * The player's name as the world has it (PlayerJSON of the operator's
+   * account), when it has joined: an account that joined before setup keeps
+   * its old name, whatever setup was told.
+   */
+  readonly playerName?: string;
 }
 
 const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true } as const;
@@ -81,7 +87,7 @@ export function instructions(o: ServerOptions): string {
   const a = o.agent;
   return [
     ...base,
-    `You play as ${a.state.name}, a declared AI resident: the world labels everything it says [AI].`,
+    `You play as ${o.playerName ?? a.state.name}, a declared AI resident: the world labels everything it says [AI].`,
     "warren_look shows what you would see now, for free. warren_do sends one command as a transaction signed by a session key; dry_run: true shows the world's answer and the cost without sending.",
     `Commands: n s e w ne nw se sw u d in out, go <exit>, look, examine <thing>, take <thing>, inventory, who, 'hello (say), :waves (emote), help, @exits, and the room's own verbs (warren_room lists them). give and drop are refused here.`,
     `Every command is simulated first; one the world would refuse is not sent. Caps: ${gnot(a.caps.maxDepositUgnot)} GNOT of storage deposit and ${gnot(a.caps.maxFeeUgnot)} GNOT of fee a command, ${String(a.caps.dailyCommands)} commands and ${gnot(a.caps.dailySpendUgnot)} GNOT a day, ${String(a.caps.minIntervalSec)} s between commands and ${String(a.caps.speechIntervalSec)} s between says.`,
@@ -96,17 +102,19 @@ export function buildServer(o: ServerOptions): ServerSpec {
   tools.push({
     name: "warren_world",
     title: "The world at a glance",
-    description: "The world's counts (rooms, players, items, block height) and one page of its rooms (100 a page): slug, title, listed or not, players present, visits and solves. Free.",
+    description: "The world's counts (rooms, players, items, block height) and one page of its rooms (100 a page): slug, title, listed or not, players present, visits and solves. An unlisted room shows its slug only, as the world's own pages do. Free.",
     inputSchema: { type: "object", properties: { page: { type: "integer", description: "Page of the room list, from 1.", minimum: 1, maximum: 1000 } }, additionalProperties: false },
     annotations: READ,
     async handler(args) {
       const page = typeof args["page"] === "number" ? args["page"] : 1;
-      const [w, rooms] = await Promise.all([reader.worldView(), reader.rooms(page)]);
+      const [w, all] = await Promise.all([reader.worldView(), reader.rooms(page)]);
+      // An unlisted room's title is its author's words, which the world withholds until it is listed.
+      const rooms = all.map((r) => (shown(r, w.spawn) ? r : { slug: r.slug, path: r.path, listed: false, here: r.here, visits: r.visits, solves: r.solves }));
       const lines = [
         `${w.path} on ${network.name}: ${count(w.rooms, "room")}, ${count(w.players, "player")}, ${count(w.items, "item")}, block ${String(w.height)}.`,
         `Newcomers arrive in ${w.spawn}.${w.successor ? ` The world has moved to ${w.successor}.` : ""}`,
         `Rooms, page ${String(page)}:`,
-        ...rooms.map((r) => `- ${r.slug}: ${r.title}${r.listed ? "" : " (unlisted)"} · ${String(r.here)} here · ${count(r.visits, "visit")} · ${count(r.solves, "solve")}`),
+        ...rooms.map((r) => `- ${r.slug}: ${"title" in r ? r.title : "(unlisted)"} · ${String(r.here)} here · ${count(r.visits, "visit")} · ${count(r.solves, "solve")}`),
       ];
       return text(`${DATA_NOTE}\n${fence(lines.join("\n"))}`, { world: w, rooms, page });
     },
@@ -115,7 +123,7 @@ export function buildServer(o: ServerOptions): ServerSpec {
   tools.push({
     name: "warren_room",
     title: "Read a room",
-    description: "One room by slug (e.g. commons, library): its description, exits, its own verbs, who is there, what is on the floor and its recent log. Free.",
+    description: "One room by slug (e.g. commons, library): its description, exits, its own verbs, who is there, what is on the floor and its recent log. Of an unlisted room, only its exits and counts: the world withholds its words until it is listed. Free.",
     inputSchema: { type: "object", properties: { room: { type: "string", description: "The room's slug, as warren_world lists it.", maxLength: 64 } }, required: ["room"], additionalProperties: false },
     annotations: READ,
     async handler(args) {
@@ -123,6 +131,9 @@ export function buildServer(o: ServerOptions): ServerSpec {
       if (!/^[a-z0-9][a-z0-9_-]{0,63}$/u.test(slug)) return toolError("a room is named by its slug: lower-case letters, digits, - and _");
       const r = await reader.room(slug);
       if (r === null) return toolError(`there is no room "${slug}"; warren_world lists them`);
+      if (!r.listed && !shown(r, (await reader.worldView()).spawn)) {
+        return text(`${DATA_NOTE}\n${fence(describeUnlistedRoom(r))}`, { room: unlistedRoom(r) });
+      }
       return text(`${DATA_NOTE}\n${fence(describeRoom(r))}`, { room: r });
     },
   });
@@ -251,17 +262,19 @@ export function buildServer(o: ServerOptions): ServerSpec {
     handler: (args) => serial(async () => {
       const dry = args["dry_run"] === true;
       const v = checkCommand(args["command"]);
-      if (!v.ok) {
-        await agent.guard.journal({ command: String(args["command"]).slice(0, 200), refused: "policy", reason: v.reason });
-        return toolError(`Not sent: ${v.reason}.`);
-      }
-      if (!dry && !agent.writes) return toolError(`Not sent: warren_do is off (${agent.writesOff ?? "read only"}). dry_run still works.`);
+      // Every refusal of a command to be sent is journaled; dry runs are not.
+      const refuse = async (command: string, refused: string, reason: string): Promise<ToolResult> => {
+        if (!dry) await agent.guard.journal({ command: command.slice(0, 200), refused, reason: reason.slice(0, 300) });
+        return toolError(`Not sent: ${reason}.`);
+      };
+      if (!v.ok) return refuse(String(args["command"]), "policy", v.reason);
+      if (!dry && !agent.writes) return refuse(v.command, "writes-off", `warren_do is off (${agent.writesOff ?? "read only"}); dry_run still works`);
       if (!dry) {
         const wait = await agent.guard.check(v.speech);
-        if (wait !== null) return toolError(`Not sent: ${wait}.`);
+        if (wait !== null) return refuse(v.command, "limits", wait);
       }
       const why = await notDeclared();
-      if (why !== null) return toolError(`Not sent: ${why}.`);
+      if (why !== null) return refuse(v.command, "not-declared", why);
       if (dry) {
         try {
           const pv = await agent.sender.preview(v.command);
@@ -273,8 +286,13 @@ export function buildServer(o: ServerOptions): ServerSpec {
           return toolError(`Would not be sent: ${errorText(e)}`, { sent: false, command: v.command, code: e instanceof WarrenTxError ? e.code : stopOf(e)?.reason ?? "error" });
         }
       }
+      let pv: Preview | null = null;
       try {
-        const r = await agent.sender.act(v.command);
+        pv = await agent.sender.preview(v.command);
+        // The day's spending cap, with this command's own cost counted.
+        const over = await agent.guard.affords(pv.feeUgnot + pv.depositUgnot);
+        if (over !== null) return await refuse(v.command, "limits", over);
+        const r = await agent.sender.send(pv);
         await agent.guard.sent(v.speech, r.feeUgnot + r.depositUgnot);
         await agent.guard.journal({
           command: v.command, hash: r.hash, height: r.height, gasSimulated: r.gasSimulated.toString(), gasWanted: r.gasWanted.toString(),
@@ -289,7 +307,8 @@ export function buildServer(o: ServerOptions): ServerSpec {
         );
       } catch (e) {
         const landed = e instanceof WarrenTxError && e.hash !== null;
-        if (landed) await agent.guard.failed();
+        // A tx that landed and failed still paid its whole fee.
+        if (landed) await agent.guard.failed(pv?.feeUgnot ?? 0n);
         await agent.guard.journal({
           command: v.command, refused: landed ? "chain" : "simulation", code: e instanceof WarrenTxError ? e.code : stopOf(e)?.reason ?? "error",
           hash: e instanceof WarrenTxError ? e.hash : null, reason: errorText(e).slice(0, 300),
