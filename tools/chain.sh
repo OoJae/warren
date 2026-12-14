@@ -199,7 +199,9 @@ tx() {
   [ "$sub" = addpkg ] || { sgas=$SIM_CALL_GAS; sdep=$SIM_CALL_DEPOSIT; }
   sim=$(password | "$GNOKEY" maketx "$sub" "$@" -gas-wanted "$sgas" -gas-fee "$(fee_for "$sgas")" \
         -max-deposit "${sdep}ugnot" -simulate only "${common[@]}" "$KEY" 2>&1) || true
-  if ! printf '%s\n' "$sim" | grep -q '^OK!'; then
+  # A here-string, not a pipe: under pipefail, grep -q leaving early made printf die of SIGPIPE on long
+  # output, and a passing simulation read as a failed one.
+  if ! grep -q '^OK!' <<<"$sim"; then
     printf '   simulation of %s failed:\n%s\n' "$kind" "$(printf '%s\n' "$sim" | grep -v '^Enter password' | head -12)" >&2
     return 1
   fi
@@ -221,7 +223,7 @@ tx() {
   esac
   TX_OUT=$(password | "$GNOKEY" maketx "$sub" "$@" -gas-wanted "$gw" -gas-fee "$fee" -max-deposit "${dep}ugnot" \
            "${common[@]}" "$KEY" 2>&1) || true
-  if ! printf '%s\n' "$TX_OUT" | grep -q '^OK!'; then
+  if ! grep -q '^OK!' <<<"$TX_OUT"; then
     printf '   %s failed:\n%s\n' "$kind" "$(printf '%s\n' "$TX_OUT" | grep -v '^Enter password' | head -12)" >&2
     return 1
   fi

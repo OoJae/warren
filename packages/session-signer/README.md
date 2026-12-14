@@ -212,7 +212,11 @@ interface SessionSigner {
   1 GNOT a transaction by default.
 - `adenaSigner(adena, { rpc, chainId, rpcUrl, address, pubKeyB64?, notify?, pollMs?, waitMs? })`:
   a `MasterSigner` over `window.adena.DoContract`; `simulate` needs the
-  account's public key (`GetAccount().data.publicKey.value`).
+  account's public key (`GetAccount().data.publicKey.value`). A transaction
+  of session messages only (`sessionOnly(msgs)`) carries its own `gasWanted`
+  and `gasFee`, with `SESSION_ONLY_GAS_PER_MESSAGE` (2,000,000) a message
+  when the chain cannot simulate it first; see [Adena: verified and
+  not](#adena-verified-and-not).
 - `simulateUnsigned(rpc, msgs, pubKeyB64, { gasWanted? })`: simulate for an
   account known only by its public key (a cost preview before the wallet
   approves anything).
@@ -337,24 +341,47 @@ The node must allow cross-origin `POST` with `content-type: application/json`
 
 ## Adena: verified and not
 
-Verified against the adena-wallet v1.23.0 source (2026-12-01), not yet in a
-browser with the extension:
+Read in the adena-wallet source, v1.23.0 (2026-12-01) and v1.24.0 (tag
+`adena-wallet/extension-v1.24.0`, 2026-12-11), not yet run in a browser with
+the extension:
 
 - `DoContract` resolves, never throws, with `{ code, status, type, message, data }`.
 - A dApp's `DoContract` broadcasts with `broadcast_tx_sync`, so success means
-  the tx passed CheckTx. `adenaSigner` looks it up by `data.hash` (base64, or
-  hex) every second for up to a minute and reports what the block says.
+  the tx passed CheckTx. `adenaSigner` looks it up by `data.hash` (hex in
+  1.24, base64 accepted too) every second for up to a minute and reports what
+  the block says.
 - A refusal before the block is `TRANSACTION_FAILED` with `data.error` a
-  string such as `Error: session expired error`; it is mapped back to the
-  chain's `@type`.
+  string: `Error: session expired error` in 1.23,
+  `Error: broadcast_tx_sync failed: /std.SessionExpiredError` in 1.24. Both
+  are mapped back to the chain's `@type`.
+- Adena simulates a transaction and sets its gas and fee itself, except one
+  made only of `m_create_session` and `m_revoke_session` messages: that one
+  it signs with the request's `gasWanted` and `gasFee`, or with 2,000,000,000
+  gas for 100,000 ugnot when the request has none, which the chain refuses
+  (its price is 1 ugnot per 1,000 gas). So `adenaSigner` sends `gasWanted`
+  and `gasFee` (numbers, ugnot) for those: gas from an unsigned simulation
+  (× 1.2 + 500k, at least 2M) when the public key is known, else 2,000,000 a
+  message; the fee at the chain's gas price, refused above 10× its floor.
+  When that simulation is the chain refusing the transaction itself (a
+  session that is not there, too many sessions, no funds), the refusal is
+  shown and Adena is not asked; any other simulation failure falls back to
+  2,000,000 a message. Any other transaction goes without them. Read in full in v1.24.0; the same
+  files exist at v1.23.0 and v1.23.1 (checked by path, not read line by
+  line).
+- Adena signs a package's files in the order given; the chain refuses them
+  unsorted. `addPackageMessage` sorts them by name, and `encodeMessage`
+  refuses an unsorted list, so no signer here sends one.
+- A `DoContract` with `networkInfo` is approved on that chain through that
+  endpoint, whatever endpoint Adena's own settings hold for the chain.
 - Adena's message encoder accepts the base64 `session_key.value` that
   `grantMessage` produces, and builds the same bytes as `encodeMessage`.
 
-Not verified: that the extension shows and approves a two-message
-`DoContract` (`m_call` + `m_create_session`), what it does when a session
-account is selected in it, whether its injection survives the page's CSP,
-and the exact hash format the live extension returns. The integration tests
-use a stand-in that behaves as the source says.
+Not verified in the extension: all of the above, and that it shows and
+approves a two-message `DoContract` (`m_call` + `m_create_session`), what it
+does when a session account is selected in it, and whether its injection
+survives the page's CSP. The e2e tests use a stand-in that behaves as the
+source reads (`web/e2e/support/adena-mock.ts`); `docs/adena-test.md` is the
+manual test with the real extension.
 
 ## Testing
 

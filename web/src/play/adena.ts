@@ -1,9 +1,12 @@
 // The Adena wallet adapter (docs/design-web.md §3.6, §4.3): connect with
 // AddEstablish, put Adena on Warren's network (SwitchNetwork, AddNetwork
 // when Adena does not know it), read the account, and sign through
-// DoContract. Every DoContract names the network, so Adena switches before
-// it asks; its answer only says the tx passed CheckTx, so the signer looks
-// the tx up by hash and reports what the block says.
+// DoContract. Every DoContract names the network and Warren's endpoint
+// (networkInfo), and Adena approves on that network through that endpoint,
+// whatever endpoint its own settings hold for the chain (Adena v1.24.0
+// source, approve-transaction-main). Its answer only says the tx passed
+// CheckTx, so the signer looks the tx up by hash and reports what the block
+// says.
 
 import {
   type AdenaMessage, type MasterSigner, type Rpc, type Simulation, type TxOutcome, WarrenTxError, adenaSigner,
@@ -24,19 +27,6 @@ export interface AdenaOptions {
   /** tx lookup by hash after Adena's answer */
   readonly pollMs?: number;
   readonly waitTxMs?: number;
-}
-
-function sameRpc(a: string, b: string): boolean {
-  const norm = (u: string): string => {
-    try {
-      const x = new URL(u);
-      const port = x.port || (x.protocol === "https:" ? "443" : "80");
-      return `${x.protocol}//${x.hostname.replace(/^localhost$/, "127.0.0.1")}:${port}`;
-    } catch {
-      return u;
-    }
-  };
-  return norm(a) === norm(b);
 }
 
 /** A failed connection step, in plain words. */
@@ -69,7 +59,7 @@ export class AdenaWallet implements WalletAdapter {
   private signerCache: MasterSigner | null = null;
   private listeners = new Set<(e: { kind: "account" | "network"; value: string }) => void>();
   private subscribed = false;
-  /** a note for the terminal after connecting (e.g. Adena's node differs from ours) */
+  /** a note for the terminal after connecting, or null (none today) */
   notice: string | null = null;
 
   private readonly rpc: Rpc;
@@ -112,8 +102,8 @@ export class AdenaWallet implements WalletAdapter {
   /** Put Adena on `net` (switch, adding it first when Adena does not know it). */
   private async ensureNetwork(net: Network): Promise<void> {
     const api = this.need();
-    if (!api.GetNetwork || !api.SwitchNetwork) return; // older Adena: DoContract's networkInfo still switches
-    let cur = readNetwork(asResponse(await api.GetNetwork()));
+    if (!api.GetNetwork || !api.SwitchNetwork) return; // older Adena: DoContract's networkInfo still names the chain each approval runs on
+    const cur = readNetwork(asResponse(await api.GetNetwork()));
     if (cur?.chainId !== net.chainId) {
       let s = asResponse(await api.SwitchNetwork(net.chainId));
       if (s.type === "UNADDED_NETWORK") {
@@ -121,11 +111,9 @@ export class AdenaWallet implements WalletAdapter {
         s = asResponse(await api.SwitchNetwork(net.chainId));
       }
       if (!succeeded(s) && s.type !== "REDUNDANT_CHANGE_REQUEST") throw connectError(s, `switch to ${net.label}`);
-      cur = readNetwork(asResponse(await api.GetNetwork()));
     }
-    if (cur && cur.rpcUrl !== "" && !sameRpc(cur.rpcUrl, net.rpcUrl)) {
-      this.notice = `Adena sends your approvals through ${cur.rpcUrl}; Warren reads ${net.rpcUrl}. Both must be the same chain (${net.chainId}).`;
-    }
+    // Adena's own endpoint for the chain (its built-in one for Onyx and mainnet is not Warren's) is not
+    // worth a word: every approval goes through the endpoint DoContract names, which is Warren's.
   }
 
   async account(): Promise<MasterAccount> {

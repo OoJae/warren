@@ -1,8 +1,8 @@
 // A typed view of the Adena extension's injected API (window.adena), as
 // documented at docs.adena.app/integrations and read in onbloc/adena-wallet
-// v1.23.0 (inject.ts, executor.ts): every method resolves (never throws)
-// with { code, status, type, message, data }. Only what Warren uses is
-// typed; responses are checked at run time, never trusted.
+// v1.23.0 and v1.24.0 (inject.ts, executor.ts): every method resolves (never
+// throws) with { code, status, type, message, data }. Only what Warren uses
+// is typed; responses are checked at run time, never trusted.
 //
 // Small and dependency-free: the Play dialog uses it to tell whether Adena
 // is installed before the signer chunk loads.
@@ -21,8 +21,11 @@ export interface AdenaResponse {
 export interface AdenaDoContractParams {
   readonly messages: readonly AdenaMessage[];
   readonly memo?: string;
-  /** Adena switches to this network before the approval when it differs. */
+  /** Adena approves on this network, through this endpoint. */
   readonly networkInfo?: { readonly chainId: string; readonly rpcUrl: string };
+  /** Gas and fee (ugnot) Adena signs as given, for a transaction of session messages only (see the signer's adena.ts). */
+  readonly gasWanted?: number;
+  readonly gasFee?: number;
 }
 
 export interface AdenaContractOptions {
@@ -67,7 +70,7 @@ export function hasAdena(): boolean {
   return injectedAdena() !== null;
 }
 
-/** Adena injects its script at document start, but give a slow extension up to `waitMs` (§3.6). */
+/** Adena injects its script once the page has loaded (document_idle, v1.24.0's manifest): wait up to `waitMs` for it (§3.6). */
 export async function waitForAdena(waitMs = 2000, stepMs = 100): Promise<InjectedAdena | null> {
   const until = Date.now() + waitMs;
   for (;;) {

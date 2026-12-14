@@ -247,8 +247,11 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 }
 
 // tm2-js-client's TM2Error messages, by @type. Adena reports a refused tx as
-// TRANSACTION_FAILED with data.error = String(err) ("Error: session expired
-// error") and data.log = the chain's log (approve-transaction-main, v1.23.0).
+// TRANSACTION_FAILED with data.error = String(err) and data.log = the chain's
+// log (approve-transaction-main). In v1.23.0 the text is the type's message
+// ("Error: session expired error"); in v1.24.0 it is the type itself
+// ("Error: broadcast_tx_sync failed: /std.SessionExpiredError",
+// common/provider/gno/gno-provider.ts sendTransactionSync).
 const TM2_MESSAGES: Readonly<Record<string, string>> = {
   "internal error": "/std.InternalError",
   "tx decode error": "/std.TxDecodeError",
@@ -268,8 +271,8 @@ const TM2_MESSAGES: Readonly<Record<string, string>> = {
 /** The chain @type behind a TM2Error's text, or the text itself if it is already a type. */
 function tm2TypeOf(s: string): string {
   const msg = s.replace(/^\w*Error: /u, "").trim();
-  const unknown = /^unknown error: (\/\S+)$/u.exec(msg)?.[1];
-  if (unknown !== undefined) return unknown;
+  const named = /^(?:unknown error|broadcast_tx_sync failed): (\/\S+)$/u.exec(msg)?.[1];
+  if (named !== undefined) return named;
   return TM2_MESSAGES[msg] ?? msg;
 }
 
@@ -304,7 +307,12 @@ export function mapAdenaFailure(resp: unknown): WarrenTxError {
         ? (typeof err["@type"] === "string" ? err["@type"] : typeof err["typeUrl"] === "string" ? err["typeUrl"] : null)
         : typeof err === "string" ? tm2TypeOf(err) : null;
       const log = typeof data["log"] === "string" ? data["log"] : "";
-      return mapChainError(errType, log);
+      const e = mapChainError(errType, log);
+      // Refused at CheckTx: nothing ran and no fee was taken. Adena does not retry, and neither does Warren.
+      if (e.code === "insufficient-fee") {
+        return new WarrenTxError({ code: "insufficient-fee", message: "The fee Adena signed was under the chain's price, so nothing happened. Try again.", action: "retry", detail: e.detail });
+      }
+      return e;
     }
     default:
       return new WarrenTxError({ code: "unknown", message: "Something went wrong.", detail });

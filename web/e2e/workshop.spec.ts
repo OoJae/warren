@@ -2,16 +2,22 @@
 // picks a template, the check passes, a burner key made in the page deploys
 // it (simulated first, its cost shown), the room is on chain, the stewards
 // list it, and the builder digs a way in from the Portal Hall in the page.
-// Then every template, as the Workshop writes it, deployed with gnokey:
-// each registers, and only scenery is listed at once. Local chain only.
+// Then every template, as the Workshop writes it, deployed from the page
+// with a burner, the default one first: each registers, and only scenery is
+// listed at once. Then the default template deployed with gnokey from the
+// files and commands the page shows, and through Adena (the stand-in of
+// support/adena-mock.ts). Local chain only.
 
 import AxeBuilder from "@axe-core/playwright";
 import { type Page, expect, test } from "@playwright/test";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { TEMPLATES } from "../src/build/templates.ts";
-import { type ChainEnv, GNOKEY, TEST1_ADDR, addPackage, propose, qeval, sendCoins } from "./support/chain.ts";
+import { FIRST_TEMPLATE, TEMPLATES } from "../src/build/templates.ts";
+import type { AdenaMessage } from "@warren/session-signer";
+import { installAdenaMock } from "./support/adena-mock.ts";
+import { type ChainEnv, GNOKEY, TEST1_ADDR, propose, qeval, sendCoins } from "./support/chain.ts";
 
 const rpcPort = process.env["WARREN_E2E_RPC_PORT"] ?? "29757";
 const rpc = `http://127.0.0.1:${rpcPort}`;
@@ -40,6 +46,48 @@ interface RoomJSON { readonly path: string; readonly slug: string; readonly titl
 
 async function roomOn(ref: string): Promise<RoomJSON | null> {
   return JSON.parse(await qeval(rpc, `RoomJSON(${JSON.stringify(ref)})`)) as RoomJSON | null;
+}
+
+/** Connect a burner for building, funded from test1 with `ugnot`; no Join is asked for. Returns its address. */
+async function burnerForBuilding(page: Page, ugnot: number): Promise<string> {
+  const ws = page.locator("#workshop");
+  await ws.getByRole("button", { name: "Connect a wallet" }).click();
+  await expect(page.getByRole("dialog", { name: "Connect to build" })).toBeVisible();
+  await page.getByRole("button", { name: "Make my key" }).click();
+  const burner = page.getByRole("dialog", { name: "Play without a wallet" });
+  await burner.getByRole("checkbox", { name: "I understand" }).check();
+  await burner.getByRole("button", { name: "Make my key" }).click();
+  const address = (await burner.getByTestId("burner-address").textContent({ timeout: 30_000 })) ?? "";
+  expect(address).toMatch(/^g1[a-z0-9]{38}$/);
+  await sendCoins(env(), "test1", address, ugnot);
+  await expect(burner).toBeHidden({ timeout: 30_000 });
+  await expect(page.getByRole("dialog", { name: "Join the Warren" })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/build$/);
+  return address;
+}
+
+/**
+ * Run one of the gnokey commands the Workshop shows, as a builder would: from
+ * the folder holding the files, with test1 in place of YOUR_KEY.
+ */
+function runShownCommand(command: string, dir: string): Promise<string> {
+  const words = command.split(" ");
+  expect(words[0]).toBe("gnokey");
+  expect(words.at(-1)).toBe("YOUR_KEY");
+  const args = [...words.slice(1, -1), "-insecure-password-stdin", "-home", env().keysHome, "test1"];
+  return new Promise((ok, no) => {
+    const child = execFile(GNOKEY, args, { cwd: dir, timeout: 120_000, maxBuffer: 16 << 20 }, (err, stdout, stderr) => {
+      const out = `${stdout}${stderr}`;
+      if (err || out.includes("--= Error =--")) no(new Error(`${command}\n${out.slice(0, 800)}`));
+      else ok(out);
+    });
+    child.stdin?.end("\n");
+  });
+}
+
+/** The package files of a /vm.m_addpkg, by name, in the order they were signed. */
+function fileNames(m: AdenaMessage | undefined): string[] {
+  return m?.type === "/vm.m_addpkg" ? m.value.package.files.map((f) => f.name) : [];
 }
 
 test("workshop: template -> check -> burner deploy -> live -> listed -> dug in from the Portal Hall", async ({ page }) => {
@@ -75,18 +123,7 @@ test("workshop: template -> check -> burner deploy -> live -> listed -> dug in f
   await expect(ws.getByText(/A good scene: 4 of/)).toBeVisible();
 
   // connect a key for building: a burner, funded from test1; no Join asked for
-  await ws.getByRole("button", { name: "Connect a wallet" }).click();
-  await expect(page.getByRole("dialog", { name: "Connect to build" })).toBeVisible();
-  await page.getByRole("button", { name: "Make my key" }).click();
-  const burner = page.getByRole("dialog", { name: "Play without a wallet" });
-  await burner.getByRole("checkbox", { name: "I understand" }).check();
-  await burner.getByRole("button", { name: "Make my key" }).click();
-  const address = (await burner.getByTestId("burner-address").textContent({ timeout: 30_000 })) ?? "";
-  expect(address).toMatch(/^g1[a-z0-9]{38}$/);
-  await sendCoins(env(), "test1", address, 20_000_000);
-  await expect(burner).toBeHidden({ timeout: 30_000 });
-  await expect(page.getByRole("dialog", { name: "Join the Warren" })).toHaveCount(0);
-  await expect(page).toHaveURL(/\/build$/);
+  const address = await burnerForBuilding(page, 20_000_000);
 
   // the namespace is the key's own address now
   const path = `gno.land/r/${address}/study/v1`;
@@ -155,27 +192,108 @@ test("workshop: template -> check -> burner deploy -> live -> listed -> dug in f
   await shot(page, "room-code-check", page.locator("#room-info"));
 });
 
-test("every template, as the Workshop writes it, deploys and registers", async () => {
-  test.setTimeout(240_000);
-  const dir = await mkdtemp(join(tmpdir(), "warren-templates-"));
+test("every template, as the Workshop writes it, deploys from the page with a burner, the default first", async ({ page }) => {
+  // The chain refuses a package whose files are not sorted by name, and the
+  // Workshop holds them as [gnomod.toml, <name>.gno]: "cellar" (the default)
+  // and "garden" sort before "gnomod.toml", so they are the ones that test it.
+  test.setTimeout(420_000);
+  await page.goto("/build");
+  const ws = page.locator("#workshop");
+  expect(TEMPLATES[0]).toBe(FIRST_TEMPLATE);
+  await expect(ws.locator(`input[type="radio"][value="${FIRST_TEMPLATE.id}"]`)).toBeChecked();
+  const address = await burnerForBuilding(page, 100_000_000);
+  for (const t of TEMPLATES) {
+    await ws.locator(`input[type="radio"][value="${t.id}"]`).check();
+    const path = `gno.land/r/${address}/${t.name}/v1`;
+    await expect(ws.locator(".deploy")).toContainText(path);
+    await ws.getByRole("button", { name: "Preview the cost" }).click();
+    await expect(ws.locator(".deploy-facts").last()).toContainText("simulated", { timeout: 30_000 });
+    await ws.getByRole("button", { name: "Deploy", exact: true }).click();
+    const confirm = page.getByRole("dialog", { name: "Deploy this room?" });
+    await expect(confirm).toContainText(path);
+    await confirm.getByRole("button", { name: "Deploy" }).click();
+    await expect(ws.locator(".watch").filter({ hasText: path }).locator(".badge"), t.id).toHaveText("Live", { timeout: 60_000 });
+    const r = await roomOn(path);
+    expect(r, t.id).not.toBeNull();
+    expect(r?.owner, t.id).toBe(address);
+    // a room with no code is listed at once; one with code waits for the stewards
+    expect(r?.listed, t.id).toBe(t.id === "scenery");
+    expect(r?.handler, t.id).toBe(t.id !== "scenery");
+  }
+});
+
+test("the gnokey route: the files and commands the Workshop shows deploy the default template", async ({ page }) => {
+  // The page's fallback for any wallet: copy the files into a folder, run the two commands from it.
+  test.setTimeout(180_000);
+  // a version no earlier run used (a reused dev chain keeps its packages)
+  let version = 1;
+  const at = (v: number): string => `gno.land/r/${TEST1_ADDR}/${FIRST_TEMPLATE.name}/v${String(v)}`;
+  while ((await roomOn(at(version))) !== null) version++;
+  const path = at(version);
+  await page.goto("/build");
+  const ws = page.locator("#workshop");
+  await expect(ws.locator(`input[type="radio"][value="${FIRST_TEMPLATE.id}"]`)).toBeChecked();
+  await ws.getByLabel("Namespace").fill(TEST1_ADDR);
+  await ws.getByLabel("Version").fill(String(version));
+  const cli = ws.locator("details.cli");
+  await expect(cli).toHaveAttribute("open", "");
+  await expect(cli.locator(".deploy-cmd").first()).toContainText(`-pkgpath ${path} `);
+
+  const names = await cli.locator(".cli-file-h code").allTextContents();
+  const bodies = await cli.locator(".cli-file pre code").allTextContents();
+  expect([...names].sort()).toEqual([`${FIRST_TEMPLATE.name}.gno`, "gnomod.toml"]);
+  expect(bodies).toHaveLength(names.length);
+  const commands = await cli.locator(".deploy-cmd pre code").allTextContents();
+  expect(commands).toHaveLength(2);
+  const [simulate = "", send = ""] = commands;
+  expect(simulate).toContain("-simulate only");
+  expect(send).not.toContain("-simulate");
+
+  const dir = await mkdtemp(join(tmpdir(), "warren-gnokey-route-"));
   try {
-    for (const t of TEMPLATES) {
-      const path = `gno.land/r/${TEST1_ADDR}/${t.name}/v1`;
-      if ((await roomOn(path)) === null) {
-        const pkg = join(dir, t.name);
-        await mkdir(pkg, { recursive: true });
-        await writeFile(join(pkg, "gnomod.toml"), `module = "${path}"\ngno = "0.9"\n`);
-        await writeFile(join(pkg, `${t.name}.gno`), t.source(t.name));
-        await addPackage(env(), "test1", pkg, path);
-      }
-      const r = await roomOn(path);
-      expect(r, t.id).not.toBeNull();
-      expect(r?.owner, t.id).toBe(TEST1_ADDR);
-      // a room with no code is listed at once; one with code waits for the stewards
-      expect(r?.listed, t.id).toBe(t.id === "scenery");
-      expect(r?.handler, t.id).toBe(t.id !== "scenery");
-    }
+    for (const [i, name] of names.entries()) await writeFile(join(dir, name), bodies[i] ?? "");
+    expect(await runShownCommand(simulate, dir)).toMatch(/^OK!/mu);
+    expect(await roomOn(path)).toBeNull();
+    expect(await runShownCommand(send, dir)).toMatch(/^OK!/mu);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+  const room = await roomOn(path);
+  expect(room?.owner).toBe(TEST1_ADDR);
+  expect(room?.handler).toBe(true);
+  expect(room?.listed).toBe(false);
+});
+
+test("Adena deploys the default template: one approval, its files sorted by name, the room registered", async ({ page }) => {
+  test.setTimeout(180_000);
+  const adena = await installAdenaMock(page, { rpc, chainId: "dev" });
+  await sendCoins(env(), "test1", adena.address, 50_000_000);
+  await page.goto("/build");
+  const ws = page.locator("#workshop");
+  await ws.getByRole("button", { name: "Connect a wallet" }).click();
+  await page.getByRole("dialog", { name: "Connect to build" }).getByRole("button", { name: "Connect Adena" }).click();
+  const path = `gno.land/r/${adena.address}/${FIRST_TEMPLATE.name}/v1`;
+  await expect(ws.locator(".deploy")).toContainText(path, { timeout: 30_000 });
+  await expect(ws.locator(".deploy")).toContainText("Adena");
+  await expect(page.getByRole("dialog", { name: "Join the Warren" })).toHaveCount(0);
+
+  // the chain prices new code only for a signed transaction: Adena simulates it, the page shows no numbers of its own
+  await ws.getByRole("button", { name: "Preview the cost" }).click();
+  await expect(ws.locator(".deploy")).toContainText("Adena simulates this deploy itself");
+  await ws.getByRole("button", { name: "Deploy", exact: true }).click();
+  await expect(ws.locator(".watch").filter({ hasText: path }).locator(".badge")).toHaveText("Live", { timeout: 60_000 });
+
+  expect(adena.contracts).toHaveLength(1);
+  const c = adena.contracts.at(0);
+  expect(c?.answer).toBe("TRANSACTION_SUCCESS");
+  expect(c?.messages.map((m) => m.type)).toEqual(["/vm.m_addpkg"]);
+  // Adena signs the files in the order it is given them; the chain wants them sorted
+  expect(fileNames(c?.messages.at(0))).toEqual([`${FIRST_TEMPLATE.name}.gno`, "gnomod.toml"]);
+  expect(c?.signed?.simulated).toBe(true);
+  expect(c?.gasWanted ?? null).toBeNull();
+  expect(c?.hash).toMatch(/^[0-9a-f]{64}$/u);
+  const room = await roomOn(path);
+  expect(room?.owner).toBe(adena.address);
+  expect(room?.handler).toBe(true);
+  expect(room?.listed).toBe(false);
 });

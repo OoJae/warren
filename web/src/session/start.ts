@@ -55,7 +55,9 @@ function hooks(): PlayHooks {
         return;
       }
       if (kind === "network" && value !== "" && value !== network.chainId) {
-        system(`Adena moved to ${cleanName(value)}. Warren stays on ${network.label}: your play session keeps working, and Adena switches back when it next asks you to approve.`);
+        // Each DoContract names Warren's chain and endpoint (networkInfo), and Adena approves it there without
+        // changing its own selected network (Adena v1.24.0 source, approve-transaction-main; not run in the extension).
+        system(`Adena moved to ${cleanName(value)}. Warren stays on ${network.label}: your play session keeps working, and what you approve in Adena for Warren still goes to ${network.label}.`);
       }
       void s.control?.refresh().catch(() => undefined);
     },

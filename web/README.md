@@ -142,9 +142,11 @@ templates would refuse or quietly get wrong, each with the rule it comes from
 and the line. Then deploy it with the connected key: the burner simulates the
 deploy (signed: the chain prices new code only for a signed transaction) and
 shows its gas, fee, storage and deposit cap before it signs; Adena (v1.24+)
-shows the fee in its own window. Or deploy with gnokey: both files and both
-commands (`-simulate only` first) have copy buttons, filled with the real path
-and the simulated numbers. The page then watches the package
+shows the fee in its own window. The package's files go out sorted by name,
+as the chain requires (Adena signs them in the order it gets them). Or
+deploy with gnokey: both files and both commands (`-simulate only` first)
+have copy buttons, filled with the real path and the simulated numbers.
+The page then watches the package
 (`vm/qpkgmeta_json`: submitted, in review, live, dropped), links to the
 network's review board, and once the room is listed offers a way in from the
 Portal Hall. A resubmission of the exact same bytes gets a trailing
@@ -177,11 +179,19 @@ Chromium:
   commands, unlisted rooms, hostile text, the rooms' narration, scene parity,
   the map, a journey with a lift, accessibility.
 - `session.spec.ts`: the Adena path with `window.adena` played by a local key
-  (`e2e/support/adena-mock.ts`, Adena's response shapes, broadcast with
-  `broadcast_tx_sync`): connect (add and switch network), Join and grant in
-  one approval, session play with no further approvals, a room verb,
-  `drop` through Adena, the deposit cap, a session revoked elsewhere and
-  renewed, an expired session, revoke, an Adena too old for sessions, and
+  (`e2e/support/adena-mock.ts`, which behaves as Adena v1.24.0's source
+  reads: its response shapes, broadcast with `broadcast_tx_sync`, hex hashes
+  with no height, its error text, and a transaction of session messages
+  only signed unsimulated at the gas and fee the page passes, or at
+  2,000,000,000 gas for 0.1 GNOT when it passes none, which the chain
+  refuses): connect (add and switch network), Join and grant in one
+  approval, session play with no further approvals, a room verb, `drop`
+  through Adena, the deposit cap, a session revoked elsewhere and renewed,
+  an expired session, revoke, an Adena too old for sessions, an Adena that
+  takes Join and the grant only apart (two approvals), an account that has
+  never signed (no public key: an estimate, then a revoke at the page's
+  fallback gas), an Adena that knows the chain at its own endpoint (no
+  notice) and is moved to another network, Disconnect with the revoke, and
   axe on the play dialogs.
 - `burner.spec.ts`: instant play, funded from `test1`.
 - `play.spec.ts`: the pipeline with the dev mock wallet (gnokey as a seeded
@@ -198,8 +208,11 @@ Chromium:
   a broken line it names), the scene sketch, a burner connected for building
   and funded from `test1`, the simulated cost, the deploy, the room live and
   owned on chain, the stewards' listing, the Dig from the Portal Hall, and
-  the room page's code check; then all seven templates deployed with gnokey,
-  each registering.
+  the room page's code check; then all seven templates deployed from the
+  page with a burner, the default (Door, "cellar") first, each registering;
+  the default template deployed with gnokey from the files and commands the
+  page shows; then the default template deployed through Adena (the
+  stand-in), its files signed in name order.
 - `shots.spec.ts`, `play-shots.spec.ts`: screenshots at 1280 and 390 wide,
   only when `WARREN_SHOTS_DIR` is set.
 

@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   MAX_DEPOSIT, MAX_SPEND_PERIOD, addPackageMessage, adenaKey, aminoMessage, callMessage, carriesCode, encodeMessage, fromBase64,
-  grantMessage, newSessionKey, revokeMessage, signBytes, signerOf, toBase64, type GrantParams,
+  grantMessage, newSessionKey, revokeMessage, signBytes, signTx, signerOf, toBase64, type GrantParams,
 } from "../src/index.ts";
 import type { AdenaMessage } from "../src/types.ts";
 import { MASTER, WORLD } from "./helpers.ts";
@@ -105,6 +105,35 @@ describe("addPackageMessage", () => {
     }
     // tab, newline and carriage return are fine
     expect(() => addPackageMessage(MASTER, ROOM, "lantern", [{ name: "a.gno", body: "package lantern\r\n\tx\n" }], "1ugnot")).not.toThrow();
+  });
+
+  it("sorts the files by name, bytewise, as the chain requires", () => {
+    // tm2's MemPackage.ValidateBasic refuses unsorted files. The Workshop hands over [gnomod.toml, <name>.gno],
+    // so every room named before "gnomod.toml" (the default template's "cellar", and "garden") was refused.
+    const names = (m: AdenaMessage): string[] => (m.type === "/vm.m_addpkg" ? m.value.package.files.map((f) => f.name) : []);
+    for (const name of ["cellar", "garden", "vault", "lodge", "study", "stair", "safe"]) {
+      const path = `gno.land/r/${MASTER}/${name}/v1`;
+      const asWritten = [{ name: "gnomod.toml", body: `module = "${path}"\ngno = "0.9"\n` }, { name: `${name}.gno`, body: `package ${name}\n` }];
+      const want = name < "gnomod" ? [`${name}.gno`, "gnomod.toml"] : ["gnomod.toml", `${name}.gno`];
+      expect(names(addPackageMessage(MASTER, path, name, asWritten, "1ugnot")), name).toEqual(want);
+      // the caller's list is left as it was (the Workshop reads its files by position)
+      expect(asWritten.map((f) => f.name)).toEqual(["gnomod.toml", `${name}.gno`]);
+    }
+    // Go compares strings by byte: upper case, then "_", then lower case; "." before "_"
+    const mixed = ["b.gno", "a_test.gno", "B.gno", "a.toml", "_a.gno", "a.gno"].map((name) => ({ name, body: "package lantern\n" }));
+    expect(names(addPackageMessage(MASTER, ROOM, "lantern", mixed, "1ugnot"))).toEqual(["B.gno", "_a.gno", "a.gno", "a.toml", "a_test.gno", "b.gno"]);
+  });
+
+  it("refuses to encode a hand-built message whose files are out of order", () => {
+    const unsorted: AdenaMessage = {
+      type: "/vm.m_addpkg",
+      value: {
+        creator: MASTER, send: "", max_deposit: "1ugnot",
+        package: { name: "cellar", path: `gno.land/r/${MASTER}/cellar/v1`, files: [{ name: "gnomod.toml", body: "" }, { name: "cellar.gno", body: "package cellar\n" }] },
+      },
+    };
+    expect(() => encodeMessage(unsorted)).toThrow(/sorted by name/u);
+    expect(() => signTx({ msgs: [unsorted], gasWanted: 1n, feeUgnot: 1n, memo: "" }, key, { chainId: "dev", accountNumber: "1", sequence: "0" })).toThrow(RangeError);
   });
 
   it("encodes like gno-js-client's MsgAddPackage, with no package type", () => {
