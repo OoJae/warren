@@ -34,6 +34,7 @@ describe("the testnet twin (VITE_WARREN_TWIN_URL)", () => {
 
   it("makes the ghost's join hint true on each network", () => {
     expect(text(joinTerms(ONYX, TWIN))).toBe(" to join (testnet, free).");
+    expect(text(joinTerms(LOCAL, TWIN))).toBe(" to join (local chain, free).");
     expect(text(joinTerms(MAINNET, null))).toBe(" to join (with Adena and GNOT on gno.land mainnet).");
     const t = joinTerms(MAINNET, TWIN);
     expect(text(t)).toBe(" to join (with Adena and GNOT on gno.land mainnet), or play free on the testnet.");

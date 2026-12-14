@@ -52,7 +52,7 @@ export function twinHref(route: string, net: Network = network, twin: string | n
 
 /** The end of the ghost's "Type play to join" hint: what joining takes on `net`. */
 export function joinTerms(net: Network = network, twin: string | null = twinUrl): Token[] {
-  if (net.instantPlay) return [{ text: " to join (testnet, free)." }];
+  if (net.instantPlay) return [{ text: net.key === "local" ? " to join (local chain, free)." : " to join (testnet, free)." }];
   const href = twinHref("/", net, twin);
   if (href === null) return [{ text: ` to join (with Adena and GNOT on ${net.label}).` }];
   return [{ text: ` to join (with Adena and GNOT on ${net.label}), or ` }, { text: "play free on the testnet", act: { href } }, { text: "." }];
