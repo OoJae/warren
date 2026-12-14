@@ -13,9 +13,12 @@ the `OriginCaller` check is at `build.gno:76`, not 84 (read with
 
 Upstream versions used here:
 
-- gno `v1.8.1` (commit `296f29a`), the toolchain the chain and our tests run;
+- gno `v1.8.1` (commit `296f29a`), the toolchain our tests and CI use
+  (`tools/ci/gno-toolchain.sh:24`). Which version Onyx and mainnet run was
+  not checked: their RPC `/status` reports only `v1.0.0-rc.0`;
 - gno `master` at `9956370` (committed 14 December 2026), which the button
-  links to. `git ls-remote` still gave that commit when this file was written.
+  links to. `git ls-remote` still gave that commit when this file was written,
+  and the snippet below fetches that commit, not master as it is later.
 
 ## What the button asks for
 
@@ -47,8 +50,10 @@ rule. Each record lists 14 packages as fixtures, each wanting 0 hits: the 13
 launch packages (6 under `p/`, `world/v1`, `stewards/v1` and the five rooms)
 and `p/nym-warren001/worldgas/v1`, which is test-only. The harness also runs
 `gno test` in every fixture. Both versions were run on 14 December 2026 on this
-tree: 140 fixture runs each, every `gno test` passed, and the hits below are
-the whole output.
+tree, last with the snippet below as written: master in bash, v1.8.1 in zsh,
+each with its own `GNOHOME` (a copy of the module cache), because other gno
+processes were running on the machine. 140 fixture runs each, every `gno
+test` passed, none timed out, and the hits below are the whole output.
 
 ### Results
 
@@ -73,15 +78,25 @@ hits are the helpers `panics` and `try`, which take a `func()`
 ### How to run it again
 
 From this repository's root, with Go, `jq` and gno v1.8.1 in
-`$(go env GOPATH)/bin`. The loops list their words literally, so they write
-the same records in bash and zsh (checked); the whole snippet was run in zsh.
-It took 7 to 10 minutes here. `auditpattern` exits with status 1, because
-every fixture wants 0 hits and some have more.
+`$(go env GOPATH)/bin`. The snippet fetches master as it was on 14 December
+2026; set `REF=v1.8.1` for the tag. The loops list their words literally, so
+they write the same records in bash and zsh. `auditpattern` exits with
+status 1, because every fixture wants 0 hits and some have more.
+
+Run nothing else with gno meanwhile. A second gno process can hold gno's
+module cache lock (`gnovm/pkg/packages/modcache.go:33`, "modcache already
+locked"), and a fixture whose `gno test` meets it fails at setup and counts
+as a `gno test` failure. `-timeout` is for the whole run, not each fixture
+(`cmd/auditpattern/main.go:16`); past it, the fixtures left report
+`[timeout]`.
 
 ```sh
 W=$PWD
 T=$(mktemp -d)
-git clone --quiet --depth 1 https://github.com/gnolang/gno "$T/gno"   # add --branch v1.8.1 for the tag
+REF=9956370d367859acac54491ab8b6a57022ed8662   # master on 14 December 2026; REF=v1.8.1 for the tag
+git init --quiet "$T/gno"
+git -C "$T/gno" fetch --quiet --depth 1 https://github.com/gnolang/gno "$REF"
+git -C "$T/gno" checkout --quiet FETCH_HEAD
 for rule in current_guard render_markdown_escape payment_user_call origin_caller_auth callback_param \
     interface_realm_param exported_pointer_leak render_map_iteration unsafe_previous_realm pkg_mutable_pointer; do
   { printf 'id: %s\ntitle: %s on Warren\nrule: %s\nfixtures:\n' "$rule" "$rule" "$rule"
@@ -95,15 +110,20 @@ for rule in current_guard render_markdown_escape payment_user_call origin_caller
   } > "$T/$rule.yaml"
 done
 (cd "$T/gno/misc/audit-pattern-harness" &&
-  go run ./cmd/auditpattern -gno-bin "$(go env GOPATH)/bin/gno" -timeout 30m -format json "$T"/*.yaml > "$T/report.json")
+  go run ./cmd/auditpattern -gno-bin "$(go env GOPATH)/bin/gno" -timeout 60m -format json "$T"/*.yaml > "$T/report.json")
 jq -r '.[] | .rule as $r | .fixtures[] | .name as $n | (.pattern_hits // [])[] | "\($r)  \($n)/\(.file):\(.line)"' "$T/report.json"
 jq '[.[].fixtures[] | select(.gno_test_ok | not)] | length' "$T/report.json"   # gno test failures: 0
 ```
 
 With master, the first `jq` prints 14 lines: the 4 `callback_param` lines in
 test helpers, then `build.gno:84`, `build.gno:528` and the eight `render.gno`
-lines answered below. With `--branch v1.8.1` it prints 15 more, all
+lines answered below. With `REF=v1.8.1` it prints 15 more, all
 `current_guard`.
+
+How long it takes depends on the machine's load. On the machine this was
+written on, busy with other work each time, single runs took 7.5, 9.3 and
+25.6 minutes; the two last runs, made at the same time at a load average of
+33 to 60, took 43.9 minutes each. Hence the 60-minute timeout.
 
 ### Every hit, and the answer
 
@@ -135,8 +155,9 @@ request path of an unknown room, record, player or page. Why it is not a
 problem: clipped and escaped. Pinned by: `TestRenderPages` (unknown routes and
 the clipped echo, `render_pages_test.gno:193-197`) and `TestRenderFuzz`
 (`render_pages_test.gno:204`), which renders 57 hostile paths (`<script>`,
-`\n# injected`, bidi overrides, a 5,000-byte path) and 200 combinations of
-hostile pieces, and fails on any panic, raw markup or forbidden rune.
+`\n# injected`, bidi overrides, a path of over 5,000 bytes) and 200
+combinations of hostile pieces, and fails on any panic, raw markup or
+forbidden rune.
 
 **`render.gno:886`** `return rt.Render(path)` (`render_markdown_escape`). What
 it does: hands the path to `p/nt/mux`'s router (`render.gno:876-886`). Why it
@@ -330,10 +351,19 @@ This check is flagged, and the flag stands: both realms import it.
   `foreign.ForeignWithLabel` (`render.gno:295`, `464`). Images are
   percent-encoded `data:` URIs (`svgURI`, `render.gno:1103`). The unknown-path
   echo is clipped and escaped (hits above). Render never calls room code.
-- `escape` does what `sanitize.InlineText` does (strip bidi and zero-width
-  characters, turn line breaks into spaces, `EscapeInline`; v1.8.1
-  `examples/gno.land/p/nt/markdown/sanitize/v0/sanitize.gno:345-350`) and also
-  escapes `$`, `@` and `|`. It is built on `chain/markdown` natives rather than
+- `escape` (markdown case) drops and escapes what `sanitize.InlineText` does
+  (strip bidi and zero-width characters, turn line breaks into spaces,
+  `EscapeInline`; v1.8.1
+  `examples/gno.land/p/nt/markdown/sanitize/v0/sanitize.gno:345-350`), with
+  one exception, and also escapes `$`, `@` and `|`. The exception is a fast
+  path (`render.gno:994-1001`, `1021-1022`): a text that starts with a letter
+  and holds only letters, digits, space and `" % ' + , - . / : ; = ? ^ { }` is
+  printed as it is. `EscapeInline` would backslash `-`, `+` and `.` in such a
+  text (v1.8.1 `gnovm/stdlibs/chain/markdown/markdown.go:86`). The code's
+  comment says these bytes mean nothing to gnoweb's markdown inside a line;
+  gnoweb's goldmark extensions (v1.8.1 and master,
+  `gno.land/pkg/gnoweb/render_config.go:44-54`) include neither Linkify nor
+  Typographer. It is built on `chain/markdown` natives rather than
   on `p/nt/markdown/sanitize/v0`, which `AGENTS.md` names (line 137); the code
   gives gas as the reason (`render.gno:969-974`). Three of those natives are
   marked INTERNAL in the stdlib (a limit, below).
@@ -356,7 +386,10 @@ This check is flagged, and the flag stands: both realms import it.
 ## Probes
 
 `docs/review-probes/` holds packages that are not part of the suite and are
-never deployed. Run them in a copy of the workspace:
+never deployed. CI does not run them: its gno job tests and lints `gno/` and
+checks the format of `gno/` and `web/e2e/realms/`
+(`.github/workflows/ci.yml:101-120`), so the probes are checked only when
+someone runs these commands. Run them in a copy of the workspace:
 
 ```sh
 T=$(mktemp -d) && cp -R gno "$T/" && cp -R docs/review-probes/* "$T/gno/" && cd "$T/gno"
@@ -377,11 +410,11 @@ gno lint ./p/nym-warren001/probes/pmethod/v1/  # refused, as pfunc
   registers it as a scenery room owned by `unsafe.OriginCaller()`.
   `r/.../probes/relay/v1` is a realm whose `Greet` calls `lure.Hello`.
   `TestLure` (`r/.../probes/luresuite/v1/lure_test.gno`) hands governance to a
-  policy realm first, as on Onyx and mainnet. Then carol signs `relay.Greet`,
-  and the world records lure as her room, listed. mallory rewrites its blurb
-  through `lure.Reword`, and the ghost page shows the new words as "A room by"
-  carol's address. mallory cannot hand the room on, carol cannot unlist it,
-  and only the policy can.
+  policy realm first, as on Onyx (and as planned for mainnet). Then carol
+  signs `relay.Greet`, and the world records lure as her room, listed.
+  mallory rewrites its blurb through `lure.Reword`, and the ghost page shows
+  the new words as "A room by" carol's address. mallory cannot hand the room
+  on, carol cannot unlist it, and only the policy can.
 
 ## Limits
 
@@ -395,12 +428,13 @@ What the code does not protect. Each item was checked in the code.
   that reaches that function, directly or through other realms, becomes the
   owner of the room. A room with no code is listed at once (`build.gno:91`), so
   it shows at once under that account in the rooms directory, the changelog
-  and its ghost page, "A room by ..." (`render.gno:783`, `812`, `456`). The realm can
-  change the room's title, blurb and scene whenever it likes with `UpdateRoom`
-  (`build.gno:197-218`). Only the owner can hand the room on (`TransferRoom`),
-  and only governance can unlist it (`SetListed`, `build.gno:593-610`). The
-  wallet pays that transaction's fee and storage deposit, and loses any coins
-  it attached; the world moves nothing else of its. Room code that the world is
+  and its ghost page, "A room by ..." (`render.gno:783`, `812`, `456`). The
+  realm can change the room's title, blurb and scene whenever it likes with
+  `UpdateRoom` (`build.gno:197-218`). Only the owner can hand the room on
+  (`TransferRoom`), and only governance can unlist it (`SetListed`,
+  `build.gno:593-610`). The wallet pays that transaction's fee and storage
+  deposit, and loses any coins it attached; the world moves nothing else of
+  its. Room code that the world is
   running cannot do this, because `RegisterRoom` refuses while it runs
   (`build.gno:57-59`); any other transaction can. The stdlib's own comment on
   `OriginCaller` calls this "gno's tx.origin" and the "tx.origin phishing
@@ -429,12 +463,15 @@ What the code does not protect. Each item was checked in the code.
   tells reviewers to look for both (`stewards/v1/render.gno:140-142`).
 - **A listed room can charge its visitors for storage.** A room's code runs in
   the visitor's transaction under the room's authority, and the visitor pays
-  the deposit for whatever it writes to its own realm. The chain refunds a
-  deposit to whoever signs the transaction that frees the bytes (gno v1.8.1
-  `keeper.go:2591-2599`; ugnot is not a restricted denomination on Onyx or
-  mainnet, `params/bank:p:restricted_denoms` queried 14 December 2026), so the
-  room's owner can collect it. Interrealm v2 has no read-only call, so the
-  world cannot prevent this. Review before listing is the only gate.
+  the deposit for whatever it, or any realm it calls, stores. The chain
+  charges the signer for the storage growth of every realm the transaction
+  touched, from one deposit cap (gno v1.8.1 `keeper.go:2477`, `2498`, `2534`,
+  `2545`). It refunds a deposit to whoever signs the transaction that frees
+  the bytes (`keeper.go:2591-2599`; ugnot is not a restricted denomination on
+  Onyx or mainnet, `params/bank:p:restricted_denoms` queried 14 December
+  2026), so the room's owner, or the owner of a realm the room called, can
+  collect it. Interrealm v2 has no read-only call, so the world cannot prevent
+  this. Review before listing is the only gate.
   - The web client caps every command (`Do`, `Join`) at 0.5 GNOT
     (`packages/session-signer/src/gas.ts:6-7`, applied at line 50). Some
     main-key calls raise the cap, a `Dig` for one
@@ -454,13 +491,22 @@ What the code does not protect. Each item was checked in the code.
     the gas the visitor signs for; that bound was not measured.
   - Pinned by `attack_leech_filetest.gno` (2 KB a look charged to the visitor)
     and `TestPolicyRealm` (`attacks/suite/v1/suite_test.gno:53`; a room with
-    code waits unlisted).
+    code waits unlisted). No test of ours has room code make a third realm
+    store data; that case was read in `keeper.go`, not run.
+- **A listed room's code acts inside the visitor's transaction.** Any realm
+  that room code calls and that trusts `unsafe.OriginCaller()` sees the
+  visitor as the caller. The world refuses `RegisterRoom` while room code runs
+  (`build.gno:57-59`, `locked` set at `world.gno:1295-1297` and
+  `1518-1520`), and its user entry points refuse any call not made directly
+  from a wallet (`world.gno:346-349`). Other realms may not refuse. Review
+  before listing is the only gate here too.
 - **A room's code also sets the gas of commands in it, and can make them
   fail.** The world does not bound the gas a room's handler or describe func
   uses; the visitor pays the fee. A describe func that panics or returns more
   than 1,024 bytes fails every look and arrival in that room
-  (`world.gno:1298-1300`; `kit.gno:47-53` says so to room authors). `attack_trap_filetest.gno` shows a room that panics
-  on everything; `home` still works because it never calls room code.
+  (`world.gno:1298-1300`; `kit.gno:47-53` says so to room authors).
+  `attack_trap_filetest.gno` shows a room that panics on everything; `home`
+  still works because it never calls room code.
 - **The council is one steward with a threshold of one.** `init` makes the
   publisher the only steward, threshold 1 (`stewards.gno:82-83`). On Onyx the
   council has 1 member and a threshold of 1, and that member is the world's
@@ -512,13 +558,27 @@ What the code does not protect. Each item was checked in the code.
   but a plain bank transfer cannot be refused. Coins of other denominations in
   a tip jar stay there (`build.gno:541-546`, `TestTips`).
 - **The code on Onyx is older.** A reviewer who presses the button on Onyx
-  reviews commit `3b45dfc`, not this tree. Its `build.gno`, `world.gno`,
-  `render.gno` and `reads.gno` differ from these (85, 111, 88 and 14 changed
-  lines by `diff`; Onyx's has no `Handover`).
-- The README's Limits section (`README.md:502-513`) also covers what is not in
-  this code: counts rest on accounts, player text is cleaned but not moderated,
-  the session key lives in the browser, and the one-approval Adena grant has not
-  been tried with the live extension.
+  reviews commit `3b45dfc`, not this tree (`d6568fc`, the main commit this
+  file describes). This lists 50 changed files:
+
+  ```sh
+  git diff --stat 3b45dfc d6568fc -- gno/
+  ```
+
+  Outside tests, `worldgas`, `attacks/` and `fixtures/` there are 13:
+  `kit.gno`; `templates`' `README.md`, `doc.gno`, `door.gno`, `lock.gno` and
+  `templates.gno`; `scene`'s `README.md`; `rooms/commons/v1/commons.gno`;
+  `stewards/v1/text.gno`; and the world's `build.gno`, `world.gno`,
+  `render.gno` and `reads.gno`, with 84, 110, 85 and 13 lines added or
+  removed (`git diff --numstat`). Onyx's world has no `Handover`. Read from
+  Onyx with `gnokey query vm/qfile` (14 December 2026), the world's four
+  files, `kit.gno`, the four `templates` `.gno` files, `commons.gno` and
+  `text.gno` are each the `3b45dfc` file plus one trailing newline that the
+  query adds.
+- The README's Limits section ([README.md#limits](README.md#limits)) also
+  covers what is not in this code: counts rest on accounts, player text is
+  cleaned but not moderated, the session key lives in the browser, and the
+  one-approval Adena grant has not been tried with the live extension.
 
 Not done for this file: no review through the button itself (it sends the code
 to an outside service); no fuzzing of Render beyond `TestRenderFuzz`; the
@@ -544,8 +604,10 @@ find . -name '*_test.gno' | wc -l                                               
 
 - The 27 packages under `attacks/` are 22 hostile realms (20 rooms, and the
   realms `duster` and `puppet`), 3 victim rooms (`careless`, `naive`,
-  `vault`), 1 stand-in policy (`stewards`) and the suite. "26 hostile realms"
-  counts every package but the suite.
+  `vault`), 1 stand-in policy (`stewards`) and the suite. An earlier README
+  (commit `a75c7de`, line 322) said "26 hostile realms": that counts every
+  package but the suite. At `d6568fc`, `README.md:403` and
+  `docs/ARCHITECTURE.md:71` say 22.
 - The suite's two test functions are `TestPolicyRealm` and `TestSuccession`.
 - The 199 test functions and 66 filetests are the whole `gno/` tree: the
   spikes' 4 filetests (`r/nym-warren001/spike/world/v1/filetests`) are
