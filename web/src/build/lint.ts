@@ -7,7 +7,7 @@
 
 import { validState, validate as sceneProblem } from "../scene/scene.ts";
 import { KIT_PATH, TEMPLATES_PATH, WORLD_PATH, isAddressNamespace, packageName, pathProblem, splitRoomPath, type MemFile } from "./files.ts";
-import { type FuncDecl, type GoFile, type Node, type Tok, at, closing, exprEnd, isKeyword, parseNode, readFile, splitTop, textOf } from "./gosrc.ts";
+import { type FuncDecl, type GoFile, type Node, type Tok, type ValueDecl, at, closing, exprEnd, isKeyword, parseNode, readFile, splitTop, textOf } from "./gosrc.ts";
 
 export type Severity = "error" | "warning" | "note";
 
@@ -98,6 +98,12 @@ const TEMPLATE_TYPES = new Set(["Door", "ItemGate", "Container", "Riddle", "Dial
 interface Facts {
   /** package variables assigned, with the first line */
   readonly writes: Map<string, number>;
+  /** of those, the ones assigned as v[i] (one index, nothing after it), with the first line */
+  readonly inPlace: Map<string, number>;
+  /** and the ones changed any other way (v = …, v.f = …, v[i][j] = …, delete(v, k)), with the first line */
+  readonly others: Map<string, number>;
+  /** package variables whose methods it calls (v.f(…)) or whose address it takes (&v), with the first line */
+  readonly escapes: Map<string, number>;
   readonly reads: Set<string>;
   /** package functions called */
   readonly calls: Set<string>;
@@ -122,7 +128,10 @@ function statementStart(toks: readonly Tok[], from: number, j: number): number {
 }
 
 function facts(f: FuncDecl, pkgVars: ReadonlySet<string>, funcs: ReadonlySet<string>): Facts {
-  const out: Facts = { writes: new Map(), reads: new Set(), calls: new Set(), selCalls: new Map() };
+  const out: Facts = { writes: new Map(), inPlace: new Map(), others: new Map(), escapes: new Map(), reads: new Set(), calls: new Set(), selCalls: new Map() };
+  const first = (m: Map<string, number>, v: string, line: number): void => {
+    if (!m.has(v)) m.set(v, line);
+  };
   if (!f.body) return out;
   const { toks } = f;
   const [open, close] = f.body;
@@ -165,7 +174,10 @@ function facts(f: FuncDecl, pkgVars: ReadonlySet<string>, funcs: ReadonlySet<str
         let a2 = a;
         while (a2 < b && at(toks, a2)?.k === "ident" && isKeyword(at(toks, a2)?.text ?? "")) a2++;
         const root = at(toks, a2);
-        if (root?.k === "ident" && pkgVars.has(root.text) && !locals.has(root.text) && !out.writes.has(root.text)) out.writes.set(root.text, root.line);
+        if (root?.k === "ident" && pkgVars.has(root.text) && !locals.has(root.text)) {
+          first(out.writes, root.text, root.line);
+          first(isElementWrite(toks, a2, b) ? out.inPlace : out.others, root.text, root.line);
+        }
       }
       continue;
     }
@@ -173,7 +185,17 @@ function facts(f: FuncDecl, pkgVars: ReadonlySet<string>, funcs: ReadonlySet<str
     const next = at(toks, j + 1);
     if ((t.text === "delete" || t.text === "clear") && next?.text === "(") {
       const target = at(toks, j + 2);
-      if (target?.k === "ident" && pkgVars.has(target.text) && !locals.has(target.text) && !out.writes.has(target.text)) out.writes.set(target.text, target.line);
+      if (target?.k === "ident" && pkgVars.has(target.text) && !locals.has(target.text)) {
+        first(out.writes, target.text, target.line);
+        first(out.others, target.text, target.line);
+      }
+    }
+    if (pkgVars.has(t.text) && !locals.has(t.text)) {
+      const method = next?.text === "." && at(toks, j + 2)?.k === "ident" && at(toks, j + 3)?.text === "(";
+      // &v, never a & v: a unary & follows no operand
+      const before = at(toks, j - 2);
+      const unary = prev?.text === "&" && !(before && (before.k === "num" || before.k === "str" || before.k === "char" || (before.k === "ident" && !isKeyword(before.text)) || [")", "]", "}"].includes(before.text)));
+      if (method || unary) first(out.escapes, t.text, t.line);
     }
     if (pkgVars.has(t.text) && !locals.has(t.text) && next?.text !== ":") out.reads.add(t.text);
     if (next?.text === "(" && funcs.has(t.text) && !locals.has(t.text)) out.calls.add(t.text);
@@ -196,6 +218,217 @@ function reach(roots: readonly string[], facts: ReadonlyMap<string, Facts>): Set
     for (const c of facts.get(f)?.calls ?? []) todo.push(c);
   }
   return seen;
+}
+
+// --- writes in place ---------------------------------------------------------
+// Measured on gno 1.8.1 (filetests' Storage lines and a local gnodev, see
+// docs/annex.md): writing one element of a package-level array of numbers or
+// bools stores 0 bytes, whatever the value, because gno keeps each element in
+// a fixed 8 bytes (a byte array's in 1). What is around it is not fixed. An
+// object saved once, when it was made, stores 5 bytes more the first time it
+// is saved again (its ModTime and last size): a write to an array that init
+// never wrote costs the first player 10 bytes (the array and its holder),
+// while one that init wrote was saved again at the deploy. And an object's
+// ModTime is the realm's object counter, a varint: once new objects push the
+// counter past 127 (or 16,383), the next write in place stores a byte or two
+// more. Strings change size, and slices, maps, pointers, interfaces, structs
+// and whole-array assignments make objects. So a visitor's write in place
+// passes only in a package whose every write the lint can see is one.
+
+/** Element types gno stores at a fixed size whatever the value. (gno has no uintptr or complex numbers.) */
+const FIXED_SCALARS = new Set(["bool", "byte", "rune", "int", "int8", "int16", "int32", "int64", "uint", "uint8", "uint16", "uint32", "uint64", "float32", "float64"]);
+
+/** v[i] = …: one index and nothing after it. toks[a] is v; the assignment's left side ends at b. */
+function isElementWrite(toks: readonly Tok[], a: number, b: number): boolean {
+  return at(toks, a + 1)?.text === "[" && closing(toks, a + 1) === b - 1;
+}
+
+/** The package's type declarations, by name: the tokens of the type each is declared as (generic ones left out). */
+function typeDecls(parsed: readonly GoFile[]): Map<string, readonly Tok[]> {
+  const out = new Map<string, readonly Tok[]>();
+  for (const { toks } of parsed) {
+    let depth = 0;
+    for (let i = 0; i < toks.length; i++) {
+      const t = at(toks, i);
+      if (t?.k === "op" && t.text === "{") depth++;
+      else if (t?.k === "op" && t.text === "}") depth--;
+      if (depth !== 0 || t?.k !== "ident" || t.text !== "type") continue;
+      const specs: [number, number][] = [];
+      if (at(toks, i + 1)?.text === "(") {
+        const end = closing(toks, i + 1);
+        specs.push(...splitTop(toks, i + 2, end, ";"));
+        i = end;
+      } else {
+        const end = statementEnd(toks, i + 1, toks.length);
+        specs.push([i + 1, end]);
+        i = end;
+      }
+      for (const [a, b] of specs) {
+        const name = at(toks, a);
+        if (name?.k !== "ident") continue;
+        let s = a + 1;
+        if (at(toks, s)?.text === "=") s++;
+        else if (at(toks, s)?.text === "[") {
+          // type T[P any] …: type parameters, not an array's length
+          const inner = toks.slice(s + 1, closing(toks, s));
+          if (inner.some((x, k) => x.text === "," || (x.k === "ident" && at(inner, k + 1)?.k === "ident"))) continue;
+        }
+        out.set(name.text, toks.slice(s, b));
+      }
+    }
+  }
+  return out;
+}
+
+/** A type's tokens, a name the package declares followed to what it is declared as (8 steps at most). */
+function resolveType(type: readonly Tok[], decls: ReadonlyMap<string, readonly Tok[]>): readonly Tok[] {
+  let t = type;
+  for (let n = 0; n < 8 && t.length === 1; n++) {
+    const d = decls.get(at(t, 0)?.text ?? "");
+    if (!d) break;
+    t = d;
+  }
+  return t;
+}
+
+/** The package variables' types, by name: as declared (var v [N]T), else as their composite literal's (var v = [N]T{…}). One pass over the files. */
+function varTypes(parsed: readonly GoFile[], values: readonly ValueDecl[]): Map<string, readonly Tok[]> {
+  const out = new Map<string, readonly Tok[]>();
+  for (const { toks } of parsed) {
+    let depth = 0;
+    for (let i = 0; i < toks.length; i++) {
+      const t = at(toks, i);
+      if (t?.k === "op" && t.text === "{") depth++;
+      else if (t?.k === "op" && t.text === "}") depth--;
+      if (depth !== 0 || t?.k !== "ident" || t.text !== "var") continue;
+      let specs: [number, number][];
+      if (at(toks, i + 1)?.text === "(") {
+        const end = closing(toks, i + 1);
+        specs = splitTop(toks, i + 2, end, ";");
+        i = end;
+      } else {
+        const end = statementEnd(toks, i + 1, toks.length);
+        specs = [[i + 1, end]];
+        i = end;
+      }
+      for (const [a, b] of specs) {
+        const names: string[] = [];
+        let j = a;
+        for (let x = at(toks, j); x?.k === "ident"; x = at(toks, j)) {
+          names.push(x.text);
+          j++;
+          if (at(toks, j)?.text !== ",") break;
+          j++;
+        }
+        let e = j;
+        while (e < b && at(toks, e)?.text !== "=") {
+          const x = at(toks, e);
+          e = x?.k === "op" && (x.text === "(" || x.text === "[" || x.text === "{") ? closing(toks, e) + 1 : e + 1;
+        }
+        if (e <= j) continue;
+        const type = toks.slice(j, Math.min(e, b));
+        for (const n of names) if (!out.has(n)) out.set(n, type);
+      }
+    }
+  }
+  for (const v of values) {
+    if (v.kind !== "var" || !v.init || out.has(v.name)) continue;
+    const { toks } = v;
+    const [a, b] = v.init;
+    let k = a;
+    while (k < b && at(toks, k)?.text !== "{") {
+      const x = at(toks, k);
+      k = x?.text === "[" || x?.text === "(" ? closing(toks, k) + 1 : k + 1;
+    }
+    if (k < b && k > a && closing(toks, k) === b - 1) out.set(v.name, toks.slice(a, k));
+  }
+  return out;
+}
+
+/** The element type of an array of fixed length ([N]T, not a slice), names followed; null for any other type. */
+function arrayElem(type: readonly Tok[], decls: ReadonlyMap<string, readonly Tok[]>): readonly Tok[] | null {
+  const t = resolveType(type, decls);
+  if (at(t, 0)?.text !== "[") return null;
+  const close = closing(t, 0);
+  if (close <= 1 || close >= t.length - 1) return null;
+  return resolveType(t.slice(close + 1), decls);
+}
+
+/**
+ * Package arrays an init writes one element of before anything could skip it:
+ * in the body itself or in a for … range over that array, and before any
+ * return, goto, break or continue. `wrote` is what that init writes in place
+ * (facts' inPlace, which leaves out names init declares itself).
+ */
+function filledInInit(f: FuncDecl, wrote: ReadonlyMap<string, number>, out: Set<string>): void {
+  if (!f.body) return;
+  const { toks } = f;
+  const [open, close] = f.body;
+  const opened: number[] = [];
+  for (let j = open + 1; j < close; j++) {
+    const t = at(toks, j);
+    if (t?.k === "ident" && ["return", "goto", "break", "continue"].includes(t.text)) return;
+    if (t?.k === "op" && t.text === "{") opened.push(j);
+    else if (t?.k === "op" && t.text === "}") opened.pop();
+    if (t?.k !== "op" || !ASSIGN.has(t.text)) continue;
+    const s = statementStart(toks, open, j);
+    for (const [a, b] of splitTop(toks, s, j, ",")) {
+      const v = at(toks, a)?.text ?? "";
+      if (!wrote.has(v) || !isElementWrite(toks, a, b)) continue;
+      // every block around it is a for … range v: it runs once per element
+      const ranges = opened.filter((q) => q < s).every((q) => at(toks, q - 1)?.text === v && at(toks, q - 2)?.text === "range" && at(toks, statementStart(toks, open, q))?.text === "for");
+      if (ranges) out.add(v);
+    }
+  }
+}
+
+/**
+ * What a visitor's write v[i] = … costs, by the measurements above: null when
+ * it stores nothing (v is an array of numbers or bools that init fills, and
+ * every write in the package that the lint can see is such a write), else
+ * what to add to the visitor-pays message ("" when v is no fixed-size array).
+ */
+function inPlaceCosts(parsed: readonly GoFile[], values: readonly ValueDecl[], pkgVars: ReadonlySet<string>, funcNames: ReadonlySet<string>): (v: string) => string | null {
+  const decls = typeDecls(parsed);
+  const elems = new Map<string, readonly Tok[]>();
+  for (const [v, t] of varTypes(parsed, values)) {
+    const e = pkgVars.has(v) ? arrayElem(t, decls) : null;
+    if (e) elems.set(v, e);
+  }
+  const scalar = (v: string): boolean => {
+    const e = elems.get(v);
+    return e?.length === 1 && FIXED_SCALARS.has(at(e, 0)?.text ?? "");
+  };
+  // init's writes, and anything that could make objects in the realm (every function, init and methods included)
+  const filled = new Set<string>();
+  let churn: string | null = null;
+  for (const g of parsed) {
+    for (const f of g.funcs) {
+      if (!f.body) continue;
+      const fx = facts(f, pkgVars, funcNames);
+      if (!f.method && f.name === "init") filledInInit(f, fx.inPlace, filled);
+      if (churn !== null) continue;
+      const who = f.method ? `the method ${f.name}` : f.name;
+      const other = at([...fx.others.keys()], 0);
+      const odd = [...fx.inPlace.keys()].find((v) => !scalar(v));
+      const esc = at([...fx.escapes.keys()], 0);
+      if (other !== undefined) churn = `${who} changes ${other}`;
+      else if (odd !== undefined) churn = `${who} changes ${odd}[…], which is not an array of numbers or bools`;
+      else if (esc !== undefined) churn = `${who} reaches ${esc} through a method or a pointer`;
+    }
+  }
+  if (churn === null && values.some((v) => v.kind === "var" && v.init !== null && v.toks.slice(v.init[0], v.init[1]).some((t) => t.text === "func"))) {
+    churn = "a package variable holds a function";
+  }
+  const array = " It writes one element of a fixed-size array";
+  return (v) => {
+    const e = elems.get(v);
+    if (e === undefined) return "";
+    if (!scalar(v)) return `${array}, but its element type is ${textOf(e, 0, e.length)}: only numbers and bools keep their size whatever is written (gno 1.8.1).`;
+    if (!filled.has(v)) return `${array} in place, but init does not write ${v} first (in its body or a for … range ${v}, before any return), so the first such write after the deploy stores 10 bytes (gno 1.8.1). Fill ${v} in init.`;
+    if (churn !== null) return `${array} in place, but ${churn}, which can make objects in this realm, and a write in place then stores a byte or two more (gno 1.8.1).`;
+    return null;
+  };
 }
 
 const str = (n: Node | undefined): string | null => (n?.t === "str" ? n.v : null);
@@ -397,17 +630,21 @@ export function lintRoom(files: readonly MemFile[], opts: LintOptions): LintRepo
   // --- state: who writes the realm's own variables ---------------------------
   const roots = [handlerName, describeName].filter((x): x is string => x !== null && funcs.has(x));
   const visitorFns = reach(roots, factsOf);
-  const visitorWrites = new Map<string, { fn: string; line: number }>();
+  const visitorWrites = new Map<string, { fn: string; line: number; inPlace: boolean }>();
   const visitorReads = new Set<string>();
   for (const fn of visitorFns) {
     const fx = factsOf.get(fn);
     if (!fx) continue;
-    for (const [v, l] of fx.writes) if (!visitorWrites.has(v)) visitorWrites.set(v, { fn, line: l });
+    for (const [v, l] of fx.others) if (visitorWrites.get(v)?.inPlace !== false) visitorWrites.set(v, { fn, line: l, inPlace: false });
+    for (const [v, l] of fx.inPlace) if (!visitorWrites.has(v)) visitorWrites.set(v, { fn, line: l, inPlace: true });
     for (const v of fx.reads) visitorReads.add(v);
   }
+  const inPlace = [...visitorWrites.values()].some((w) => w.inPlace) ? inPlaceCosts(parsed, values, pkgVars, funcNames) : null;
   for (const [v, at] of visitorWrites) {
+    const why = at.inPlace && inPlace ? inPlace(v) : "";
+    if (why === null) continue; // a write in place that stores nothing
     add("error", "visitor-pays", funcs.get(at.fn)?.file ?? "", at.line, CITE.steward2,
-      `${at.fn} changes the package variable ${v} while a player's command runs: that player pays the storage deposit for it. Keep per-player state in flags (Set) and shared state in the scene (Show).`);
+      `${at.fn} changes the package variable ${v} while a player's command runs: that player pays the storage deposit for it. Keep per-player state in flags (Set) and shared state in the scene (Show).${why}`);
   }
   for (const [name, f] of funcs) {
     if (!/^\p{Lu}/u.test(name) || name === handlerName || name === describeName) continue;

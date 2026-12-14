@@ -166,6 +166,90 @@ describe("the room lint on edits to a template", () => {
   });
 });
 
+describe("the room lint on writes to one element of a fixed-size array (visitor-pays)", () => {
+  // A room whose handler runs `write`, with `decl` at package level, `fill`
+  // at the top of init and `extra` after the handler. What each costs on gno
+  // 1.8.1 is in docs/annex.md (filetests and a local gnodev).
+  function tiles(decl: string, fill: string, write: string, extra = ""): LintReport {
+    const src = `package tiles
+
+import (
+\t"gno.land/p/nym-warren001/kit/v1"
+\tworld "gno.land/r/nym-warren001/world/v1"
+)
+
+${decl}
+
+func init(cur realm) {
+${fill}
+\tworld.RegisterRoom(cross(cur), kit.Spec{Owner: cur.Previous().Address(), Title: "Tiles", Verbs: "paint"}, nil, handle)
+}
+
+func handle(cur realm, ctx kit.Ctx) kit.Reply {
+\tkit.Check(ctx, cur)
+\tif ctx.Verb == "paint" {
+\t\t${write}
+\t\treturn kit.Say("Painted.")
+\t}
+\treturn kit.Unknown(ctx)
+}
+${extra}`;
+    const path = roomPath(ME, "tiles");
+    return lintRoom(packageFiles(path, src), { path, signer: ME });
+  }
+  const pays = (r: LintReport): string | undefined => r.findings.find((f) => f.rule === "visitor-pays")?.message;
+  const fillAll = "\tfor i := range t {\n\t\tt[i] = t[0]\n\t}";
+
+  // stores 0 bytes: a number or a bool, written in place, in an array init has written
+  const free: [string, string, string, string][] = [
+    ["a byte array filled in a range loop, as the mural", "const (\n\tWide = 32\n\tHigh = 7\n)\n\nvar t [Wide * High]byte", fillAll, "t[int(ctx.Height)%(Wide*High)] = 'r'"],
+    ["an int array, one element set in init", "var t [8]int", "\tt[0] = 1", "t[ctx.Height%8] = int(ctx.Height)"],
+    ["an int added to and counted up", "var t [8]int", "\tt[0] = 1", "t[1] += 5\n\t\tt[2]++"],
+    ["bools", "var t [8]bool", "\tt[0] = false", "t[1] = !t[1]"],
+    ["every other size of number", "var t [8]int8\nvar u [8]uint64\nvar r [8]rune\nvar f [4]float32\nvar g [4]float64\nvar h [4]uint16", "\tt[0], u[0], r[0], f[0], g[0], h[0] = 1, 1, 1, 1, 1, 1", "t[1], u[1], r[1], f[1], g[1], h[1] = -128, 1<<63, 'x', 2.5, 1e300, 65535"],
+    ["a named byte, a named array and an alias", "type Shade byte\ntype Row [8]Shade\ntype Score = int64\n\nvar t Row\nvar s [4]Score", "\tt[0] = 1\n\ts[0] = 1", "t[1] = Shade(ctx.Height)\n\t\ts[1] = Score(ctx.Height)"],
+    ["an array from a composite literal", "var t = [3]int{1, 2, 3}", "\tt[0] = 0", "t[1] = 7"],
+  ];
+  for (const [what, decl, fill, write] of free) {
+    it(`passes ${what}`, () => {
+      const r = tiles(decl, fill, write);
+      expect(rules(r)).toEqual([]);
+    });
+  }
+
+  // can store bytes, or the lint cannot tell: flagged, with the reason
+  const paid: [string, string, string, string, string, RegExp][] = [
+    ["strings, which keep their length (alcoves, bounty)", "var t [4]string", fillAll, "t[1] = ctx.Raw", "", /element type is string/u],
+    ["a slice", "var t = make([]byte, 8)", "", "t[1] = 1", "", /Keep per-player state in flags \(Set\) and shared state in the scene \(Show\)\.$/u],
+    ["a map", "var t = map[string]int{}", "", "t[ctx.Name] = 1", "", /\(Show\)\.$/u],
+    ["pointers", "var t [4]*int", "", "t[1] = new(int)", "", /element type is \*int/u],
+    ["interfaces", "var t [4]any", "", "t[1] = 1", "", /element type is any/u],
+    ["structs", "type pair struct{ a int }\n\nvar t [4]pair", "\tt[0].a = 1", "t[1].a = 1", "", /\(Show\)\.$/u],
+    ["arrays of arrays", "var t [4][8]byte", "\tfor i := range t {\n\t\tt[i][0] = 1\n\t}", "t[1][2] = 1", "", /\(Show\)\.$/u],
+    ["the whole array", "var t [8]byte", fillAll, "t = [8]byte{1}", "", /\(Show\)\.$/u],
+    ["byte when the package declares byte as a string", "type byte string\n\nvar t [4]byte", fillAll, "t[1] = \"x\"", "", /element type is string/u],
+    ["an array init never writes", "var t [8]int", "", "t[1] = 1", "", /init does not write t first/u],
+    ["an array init writes only in an if", "var t [8]int", "\tif ctx := 1; ctx > 0 {\n\t\tt[0] = 1\n\t}", "t[1] = 1", "", /init does not write t first/u],
+    ["an array init writes after a return it may take", "var t [8]int", "\tif world.RoomOwner(cur.PkgPath()) != \"\" {\n\t\treturn\n\t}\n\tt[0] = 1", "t[1] = 1", "", /init does not write t first/u],
+    ["an array init writes in a counted loop", "var t [8]int", "\tfor i := 0; i < 8; i++ {\n\t\tt[i] = 1\n\t}", "t[1] = 1", "", /init does not write t first/u],
+    ["a package that changes other state too", "var t [8]int\nvar motto string", "\tt[0] = 1", "t[1] = 1", "\nfunc SetMotto(cur realm, m string) { motto = m }\n", /SetMotto changes motto, which can make objects/u],
+    ["a package that calls a method of a package variable", "var t [8]int\nvar names strings.Builder", "\tt[0] = 1", "t[1] = 1", "\nfunc note(s string) { names.WriteString(s) }\n", /note reaches names through a method or a pointer/u],
+    ["a package that keeps a function in a variable", "var t [8]int\nvar later = func() {}", "\tt[0] = 1", "t[1] = 1", "", /a package variable holds a function/u],
+  ];
+  for (const [what, decl, fill, write, extra, why] of paid) {
+    it(`flags ${what}`, () => {
+      const r = tiles(decl, fill, write, extra);
+      expect(rules(r)).toContain("visitor-pays");
+      expect(pays(r)).toMatch(why);
+    });
+  }
+
+  it("still reports an exported function that writes the array the handler reads (owner-can-change)", () => {
+    const r = tiles("var t [8]byte", fillAll, "_ = t[1]", "\nfunc Repaint(cur realm, i int, b byte) { t[i] = b }\n");
+    expect(rules(r)).toEqual(["owner-can-change"]);
+  });
+});
+
 describe("the files the Workshop writes", () => {
   it("names the package after the path, as the chain requires", () => {
     expect(roomPath(ME, "cellar")).toBe(`gno.land/r/${ME}/cellar/v1`);

@@ -35,26 +35,62 @@ room's review status:
 
 | Room | Badge | Findings |
 |---|---|---|
-| mural | Code check: 2 errors, 0 warnings | `visitor-pays` (`handle` writes `canvas`, mural.gno:126), `owner-can-change` (`Repaint`, mural.gno:143) |
-| alcoves | Code check: 2 errors, 0 warnings | `visitor-pays` (`hall`, alcoves.gno:135), `owner-can-change` (`Erase`, alcoves.gno:233) |
-| bounty | Code check: 1 error, 0 warnings | `visitor-pays` (`paid`, bounty.gno:196) |
+| mural | Code check: 1 error, 0 warnings | `owner-can-change` (`Repaint`, mural.gno:143) |
+| alcoves | Code check: 2 errors, 0 warnings | `visitor-pays` (`handle` writes `hall`, alcoves.gno:135), `owner-can-change` (`Erase`, alcoves.gno:233) |
+| bounty | Code check: 1 error, 0 warnings | `visitor-pays` (`open` writes `paid`, bounty.gno:196) |
 | hatch | Code check: nothing found | none (notes only) |
 
-Run as `tools/rooms-measure/lint.spec.mts` runs it on the launch rooms
-(`lintRoom` on gnomod.toml and the non-test .gno files, signer the test
-owner), both before a deploy and as a deployed room (`deployed: true`); the
-results are the same either way.
+`tools/rooms-measure/lint.spec.mts` checks these verdicts (`lintRoom` on
+gnomod.toml and the non-test .gno files, signer the test owner), both
+before a deploy and as a deployed room (`deployed: true`); the results are
+the same either way.
 
-The lint reads text: it cannot tell a write in place to a fixed-size array,
-which stores no new bytes, from one that grows. The measurements below show
-these rooms' own realms storing 0 bytes on every visitor command. The
-`owner-can-change` findings are true: `Repaint` and `Erase` are the
+`visitor-pays` lets through a visitor's write to one element of an array of
+numbers or bools, when the measurements below say it stores nothing. The
+mural's paint is one (`canvas[i] = b`, a `[224]byte` that init fills, and
+no other write in the package), so the mural no longer has that error. The
+alcoves (`[24]string`) and the strongbox (`[5]string`) write strings. Each
+pads every slot to one length (212 and 61 bytes), and on a local chain
+their realms stored 0 bytes on every visitor command (below). But a string
+element is stored at its length (+32 bytes for 32 more, below), and the lint
+cannot read that the padding holds, so their errors stay; the message says
+why. The `owner-can-change` findings are true: `Repaint` and `Erase` are the
 moderation these rooms have; each emits an event and takes the owner's main
 key. None of the three should be listed while the client shows these
 errors, unless whoever governs listing decides to list it with the badge
-showing and says why in the listing reason. Teaching the lint to tell an
-in-place write to a fixed-size array from growth is a change to
-`web/src/build/lint.ts`, outside the annex.
+showing and says why in the listing reason.
+
+### What a write to one element of a package-level array stores
+
+Measured on gno 1.8.1 with a scratch realm (not in the repository): the
+filetests' `// Storage:` line for the first transaction after the deploy,
+and three rounds of one-write transactions on a local gnodev. Bytes are what
+the scratch realm stored in that transaction.
+
+| Write | First transaction | Later ones |
+|---|---|---|
+| a number or a bool (`[N]byte`, `[N]int`, every other size of int, uint and float, `[N]bool`, named types of these), by `=`, `+=` or `++`, any value, into an array init wrote an element of | 0 | 0 |
+| the same, into an array init never wrote (or wrote only in an `if` it did not take) | 10 | 0 |
+| the same, after new objects in the realm pushed its object counter past 127 | 1 or 2, once | 0 |
+| a string of the same length | 0 | 0 |
+| a longer or shorter string | +32 for 32 bytes more, -1 for 1 fewer | the same |
+| `[4][8]byte`: an element of a row init never wrote | 5 | 0 |
+| a field of a struct element init never wrote | 5 | 0 |
+| the whole array, a whole row, or a whole struct element (a new object each time) | -5 or -3 | 0 to +2 |
+| a pointer, a slice or an interface where there was none, in an array init never wrote | 358, 326, 36 | |
+
+The 10, 5 and 1 or 2 bytes are not the element: an object stores 5 bytes
+more (its ModTime and last size) the first time it is saved again after it
+was made, and its ModTime is the realm's object counter, a varint that
+grows a byte at 128 and 16,384. So `visitor-pays` lets a visitor's
+`v[i] = …` (or `+=`, `++`, `--`) through only when v is a package-level
+array of fixed length whose elements are numbers or bools (names the
+package declares followed); init writes an element of v in its own body, or
+in a `for … range v`, before any return; and every write to package state
+the lint can see (functions, methods and init) is such a write, with no
+package variable used through a method or a pointer and no function kept in
+one. Anything else is flagged as before, and the message says which of
+these failed.
 
 ## Measured on a local chain
 
@@ -242,8 +278,13 @@ less gas). That has not been repeated for the code as it is now.
 
 ## What is still open
 
-- **All three listed candidates.** The client's code check shows them with
-  errors (above).
+- **All three listed candidates.** The client's code check shows each with
+  an error (above): the mural `owner-can-change`, the alcoves both rules,
+  the strongbox `visitor-pays`. The rooms' doc comments still describe the
+  code check from before the lint learned writes in place: the mural's says
+  2 errors, and the alcoves' and strongbox's say the lint cannot tell a
+  rewrite in place from growth, where now it cannot tell that a string
+  keeps its length.
 - **Mural.** Tiles can spell a short word; the cooldown slows one account,
   not many, and `Leave` and `Join` resets it. The owner's `Repaint` is the
   only moderation.
