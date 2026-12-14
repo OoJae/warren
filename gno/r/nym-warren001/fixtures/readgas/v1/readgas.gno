@@ -1,4 +1,4 @@
-// Package readgas is a test fixture, never deployed to a public network: a measuring rig that asks one typed question about a Warren player in a transaction, so that the receipt shows what the question costs.
+// Package readgas is a test fixture, never deployed to a public network: a measuring rig that asks one typed question about a Warren player in a transaction, through the world's typed reads, the passport or the Registry, so that the receipt shows what the question costs.
 package readgas
 
 import (
@@ -21,8 +21,22 @@ func Ask(cur realm, q string, addr address) string {
 	switch q {
 	case "none":
 		return "none"
-	case "owner": // the one typed read the world has
+	case "owner": // a typed read the world had before its four typed reads
 		return string(world.RoomOwner("library"))
+	case "w-name": // the world's typed reads
+		return world.NameOf(addr)
+	case "w-solves":
+		return strconv.Itoa(world.SolvesOf(addr))
+	case "w-solved":
+		return yes(world.Solved(addr, observatory))
+	case "w-solved-slug":
+		return yes(world.Solved(addr, "observatory"))
+	case "w-solved-no":
+		return yes(world.Solved(addr, nowhere))
+	case "w-holds":
+		return yes(world.Holds(addr, observatory, "chart"))
+	case "w-holds-no":
+		return yes(world.Holds(addr, nowhere, ""))
 	case "json": // the record the passport reads, built and not read
 		return strconv.Itoa(len(world.PlayerJSON(string(addr))))
 	case "joined":

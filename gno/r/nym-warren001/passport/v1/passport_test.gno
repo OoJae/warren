@@ -89,7 +89,7 @@ func TestPassport(cur realm, t *testing.T) {
 
 	// Before anyone joins, nobody has anything.
 	r := passport.Read(alice)
-	if r.Joined() || r.Name() != "" || r.Solves() != 0 || r.Solved(library) || len(r.Rooms()) != 0 || r.Holds("", "") {
+	if r.Joined() || r.Name() != "" || r.Solves() != 0 || r.Solved(library) || len(r.Rooms()) != 0 || r.Holds(library, "") {
 		t.Fatalf("a stranger has something")
 	}
 	play(cur, t, transcript)
@@ -109,8 +109,11 @@ func TestPassport(cur realm, t *testing.T) {
 		issuer, kind string
 		want         bool
 	}{
-		{library, "feather", true}, {"", "feather", true}, {library, "", true}, {tinker, "lens", true}, {"", "", true},
-		{tinker, "feather", false}, {library, "lens", false}, {forger, "", false}, {"", "chart", false},
+		{library, "feather", true}, {library, "", true}, {tinker, "lens", true}, {tinker, "", true},
+		{tinker, "feather", false}, {library, "lens", false}, {forger, "", false},
+		// An empty issuer matches nothing, as in world.Holds: only the
+		// issuer proves where an item came from.
+		{"", "feather", false}, {"", "", false}, {"", "chart", false},
 	} {
 		if r.Holds(c.issuer, c.kind) != c.want {
 			t.Errorf("alice: Holds(%q, %q) is %v", c.issuer, c.kind, !c.want)
@@ -145,7 +148,7 @@ func TestPassport(cur realm, t *testing.T) {
 	// bob: the forger's look-alikes carry the forger's path, and that is
 	// all the passport sees.
 	r = passport.Read(bob)
-	if r.Holds(tinker, "lens") || r.Holds(library, "feather") || !r.Holds(forger, "lens") || !r.Holds("", "lens") || r.Solves() != 0 || len(r.Rooms()) != 0 {
+	if r.Holds(tinker, "lens") || r.Holds(library, "feather") || !r.Holds(forger, "lens") || r.Holds("", "lens") || r.Solves() != 0 || len(r.Rooms()) != 0 {
 		t.Errorf("bob's look-alikes pass for the real thing: %s", world.PlayerJSON("bob"))
 	}
 
@@ -184,5 +187,30 @@ func TestPassport(cur realm, t *testing.T) {
 	// A forged record head in an item note does not make carol alice.
 	if r.Name() == "alice" || passport.Read(alice).Holds(mimicP, "") {
 		t.Errorf("a forged head is believed")
+	}
+
+	// The world in this repo answers the same questions with typed reads of
+	// its own. Where the names are the same, so are the answers, an empty
+	// issuer included; a slug is the one difference (world.Solved looks it
+	// up, the passport refuses it).
+	stranger := kittest.Addr("dave")
+	for _, a := range []address{alice, bob, carol, stranger} {
+		r := passport.Read(a)
+		if r.Name() != world.NameOf(a) || r.Solves() != world.SolvesOf(a) {
+			t.Errorf("%s: passport says %q and %d, the world %q and %d", a, r.Name(), r.Solves(), world.NameOf(a), world.SolvesOf(a))
+		}
+		for _, room := range []string{library, tinker, forger, mimicP, "", library + "/"} {
+			if r.Solved(room) != world.Solved(a, room) {
+				t.Errorf("%s: Solved(%q) is %v in the passport, not in the world", a, room, r.Solved(room))
+			}
+		}
+		for _, c := range [][2]string{{library, "feather"}, {tinker, "lens"}, {forger, "lens"}, {mimicP, "trick"}, {library, ""}, {"", "lens"}, {"", ""}} {
+			if r.Holds(c[0], c[1]) != world.Holds(a, c[0], c[1]) {
+				t.Errorf("%s: Holds(%q, %q) is %v in the passport, not in the world", a, c[0], c[1], r.Holds(c[0], c[1]))
+			}
+		}
+	}
+	if passport.Solved(alice, "library") || !world.Solved(alice, "library") {
+		t.Errorf("a slug: the passport should refuse it and the world look it up")
 	}
 }

@@ -4,24 +4,31 @@ package registry
 import (
 	"chain/runtime"
 	"strconv"
+	"strings"
 
 	"gno.land/p/nt/avl/v0"
 	"gno.land/p/nym-warren001/kit/v1"
-	"gno.land/r/nym-warren001/passport/v1"
 	world "gno.land/r/nym-warren001/world/v1"
 )
 
 // The room has no handler and no describe func: none of its code runs when
 // a player walks in or types a command, so the world lists it at once, and
 // it stores nothing on a visitor's command (the stewards' second rule).
-// Only Sign writes the ledger. A player calls it from their own wallet,
-// outside the world, for their own page, and pays its deposit. Only Erase,
-// by the same player, frees that page, so the chain refunds the deposit to
-// them and to nobody else. The room's owner has no power over the ledger.
+// There is nothing to do in the room itself. Only Sign writes the ledger. A
+// player calls it from their main key, outside the world, for their own
+// page, and pays its deposit. Only Erase, by the same player, frees that
+// page, and the chain refunds the bytes it frees, which is about what the
+// page cost. The room's owner has no power over the ledger, and unlisting
+// the room does not stop it.
+//
+// Sign asks the world's own typed reads (world.NameOf and world.Solved), so
+// it needs a world that has them: the one in this repository. The world on
+// Onyx (commit 3b45dfc) has none, and this package does not compile
+// against it.
 //
 // A page says what the world said when it was signed: a player who leaves
-// the Warren keeps their page until they erase it. passport/v1 asks the
-// world itself, at a higher price.
+// the Warren keeps their page until they erase it. world.Solved asks the
+// world itself, at a higher price than Solved here.
 //
 // A player signs for one room at a time, so that no signature stores much:
 // a new page is mostly the tree's node (README.md in this folder has the
@@ -43,10 +50,9 @@ func init(cur realm) {
 	world.RegisterRoom(cross(cur), kit.Spec{
 		Owner: owner(cur),
 		Title: "The Registry",
-		Blurb: "Tall ledgers line the walls, one page to a player. You sign the ledger from your own wallet, outside the world " +
-			"(Sign, on gno.land/r/nym-warren001/rooms/registry/v1, with the path of a room you have solved). The clerk checks with " +
-			"the world and enters the room on your page, and any realm on the chain can then check it in one cheap call. A page " +
-			"costs you a small storage deposit, which Erase gives back. Nothing here runs when you walk in.",
+		Blurb: "Tall ledgers line the walls, one page to a player. There is nothing to do in here: the clerk takes " +
+			"signatures by letter, from your own wallet, for rooms you have solved, and posts how on the Registry's page. " +
+			"Once your page is signed, any realm on the chain can check it in one cheap call. Nothing here runs when you walk in.",
 		Scene: "bg=wood;floor=carpet;prop=bookshelf@0,0;prop=s2:bookshelf@2,0;light=lantern@5,1;prop=table@5,3;prop=book.open@6,3;prop=clock@9,0",
 	}, nil, nil)
 }
@@ -62,18 +68,27 @@ func owner(cur realm) address {
 
 // Sign enters the room at path (a package path, not a slug) on the
 // caller's page, if the world says they have solved it. It must come
-// straight from a wallet: a realm cannot sign, so no room can sign for a
-// visitor in the middle of a command.
+// straight from a wallet, signed by the player's main key: a realm cannot
+// sign, so no room can sign for a visitor in the middle of a command, and
+// a session key cannot, as it cannot do the world's main-key actions (a
+// page locks a deposit from the main account).
 func Sign(cur realm, path string) string {
 	caller := cur.Previous()
 	if !caller.IsUserCall() {
 		panic("registry: sign from your own wallet")
 	}
-	r := passport.Read(caller.Address())
-	if !r.Joined() {
+	if _, _, _, isSession := runtime.GetSessionInfo(); isSession {
+		panic("registry: a session key cannot sign; sign with your main key")
+	}
+	name := world.NameOf(caller.Address())
+	if name == "" {
 		panic("registry: join the Warren first")
 	}
-	if !r.Solved(path) {
+	// A slug names whichever room took it first, and a page lists paths.
+	if !strings.Contains(path, "/") {
+		panic("registry: name the room by its package path, not its slug")
+	}
+	if !world.Solved(caller.Address(), path) {
 		panic("registry: the world does not say you have solved that room")
 	}
 	page, _ := pages.Get(string(caller.Address())).([]string)
@@ -90,11 +105,11 @@ func Sign(cur realm, path string) string {
 	}
 	page[0] = strconv.FormatInt(runtime.ChainHeight(), 10)
 	pages.Set(string(caller.Address()), append(page, path))
-	return r.Name() + " signed the ledger for " + path + "."
+	return name + " signed the ledger for " + path + "."
 }
 
-// Erase removes the caller's page. The chain refunds its deposit to the
-// caller, who freed it.
+// Erase removes the caller's page. The chain refunds the caller for the
+// bytes it frees, about what the page cost.
 func Erase(cur realm) {
 	caller := cur.Previous()
 	if !caller.IsUserCall() {
@@ -142,9 +157,14 @@ func Rooms(addr address) []string {
 func Render(path string) string {
 	out := "# The Registry\n\n"
 	if path == "" {
-		return out + "A room of the Warren (gno.land/r/nym-warren001/world/v1). A player signs the ledger from their own wallet " +
-			"(`Sign(path)`) for a room the world says they have solved, and any realm can then read it with " +
-			"`registry.Solved(address, path)`. `Erase` takes the page back, with its deposit.\n\n" +
+		return out + "A room of the Warren (gno.land/r/nym-warren001/world/v1) with a ledger. A player signs it from their " +
+			"main key for a room the world says they have solved, and any realm can then read the page with " +
+			"`registry.Solved(address, path)`. `Erase` takes the page back and refunds its deposit.\n\n" +
+			"To sign, with gnokey (a new page locks up to about 0.26 GNOT of deposit; more rooms on it, about 100 B each):\n\n" +
+			"    gnokey maketx call -pkgpath gno.land/r/nym-warren001/rooms/registry/v1 -func Sign \\\n" +
+			"      -args gno.land/r/nym-warren001/rooms/observatory/v1 \\\n" +
+			"      -gas-wanted 20000000 -gas-fee 20000ugnot -max-deposit 300000ugnot \\\n" +
+			"      -broadcast -chainid <chain id> -remote <rpc> <your key>\n\n" +
 			strconv.Itoa(pages.Size()) + " pages signed. Read one at `:` and the address.\n"
 	}
 	page, _ := pages.Get(path).([]string)

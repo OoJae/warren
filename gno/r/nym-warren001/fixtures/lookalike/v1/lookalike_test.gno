@@ -32,7 +32,7 @@ dave> mimic
   The mirrors agree that you solved it.
 `
 
-func TestMimic(cur realm, t *testing.T) {
+func TestLookalike(cur realm, t *testing.T) {
 	// The admin (the empty address under gno test, before the first
 	// SetRealm) digs the Threshold's exit.
 	world.Dig(cross(cur), "threshold", "up", "lookalike", "")

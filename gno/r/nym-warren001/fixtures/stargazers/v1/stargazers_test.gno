@@ -1,6 +1,7 @@
 // An outside realm gating on a Warren solve: alice plays the Star Chart to
 // the end and is admitted; bob stops after the library and is not; a
-// stranger is not. Then the registry's way in, which wants a signed page.
+// stranger is not. The same through the passport, which asks for the
+// chart, and then the registry's way in, which wants a signed page.
 // The test is a package of its own (stargazers_test): it digs the
 // Threshold's exits as the world's admin first.
 package stargazers_test
@@ -78,45 +79,60 @@ func TestStargazers(cur realm, t *testing.T) {
 		}
 	}
 	alice, bob, carol := kittest.Addr("alice"), kittest.Addr("bob"), kittest.Addr("carol")
-	// Through the passport: the world is asked at the time of the call.
-	if _, no := enter(cur, bob, false); !strings.Contains(no, "chart your star") || stargazers.IsMember(bob) {
+	// Through the world's typed read: the world is asked at the time of the
+	// call.
+	if _, no := enter(cur, bob, "world"); !strings.Contains(no, "chart your star") || stargazers.IsMember(bob) {
 		t.Errorf("bob, who only solved the library, gets in: %q", no)
 	}
-	if _, no := enter(cur, carol, false); !strings.Contains(no, "chart your star") {
+	if _, no := enter(cur, carol, "world"); !strings.Contains(no, "chart your star") {
 		t.Errorf("a stranger gets in: %q", no)
 	}
-	if out, no := enter(cur, alice, false); out != "Welcome, alice." || !stargazers.IsMember(alice) {
+	if out, no := enter(cur, alice, "world"); out != "Welcome, alice." || !stargazers.IsMember(alice) {
 		t.Errorf("alice, who charted her star, is refused: %q %q", out, no)
 	}
 
+	// Through the passport: the chart she holds.
+	for _, who := range []address{bob, carol} {
+		if _, no := enter(cur, who, "chart"); !strings.Contains(no, "bring the star chart") {
+			t.Errorf("%s gets in without a chart: %q", who, no)
+		}
+	}
+	if out, no := enter(cur, alice, "chart"); out != "Welcome, alice." {
+		t.Errorf("alice, who holds the chart, is refused: %q %q", out, no)
+	}
+
 	// Through the registry: only a signed page counts.
-	if _, no := enter(cur, bob, true); !strings.Contains(no, "sign the Warren's Registry") {
+	if _, no := enter(cur, bob, "registry"); !strings.Contains(no, "sign the Warren's Registry") {
 		t.Errorf("bob gets in without a page: %q", no)
 	}
 	testing.SetRealm(testing.NewUserRealm(bob))
 	registry.Sign(cross(cur), library)
-	if _, no := enter(cur, bob, true); no == "" || stargazers.IsMember(bob) {
+	if _, no := enter(cur, bob, "registry"); no == "" || stargazers.IsMember(bob) {
 		t.Errorf("bob's page lists the library only, and he gets in")
 	}
 	testing.SetRealm(testing.NewUserRealm(alice))
 	registry.Sign(cross(cur), observatory)
-	if out, no := enter(cur, alice, true); out != "Welcome." {
+	if out, no := enter(cur, alice, "registry"); out != "Welcome." {
 		t.Errorf("alice's signed page is refused: %q", no)
 	}
 }
 
-// enter calls Enter (or, signed, EnterSigned) as who, and returns its
-// answer or its refusal. It is a function of its own, not a closure in the
-// test: with SetRealm called inside a closure, the call that followed did
-// not see who as its caller (gno v1.8.1).
-func enter(cur realm, who address, signed bool) (string, string) {
+// enter calls Enter, EnterWithChart or EnterSigned (way "world", "chart"
+// or "registry") as who, and returns its answer or its refusal. It is a
+// function of its own, not a closure in the test: with SetRealm called
+// inside a closure, the call that followed did not see who as its caller
+// (gno v1.8.1).
+func enter(cur realm, who address, way string) (string, string) {
 	testing.SetRealm(testing.NewUserRealm(who))
 	out := ""
 	e := revive(func() {
-		if signed {
-			out = stargazers.EnterSigned(cross(cur))
-		} else {
+		switch way {
+		case "world":
 			out = stargazers.Enter(cross(cur))
+		case "chart":
+			out = stargazers.EnterWithChart(cross(cur))
+		default:
+			out = stargazers.EnterSigned(cross(cur))
 		}
 	})
 	if e != nil {
