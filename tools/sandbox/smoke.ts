@@ -3,7 +3,8 @@
 // refused in every form (JSON-RPC, batch, GET, other paths, websocket), a
 // deploy under someone else's namespace is refused before the node sees it,
 // an oversized body gets 413, another site's page cannot ask the faucet, and
-// the reads a client needs are answered. With --node, it first shows that
+// the reads a client needs are answered, under the chain id /health and the
+// page name, which is this run's own (chainid.ts). With --node, it first shows that
 // the node itself does serve an unsafe route (unsafe_flush_mempool, which
 // only empties the mempool), so the refusals are the proxy's doing.
 //
@@ -14,6 +15,7 @@
 // against this client's faucet limit; on a 429 it waits once and retries.
 
 import { connect } from "node:net";
+import { CHAIN_ID } from "./chainid.ts";
 import { ALICE, addpkg, b64, tx } from "./test/txs.ts";
 
 const args = process.argv.slice(2);
@@ -63,6 +65,12 @@ if (nodeAt !== undefined) {
 
 const health = await fetch(`${base}/health`).then(async (r) => (await r.json()) as { phase?: string; height?: number; chainId?: string });
 check(health.phase === "up", "GET /health", JSON.stringify(health).slice(0, 120));
+const chainId = health.chainId ?? "";
+check(CHAIN_ID.test(chainId) && /-\d{6}-\d{4}(?:-\d{1,2})?$/u.test(chainId), "/health names a run's chain id (<base>-yymmdd-hhmm)", chainId);
+{
+  const page = await fetch(`${base}/`).then((r) => r.text());
+  check(page.includes(`<code>${chainId}</code>`) && page.includes(`-chainid ${chainId} `), "the page names the same chain id", chainId);
+}
 
 for (const m of ["unsafe_flush_mempool", "unsafe_start_cpu_profiler", "unsafe_stop_cpu_profiler", "unsafe_write_heap_profile", "genesis", "net_info", "validators", "dump_consensus_state", "consensus_state", "unconfirmed_txs", "num_unconfirmed_txs", "broadcast_tx_async", "abci_info", "commit", "subscribe"]) {
   const r = await post("/", rpc(m, m.includes("profile") ? { filename: "/tmp/sandbox-smoke" } : {}));
@@ -111,7 +119,8 @@ for (const m of ["PUT", "DELETE", "PATCH"]) {
 }
 {
   const s = await post("/", rpc("status"));
-  check(s.status === 200 && s.text.includes(health.chainId ?? "?"), "POST / status", String(s.status));
+  const network = s.status === 200 ? (JSON.parse(s.text) as { result?: { node_info?: { network?: string } } }).result?.node_info?.network : undefined;
+  check(network === chainId, "POST / status: the node runs under that chain id", `${String(s.status)} ${String(network)}`);
   const q = await post("/", JSON.stringify({ jsonrpc: "2.0", id: 2, method: "abci_query", params: { path: "vm/qeval", data: b64(Buffer.from("gno.land/r/nym-warren001/world/v1.WorldJSON()")) } }));
   check(q.status === 200 && q.text.includes("ResponseBase"), "abci_query vm/qeval WorldJSON()", String(q.status));
   const b = await post("/", JSON.stringify({ jsonrpc: "2.0", id: 3, method: "abci_query", params: { path: `bank/balances/${TEST1}`, data: "" } }));

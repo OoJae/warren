@@ -18,8 +18,9 @@ Linux; everything below was run and measured on one Mac (macOS, Apple
 silicon, Node 26.0.0, gno toolchain v1.8.1) on 2026-12-14.
 
 It is run by Warren's team, not by Gno.land, and it is not a Gno.land network.
-Its chain id is `warren-sandbox`, its GNOT are worthless, and nothing on it
-carries over to Onyx, mainnet or anywhere else.
+Its chain id is new at every run, such as `warren-sandbox-261214-1429` (see
+"The chain id"), its GNOT are worthless, and nothing on it carries over to
+Onyx, mainnet or anywhere else.
 
 ## Requirements
 
@@ -55,14 +56,17 @@ It shows that the node itself serves `unsafe_flush_mempool` (`--node`, from
 the host only), then that the proxy refuses it and the other routes below
 in every form, refuses a deploy under the Warren's namespace, an oversized
 body and a faucet form posted from another site, and answers the reads a
-client needs. It exits 1 if a check fails.
+client needs, with the node's `status` under the chain id that `/health`
+and the page name. It exits 1 if a check fails.
 
-To play from the command line, point gnokey at the proxy:
+To play from the command line, point gnokey at the proxy, with the current
+run's chain id (it is new at every wipe; the page and `/health` give it):
 
 ```sh
+CHAIN=$(curl -s http://127.0.0.1:8080/health | jq -r .chainId)
 gnokey maketx call -pkgpath gno.land/r/nym-warren001/world/v1 -func Join -args pat \
   -gas-fee 20000ugnot -gas-wanted 20000000 -max-deposit 500000ugnot \
-  -broadcast -chainid warren-sandbox -remote http://127.0.0.1:8080 mykey
+  -broadcast -chainid "$CHAIN" -remote http://127.0.0.1:8080 mykey
 ```
 
 The web client cannot be pointed at it yet: a "sandbox" network entry in
@@ -80,7 +84,7 @@ All from the environment (`config.ts`).
 | `SANDBOX_CORS_ORIGIN` | `*` | `Access-Control-Allow-Origin` for the RPC |
 | `SANDBOX_FAUCET_ORIGINS` | none | other sites (`https://host`, comma-separated) whose pages may ask the faucet for a drip: the web client's |
 | `SANDBOX_RPC_PORT` | `26657` | the node's RPC, always on 127.0.0.1 |
-| `SANDBOX_CHAIN_ID` | `warren-sandbox` | the chain id; `dev` is refused |
+| `SANDBOX_CHAIN_ID` | `warren-sandbox` | the base of each run's chain id (`<base>-yymmdd-hhmm`): up to 34 lower-case letters, digits and `-`, starting and ending with a letter or digit; `dev` is refused |
 | `SANDBOX_RESET_AT` | `04:00` | the nightly reset, HH:MM UTC |
 | `SANDBOX_DRIP_UGNOT` | `5000000` (5 GNOT) | one drip |
 | `SANDBOX_FLOAT_UGNOT` | `2000000000` (2,000 GNOT) | the faucet key's balance at each reset |
@@ -120,9 +124,10 @@ changes for a chain the public can reach:
   "Nightly reset"): `sandbox-admin` (1,000 GNOT) deploys the examples at
   genesis, runs the launch, seeds and lists rooms; `sandbox-faucet` holds
   only the faucet's float (2,000 GNOT) and signs only drips.
-- **Its own chain id**, so nothing signed for gnodev's `dev` chain is valid
-  here. `tools/chain.sh` hard-codes `dev` for `-n local`, so the launch runs
-  gnokey through `gnokey-chainid.sh`, which swaps the chain id.
+- **A chain id of its own for each run** (next section), so nothing signed
+  for gnodev's `dev` chain, or for an earlier run, is valid here.
+  `tools/chain.sh` hard-codes `dev` for `-n local`, so the launch runs gnokey
+  through `gnokey-chainid.sh`, which swaps in the run's id.
 - **The RPC on 127.0.0.1 only** (`-node-rpc-listener`). gnodev's other
   listeners (P2P, the proxy app) are on 127.0.0.1 too; `lsof` on the running
   node showed nothing listening elsewhere. No gnoweb (`-no-web`).
@@ -146,6 +151,66 @@ output shows `failed:` followed by gnokey's `OK!` (`misreadSuccess` in
 `node.ts`). The fix belongs in `tools/chain.sh`, which this directory does
 not change.
 
+## The chain id
+
+Every run of the chain, from one reset to the next, has its own chain id:
+`SANDBOX_CHAIN_ID` and the run's start in UTC, yymmdd-hhmm, as in
+`warren-sandbox-261214-1429` (`chainid.ts`). A start, a reset and every
+retry of a failed reset each begin a run. A second run started within the
+same minute gets `-2`, a third `-3`, and so on up to `-99`. The ids given out
+are written to `chain-ids` in the state directory, which survives resets, so
+a sandbox restarted within the minute of its last start does not use that
+run's id again. An id is at most 49 characters, is checked against
+`^[a-z0-9][a-z0-9-]{1,48}$`, and is never `dev`.
+
+Everything that names the chain uses the current run's id: gnodev's
+`-chain-id`, the admin's and the faucet's gnokey (the faucet, the lister,
+the seeding), the launch (`gnokey-chainid.sh`, which gets it as
+`SANDBOX_RUN_CHAIN_ID`), the page and `/health`; `smoke.ts` checks that the
+node's `status` names the id `/health` gives.
+
+To find the current id, read the page ("Connect") or `chainId` in
+`/health`:
+
+```sh
+curl -s http://127.0.0.1:8080/health | jq -r .chainId
+```
+
+During a reset `/health` keeps answering, with phase `"resetting"` and the
+id of the run that was up before the wipe. It changes to the new run's id
+in the same step as the phase changes to `"up"` (no answer has the new
+phase with the old id, or the other way round). Ids of attempts that failed
+are never shown once a run has been up; after a reset that failed, `/health`
+still names the last run that was up. Only before the first run of a
+sandbox process is up does it name the run being started. So a client that
+reads `chainId` when it starts and compares it later sees it change once
+per reset, when the new chain can take transactions signed for it. The
+page shows the same id, and says when the sandbox is not up.
+
+A wallet keeps a network's chain id, so a custom network for the sandbox
+(in Adena, say) has to be added again after each wipe, with the new id.
+Adena was not tried against the sandbox.
+
+Replay across wipes is closed. A key funded again after a wipe can come
+back with the same account number and sequence as before, and with one
+chain id for every run, whatever it signed before the wipe could be
+broadcast again by anyone. A transaction signs its chain id, so one from an
+earlier run now fails its signature check. Run here on 2026-12-14, all
+through the proxy: on `warren-sandbox-261214-1429` a fresh visitor key got
+a drip (account 33, sequence 0), and a `Join` was made with
+`gnokey maketx call -broadcast=false`, signed with `gnokey sign` and sent
+with `gnokey broadcast` (hash `iUmVpN4Z8zb0Wc9otBog1DPTxv81JRcw/0K0mrs2Hag=`).
+After a SIGHUP the new run was `warren-sandbox-261214-1430`; the same key
+got a drip and again had account 33, sequence 0. Through that reset
+`/health`, read every second, answered all 33 times with
+`warren-sandbox-261214-1429` and `"resetting"`, then with
+`warren-sandbox-261214-1430` and `"up"`. The same signed file, broadcast
+again, was refused at CheckTx with `std.UnauthorizedError`: "signature
+verification failed; verify correct account, sequence, and chain-id". The
+same unsigned `Join` signed under the new id went through (hash
+`g93PvXA0r8wKReYWZiaJYQZQPhhbUo/O+yxOyZIpuHw=`). Two resets by SIGHUP in one
+minute got `warren-sandbox-261214-1433` and `warren-sandbox-261214-1433-2`.
+
 ## What it exposes
 
 Only the proxy, on `SANDBOX_LISTEN`:
@@ -153,7 +218,7 @@ Only the proxy, on `SANDBOX_LISTEN`:
 | Route | What |
 |---|---|
 | `GET /` | the page: how to connect, the faucet form, the rooms, when the next wipe is, what the sandbox is not |
-| `GET /health` | JSON: phase, height, next and last reset, rooms, faucet |
+| `GET /health` | JSON: `{chainId, phase, height, nextReset, lastReset, rooms, listed, faucet: {dripUgnot, sent, leftUgnot}}`; `chainId` is the current run's (see "The chain id" for what it is during a reset) |
 | `POST /` | JSON-RPC, filtered (below) |
 | `POST /faucet` | a drip: JSON `{"address":"g1..."}` or a form's `address=`; answers `{ok, message, hash?, ugnot?}`; not to other sites' pages (below) |
 | `OPTIONS /`, `OPTIONS /faucet` | CORS preflight; the faucet's names only the sites in `SANDBOX_FAUCET_ORIGINS` |
@@ -283,8 +348,8 @@ At `SANDBOX_RESET_AT` (UTC) the sandbox:
 1. closes the faucet, stops the lister, and stops the node (SIGTERM, then
    SIGKILL after 10 s); the node keeps its state in memory only, so this
    wipes everything;
-2. makes new admin and faucet keys in a new key home and deletes the old
-   one;
+2. gives the new run its own chain id (see "The chain id"), and makes new
+   admin and faucet keys in a new key home and deletes the old one;
 3. starts the node, runs the launch, seeds and lists the template rooms;
 4. reopens the faucet with a full float and clears every limit.
 
@@ -301,17 +366,23 @@ Run here on 2026-12-14: a reset by SIGHUP (45 s to seven rooms listed) and
 one by the schedule (`SANDBOX_RESET_AT` set four minutes ahead; it started
 at 12:36:00.001 UTC and took 40 s, and `/health` then named the same time
 the next day). During a reset the RPC answered 503 with `Retry-After: 120`,
-the faucet 503, and the page "Being reset". A drip signed before a reset and
-broadcast again after it was refused with `std.UnknownAddressError`: the
-faucet key that signed it has no account on the new chain.
+the faucet 503, and the page "Being reset". Before the chain id was made new
+at every run, a drip signed before a reset and broadcast again after it was
+refused with `std.UnknownAddressError`: the faucet key that signed it has no
+account on the new chain.
 
-The keys are new at every reset because everything else repeats: the chain
-id, and the account and sequence numbers of keys that exist at genesis.
-With the same faucet key, anyone could take yesterday's drips from the
-public blocks and broadcast them again, past the faucet's limits. Before
-this was fixed, a drip to the same address after a reset had the same hash
-as the drip before it; after the fix, the same drip has a different hash, and
-yesterday's drip is signed by a key that has no account on the new chain.
+The chain id is new at every reset because the account and sequence numbers
+repeat: those of keys that exist at genesis, and those of a visitor's key
+funded again in the same order. With one chain id for every run, anyone
+could take yesterday's drips, or a visitor's transactions, from the public
+blocks and broadcast them again, the drips past the faucet's limits. The
+new chain id alone stops that (see "The chain id"); the keys are new as
+well, so an old drip is also signed by a key with no account on the new
+chain. Before the keys were made new, a drip to the same address after a
+reset had the same hash as the drip before it; with new keys, the same drip
+has a different hash. Before the chain id was made new, the same visitor
+key, funded on two runs, sent `Do look` as its second transaction on each,
+and both had the hash `CX/tWVpbYK7qZimsjDjeKN7+GaxnD0gkaCUjUK8uSec=`.
 
 ## Measured
 
@@ -386,13 +457,6 @@ price was looked up for this README.
   from it, and a room holds at most 12. After the launch and the seed the
   portal hall has two (north to the Threshold, east to the garden), so the
   first 10 builders to dig from it take the rest until the next reset.
-- **A visitor's own transactions** are as replayable as on any chain whose
-  state is wiped: a visitor who keeps the same key and receives funds again
-  after a reset can have their earlier transactions broadcast again by
-  anyone, if their account and sequence numbers come out the same. Seen
-  here: the same visitor key, funded on two runs, sent `Do look` as its
-  second transaction on each, and both had the hash
-  `CX/tWVpbYK7qZimsjDjeKN7+GaxnD0gkaCUjUK8uSec=`.
 - **The room lint runs in the sandbox's own process**, on code anyone can
   deploy, so a lint that took long would hold up the proxy. On 20 shapes of
   hostile source up to 400 KB (deep nesting, unclosed brackets, long
@@ -436,7 +500,8 @@ header is ignored.
 | `faucet.ts`, `lister.ts`, `seed.ts`, `weblint.ts` | the faucet, the lister, the seeded rooms, the room lint loader |
 | `page.ts` | the page |
 | `chain.ts`, `config.ts` | RPC and gnokey helpers, settings |
-| `gnokey-chainid.sh` | runs gnokey with the sandbox's chain id in place of `dev` |
+| `chainid.ts` | each run's chain id, and the ids given out |
+| `gnokey-chainid.sh` | runs gnokey with the run's chain id in place of `dev` |
 | `smoke.ts` | probes a running sandbox from outside |
 | `warren-sandbox.service` | the systemd unit |
 | `test/` | `node --test test/*.test.ts` |

@@ -8,10 +8,17 @@
 // Ctrl+C: the node stops with it, and with it every bit of the chain's
 // state, which lives only in memory. SIGHUP wipes and relaunches the chain
 // at once, as the nightly reset does.
+//
+// Every run of the chain has its own chain id (chainid.ts). /health and the
+// page name the id of the run being served; during a reset, or after one
+// failed, they still name the last run that was up, and they change to the
+// new run's id at the same moment the phase changes to "up". Only before
+// the first run is up do they name the run being started.
 
 import { appendFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { Serial, TEST1, balance, rpcCall, waitForNode } from "./chain.ts";
+import { ChainIds } from "./chainid.ts";
 import { type Config, loadConfig } from "./config.ts";
 import { Faucet } from "./faucet.ts";
 import { Lister } from "./lister.ts";
@@ -34,12 +41,13 @@ const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms
 
 /**
  * What belongs to one run of the chain, from one reset to the next. All of
- * it is made new at every reset (and at every retry of one): the keys, so
- * that no transaction signed on an earlier run can be broadcast again on
- * this one (freshKeys says why), and with them the lister's and the
- * faucet's records, which describe only this run.
+ * it is made new at every reset (and at every retry of one): the chain id
+ * and the keys, so that no transaction signed on an earlier run can be
+ * broadcast again on this one (chainid.ts and freshKeys say why), and with
+ * them the lister's and the faucet's records, which describe only this run.
  */
 interface Run {
+  readonly chainId: string;
   readonly keys: Keys;
   readonly adminTxs: Serial;
   readonly lister: Lister;
@@ -58,10 +66,12 @@ async function main(cfg: Config): Promise<void> {
   };
   const rpc = rpcUrl(cfg);
   const lint = await loadRoomLint(cfg.repoRoot);
-  log(`sandbox: chain ${cfg.chainId}, node 127.0.0.1:${String(cfg.rpcPort)}`);
+  // the chain ids given out, in the state directory, which survives resets
+  const ids = await ChainIds.load(cfg.chainIdBase, join(cfg.stateDir, "chain-ids"));
+  log(`sandbox: chain ids ${cfg.chainIdBase}-<yymmdd-hhmm of each run's start, UTC>, node 127.0.0.1:${String(cfg.rpcPort)}`);
 
-  const newRun = async (): Promise<Run> => {
-    const keys = await freshKeys(cfg, `run-${String(Date.now())}`);
+  const newRun = async (chainId: string): Promise<Run> => {
+    const keys = await freshKeys(cfg, `run-${String(Date.now())}`, chainId);
     const adminTxs = new Serial();
     const faucetTxs = new Serial();
     const lister = new Lister({ rpc, gnokey: keys.gnokey, adminKey: ADMIN_KEY, serial: adminTxs, lint, listsPerOwner: cfg.listsPerOwner, log });
@@ -79,12 +89,16 @@ async function main(cfg: Config): Promise<void> {
       },
     });
     faucet.open = false;
-    log(`reset: new keys for this run: admin ${keys.admin}, faucet ${keys.faucet}`);
-    return { keys, adminTxs, lister, faucet };
+    log(`reset: chain id ${chainId}; new keys for this run: admin ${keys.admin}, faucet ${keys.faucet}`);
+    return { chainId, keys, adminTxs, lister, faucet };
   };
   // the run being served; null while the chain is being reset
   let cur: Run | null = null;
   const current = (): Run | null => cur;
+  // the chain id /health and the page name: the run being served, else the
+  // last one that was up, else (before any was up) the run being started
+  let shownChainId = "";
+  let everUp = false;
 
   let phase: Phase = "starting";
   let detail = "";
@@ -135,8 +149,10 @@ async function main(cfg: Config): Promise<void> {
     for (let attempt = 1; ; attempt++) {
       try {
         const started = Date.now();
-        run = await newRun();
-        const h = await startNode(cfg, run.keys);
+        const chainId = ids.next(new Date(started));
+        if (!everUp) shownChainId = chainId;
+        run = await newRun(chainId);
+        const h = await startNode(cfg, run.keys, run.chainId);
         node = h;
         void h.exited.then((code) => {
           if (node === h && !stopping && !resetting) {
@@ -172,7 +188,10 @@ async function main(cfg: Config): Promise<void> {
         await sleep(30_000 * attempt);
       }
     }
+    // together, with no await between: no reader sees the new phase with the old id, or the other way round
     cur = run;
+    shownChainId = run.chainId;
+    everUp = true;
     phase = "up";
     detail = "";
     lastReset = new Date();
@@ -198,7 +217,7 @@ async function main(cfg: Config): Promise<void> {
     faucetOrigins: cfg.faucetOrigins,
     phase: () => phase,
     page: async (publicUrl, notice) => renderPage({
-      chainId: cfg.chainId, publicUrl, phase, detail, height: phase === "up" ? await height() : null,
+      chainId: shownChainId, publicUrl, phase, detail, height: phase === "up" ? await height() : null,
       resetAt: cfg.resetAt, nextReset: next, lastReset,
       dripUgnot: cfg.dripUgnot, dripsPerClient: cfg.dripsPerClient, dripGapSec: cfg.dripGapSec, dripsPerHour: cfg.dripsPerHour, floatLeft: await floatLeft(),
       rooms: current()?.lister.rooms ?? [], decisions: current()?.lister.decisions ?? new Map(), methods: ALLOWED_METHODS, maxTxGas: cfg.maxTxGas,
@@ -206,7 +225,7 @@ async function main(cfg: Config): Promise<void> {
       ...(notice ? { notice } : {}),
     }),
     health: async () => ({
-      chainId: cfg.chainId, phase, height: phase === "up" ? await height() : null,
+      chainId: shownChainId, phase, height: phase === "up" ? await height() : null,
       nextReset: next.toISOString(), lastReset: lastReset?.toISOString() ?? null,
       rooms: current()?.lister.rooms.length ?? 0, listed: current()?.lister.rooms.filter((r) => r.listed).length ?? 0,
       faucet: { dripUgnot: cfg.dripUgnot.toString(), sent: current()?.faucet.sent ?? 0, leftUgnot: (await floatLeft())?.toString() ?? null },

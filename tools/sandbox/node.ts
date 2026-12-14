@@ -10,10 +10,11 @@
 //     imports (and theirs) copied into an extra root, so no example realm
 //     with a hard-coded admin is on the chain.
 //   - -no-web: gnoweb is not run; the proxy serves the sandbox's own page.
-//   - its own chain id (not "dev", which Adena maps to 127.0.0.1:26657), a
-//     launch key made here instead of gnodev's public test1, and test1's
-//     premine cut to 1 ugnot (-add-account test1=1ugnot); the admin and the
-//     faucet are the only funded accounts.
+//   - a chain id of its own for each run (chainid.ts; never "dev", which
+//     Adena maps to 127.0.0.1:26657), a launch key made here instead of
+//     gnodev's public test1, and test1's premine cut to 1 ugnot
+//     (-add-account test1=1ugnot); the admin and the faucet are the only
+//     funded accounts.
 //   - -max-gas maxTxGas (default 500,000,000; Onyx and gnoland-1 allow
 //     3,000,000,000 a block), so that the chain itself refuses a bigger
 //     transaction, and gnokey, which simulates at the block limit it reads
@@ -126,17 +127,18 @@ export async function copyExamples(gnoroot: string, into: string): Promise<strin
 }
 
 /**
- * New admin and faucet keys for one run of the chain, in a gnokey home of
- * their own (keys/<generation>, 0700) with a random password (0600); every
- * other generation's home is deleted. The keys are new at every reset
- * because the chain id, the admin's and faucet's account numbers and their
- * sequence numbers repeat from one reset to the next: with the same keys,
+ * New admin and faucet keys for one run of the chain, signing under that
+ * run's chain id, in a gnokey home of their own (keys/<generation>, 0700)
+ * with a random password (0600); every other generation's home is deleted.
+ * The admin's and faucet's account numbers and sequence numbers repeat
+ * from one reset to the next, so with the same keys under the same chain id
  * anyone could broadcast yesterday's faucet drips again, from the public
  * blocks, past the faucet's limits, or replay the admin's transactions to
- * push its own out of sequence. A new key has no funds on the next chain,
- * so its old transactions fail.
+ * push its own out of sequence. Each run's own chain id (chainid.ts) is
+ * enough to stop that; the keys are new as well, so that an old drip is
+ * also signed by a key with no account on the new chain.
  */
-export async function freshKeys(cfg: Config, generation: string): Promise<Keys> {
+export async function freshKeys(cfg: Config, generation: string, chainId: string): Promise<Keys> {
   const p = pathsOf(cfg);
   await mkdir(p.keys, { recursive: true, mode: 0o700 });
   await chmod(p.keys, 0o700);
@@ -149,7 +151,7 @@ export async function freshKeys(cfg: Config, generation: string): Promise<Keys> 
   await mkdir(home, { recursive: true, mode: 0o700 });
   await writeFile(pass, randomBytes(24).toString("hex"), { mode: 0o600 });
   await chmod(pass, 0o600);
-  const gnokey = new Gnokey({ bin: cfg.gnokey, home, chainId: cfg.chainId, rpc: rpcUrl(cfg), passFile: pass });
+  const gnokey = new Gnokey({ bin: cfg.gnokey, home, chainId, rpc: rpcUrl(cfg), passFile: pass });
   const admin = await gnokey.addKey(ADMIN_KEY);
   const faucet = await gnokey.addKey(FAUCET_KEY);
   return { admin, faucet, gnokey, home, pass };
@@ -161,15 +163,15 @@ export interface NodeHandle {
   readonly exited: Promise<number | null>;
 }
 
-/** The gnodev arguments, for the README and the tests. */
-export function gnodevArgs(cfg: Config, keys: { admin: string; faucet: string }, gnoroot: string): string[] {
+/** The gnodev arguments for a run under `chainId`, for the README and the tests. */
+export function gnodevArgs(cfg: Config, keys: { admin: string; faucet: string }, gnoroot: string, chainId: string): string[] {
   const p = pathsOf(cfg);
   return [
     "staging",
     "-root", gnoroot,
     "-no-examples", "-extra-root", p.examples,
     "-no-watch", "-no-web",
-    "-chain-id", cfg.chainId,
+    "-chain-id", chainId,
     "-max-gas", cfg.maxTxGas.toString(),
     // an empty key home: gnodev premines every key it finds there
     "-home", join(p.node, "gnohome"),
@@ -189,8 +191,8 @@ async function freshLog(dir: string, name: string): Promise<string> {
   return f;
 }
 
-/** Starts gnodev from the state directory (outside any gno workspace), with a fresh copy of the examples. */
-export async function startNode(cfg: Config, keys: { admin: string; faucet: string }): Promise<NodeHandle> {
+/** Starts gnodev under `chainId` from the state directory (outside any gno workspace), with a fresh copy of the examples. */
+export async function startNode(cfg: Config, keys: { admin: string; faucet: string }, chainId: string): Promise<NodeHandle> {
   const p = pathsOf(cfg);
   const root = await gnoRoot(cfg);
   await copyExamples(root, p.examples);
@@ -198,7 +200,7 @@ export async function startNode(cfg: Config, keys: { admin: string; faucet: stri
   await mkdir(join(p.node, "gnohome"), { recursive: true });
   const log = await freshLog(p.logs, "gnodev.log");
   const out = createWriteStream(log);
-  const child = spawn(cfg.gnodev, gnodevArgs(cfg, keys, root), { cwd: p.node, stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn(cfg.gnodev, gnodevArgs(cfg, keys, root, chainId), { cwd: p.node, stdio: ["ignore", "pipe", "pipe"] });
   child.stdout.pipe(out);
   child.stderr.pipe(out);
   const exited = new Promise<number | null>((ok) => child.on("exit", (code) => { ok(code); }));
@@ -230,7 +232,7 @@ export function misreadSuccess(out: string): boolean {
   return /failed:\n(?:[^\n]*\n){0,2}OK!\n/u.test(out);
 }
 
-/** Runs tools/launch.sh as the admin, under the sandbox's chain id (gnokey-chainid.sh); returns how many runs it took. */
+/** Runs tools/launch.sh as the admin, under the run's chain id (the admin's gnokey's; gnokey-chainid.sh); returns how many runs it took. */
 export async function launch(cfg: Config, keys: Keys, log: (line: string) => void = () => undefined): Promise<number> {
   const p = pathsOf(cfg);
   const file = await freshLog(p.logs, "launch.log");
@@ -245,7 +247,7 @@ export async function launch(cfg: Config, keys: Keys, log: (line: string) => voi
       WARREN_SIM_GAS: cfg.maxTxGas.toString(),
       GNOKEY: join(cfg.repoRoot, "tools/sandbox/gnokey-chainid.sh"),
       SANDBOX_GNOKEY: cfg.gnokey,
-      SANDBOX_CHAIN_ID: cfg.chainId,
+      SANDBOX_RUN_CHAIN_ID: keys.gnokey.chainId,
     });
     all += `${runs > 1 ? `\n# run ${String(runs)}\n` : ""}${r.out}`;
     await writeFile(file, all);

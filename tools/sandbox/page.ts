@@ -6,6 +6,7 @@
 import type { Decision, RoomRow } from "./lister.ts";
 
 export interface PageState {
+  /** the run's chain id, new at every reset (chainid.ts); while not up, the last run's, or the one being started */
   readonly chainId: string;
   /** the URL this sandbox answers at, as the visitor reached it */
   readonly publicUrl: string;
@@ -87,7 +88,9 @@ input[type=text]{width:100%;max-width:30rem;font:inherit;padding:.3rem}button{fo
 <p>${esc(phase)}${s.lastReset ? ` <span class="muted">Last reset ${esc(s.lastReset.toISOString().slice(0, 16).replace("T", " "))} UTC.</span>` : ""}</p>
 
 <h2>Connect</h2>
-<p>Chain id <code>${esc(s.chainId)}</code>, JSON-RPC at <code>${esc(s.publicUrl)}</code> (POST only). With gnokey, add <code>-chainid ${esc(s.chainId)} -remote ${esc(s.publicUrl)}</code>. A room you deploy goes under your own address: <code>gno.land/r/&lt;your address&gt;/&lt;name&gt;/v1</code>. Within seconds the sandbox's lister runs the Workshop's room lint on it and, if the lint finds no error, lists it in the world.</p>
+<p>Chain id <code>${esc(s.chainId)}</code>${s.phase === "up" ? "" : " (the sandbox is not up; once it is, read the id here again)"}, JSON-RPC at <code>${esc(s.publicUrl)}</code> (POST only). With gnokey, add <code>-chainid ${esc(s.chainId)} -remote ${esc(s.publicUrl)}</code>.</p>
+<p><b>The chain id is new at every wipe</b>, so that nothing signed before a wipe can be sent again after it. Read it here, or as <code>chainId</code> from <code>${esc(s.publicUrl)}/health</code>, before you sign. A wallet's network for the sandbox (a custom network in Adena, say) has to be added again after each wipe, with the new id.</p>
+<p>A room you deploy goes under your own address: <code>gno.land/r/&lt;your address&gt;/&lt;name&gt;/v1</code>. Within seconds the sandbox's lister runs the Workshop's room lint on it and, if the lint finds no error, lists it in the world.</p>
 
 <h2>Faucet</h2>
 ${notice}

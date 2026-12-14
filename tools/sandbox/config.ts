@@ -4,11 +4,13 @@
 import { execFileSync } from "node:child_process";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
+import { baseProblem } from "./chainid.ts";
 
 export interface Config {
   /** keys, logs and the examples copy; survives resets */
   readonly stateDir: string;
-  readonly chainId: string;
+  /** SANDBOX_CHAIN_ID: each run's chain id is this and the run's start (chainid.ts) */
+  readonly chainIdBase: string;
   /** the node's RPC, always on 127.0.0.1 */
   readonly rpcPort: number;
   /** where the proxy listens: host:port */
@@ -92,12 +94,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/u.test(resetAt)) throw new Error(`SANDBOX_RESET_AT=${resetAt}: HH:MM, UTC`);
   const seed = env["SANDBOX_SEED"] ?? "templates";
   if (seed !== "templates" && seed !== "none") throw new Error(`SANDBOX_SEED=${seed}: templates or none`);
-  const chainId = env["SANDBOX_CHAIN_ID"] ?? "warren-sandbox";
-  if (!/^[a-z0-9][a-z0-9-]{1,48}$/u.test(chainId) || chainId === "dev") throw new Error(`SANDBOX_CHAIN_ID=${chainId}: lower-case letters, digits and -, and not "dev"`);
+  const chainIdBase = env["SANDBOX_CHAIN_ID"] ?? "warren-sandbox";
+  const baseBad = baseProblem(chainIdBase);
+  if (baseBad !== null) throw new Error(`SANDBOX_CHAIN_ID=${chainIdBase}: ${baseBad}`);
   const gnodev = env["SANDBOX_GNODEV"] ?? goBin("gnodev");
   return {
     stateDir: resolve(env["SANDBOX_STATE_DIR"] ?? join(homedir(), ".local", "state", "warren-sandbox")),
-    chainId,
+    chainIdBase,
     rpcPort: int(env, "SANDBOX_RPC_PORT", 26657, 1, 65535),
     listenHost: lm[1],
     listenPort: Number(lm[2]),
