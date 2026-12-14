@@ -15,7 +15,9 @@
 #      namespaces anyway. Then, before the first package is submitted, the
 #      key must hold WARREN_MIN_BALANCE (ugnot; default 45 GNOT on Onyx and
 #      mainnet, none on a local chain): Onyx took 36.21 GNOT of deposits for
-#      the 13 packages, 2.24 for the calls and about 1.8 in fees. A network
+#      the 13 packages, 2.24 for the calls (2.42 on gnodev in today's order,
+#      where the council records the listings and the spawn) and about 1.8
+#      in fees. A network
 #      that parks packages takes each one's deposit from its creator only
 #      when it enables it, so the balance is checked again while waiting,
 #      with a warning when it is below what is still to be charged.
@@ -299,7 +301,7 @@ for p in $PKGS; do
 done
 log "-- $KEY holds $(gnot "$bal") GNOT; of the 13 packages, $present are on chain and $absent are not"
 if [ "$absent" -gt 0 ] && [ "$present" = 0 ]; then
-  [ "$bal" -ge "$MIN" ] || halt "$KEY ($ADDR) holds $(gnot "$bal") GNOT; the launch needs at least $(gnot "$MIN") GNOT (WARREN_MIN_BALANCE, in ugnot) before its first package: on Onyx it took 36.21 GNOT of deposits, 2.24 for the calls and about 1.8 in fees. Fund the key and run again."
+  [ "$bal" -ge "$MIN" ] || halt "$KEY ($ADDR) holds $(gnot "$bal") GNOT; the launch needs at least $(gnot "$MIN") GNOT (WARREN_MIN_BALANCE, in ugnot) before its first package: on Onyx it took 36.21 GNOT of deposits, 2.24 for the calls (about 2.42 in today's order) and about 1.8 in fees. Fund the key and run again."
   [ "$MIN" = 0 ] || log "-- that is at least the $(gnot "$MIN") GNOT the launch asks for before submitting"
 elif [ "$absent" -gt 0 ] && [ "$bal" -lt $(( owed * 125 / 100 )) ]; then
   tlog "!! WARNING: $(gnot "$bal") GNOT is less than the deposits still to be charged, $(gnot $(( owed * 125 / 100 ))) GNOT with 25% headroom (measured on Onyx); continuing, as this launch is under way"

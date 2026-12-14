@@ -159,9 +159,11 @@ balance() {
 # enabled it on 13 and 14 December 2026 (commit 3b45dfc; read from the Onyx
 # indexer's StorageDepositEvents). A launch room's includes the world's
 # record of it, which its init writes. 0 for any other path. The launch's
-# 15 calls locked 2.24 GNOT more (CALLS_DEPOSIT), and their fees and the 13
-# submissions' came to about 1.8 GNOT.
-CALLS_DEPOSIT=2240000
+# 15 calls locked 2.24 GNOT more there, and their fees and the 13
+# submissions' came to about 1.8 GNOT. In today's order the council
+# records five listings and the spawn as well: on gnodev the 15 calls
+# stored 24,208 B, 2.42 GNOT at Onyx's 100 ugnot a byte (CALLS_DEPOSIT).
+CALLS_DEPOSIT=2420000
 deposit_of() {
   case ${1#gno.land/} in
     p/nym-warren001/kit/v1)       echo 1350000 ;;
