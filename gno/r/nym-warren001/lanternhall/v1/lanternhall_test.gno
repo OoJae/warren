@@ -12,12 +12,15 @@ import (
 	world "gno.land/r/nym-warren001/world/v1"
 )
 
-// Watch 0. gno test starts each test function at height 123.
-const seven = `
+// The room's owner digs the hall and the Cellar behind its gate.
+const rooms = `
 g1h32vs2xsguxu3pr7cayzdsgpwjhuxnhlvh882s> @join author
 g1h32vs2xsguxu3pr7cayzdsgpwjhuxnhlvh882s> @dig threshold east lanternhall west
 g1h32vs2xsguxu3pr7cayzdsgpwjhuxnhlvh882s> @dig lanternhall north bare south
+`
 
+// Watch 0. gno test starts each test function at height 123.
+const seven = `
 t1> @join tone
 t1> e
   == The Lantern Hall ==
@@ -27,7 +30,9 @@ t1> n
   The gate is shut. 0 of seven lanterns burn this watch
 t1> read plaque
   Seven lanterns. Each player may light one in a watch
-  A watch is 24,615 blocks, about a day.
+  The hall's page on the web shows its log
+  an account that leaves the Warren and joins again is a new player here
+  A watch is 24,615 blocks, about a day, and starts at a fixed height.
 t1> count
   0 of seven lanterns burn this watch. The watch ends in 24492 blocks.
 t1> light lantern
@@ -116,7 +121,7 @@ func TestTranscript(cur realm, t *testing.T) {
 		i := strings.Index(r, `"state":"`) + 9
 		return r[i : i+strings.Index(r[i:], `"`)]
 	}
-	play(cur, t, seven)
+	play(cur, t, rooms+seven)
 	if s := state(); !has(s, "l1=lit", "l2=lit", "l3=lit", "l4=lit", "l5=lit", "l6=lit", "l7=lit", "gate=open") {
 		t.Errorf("a full hall: %s", s)
 	}
@@ -144,10 +149,30 @@ func TestTranscript(cur realm, t *testing.T) {
 // from watch 2 to watch 6, so the gears match again and the old flame is
 // taken for this watch's. Any other number of whole watches is told apart.
 func TestWatchLimit(cur realm, t *testing.T) {
+	if world.PlayerJSON("tthree") == "null" {
+		// Run on its own (-run): where TestTranscript ends, in short.
+		play(cur, t, rooms+"t3> @join tthree\nt3> e\n")
+		testing.SetHeight(2 * Watch)
+		play(cur, t, "t3> light\n  You light the first lantern.\n")
+	}
 	testing.SetHeight(6 * Watch)
 	play(cur, t, "t3> count\n  1 of seven lanterns burn this watch.\n")
 	testing.SetHeight(7 * Watch)
 	play(cur, t, "t3> count\n  0 of seven lanterns burn this watch.\n")
+}
+
+// One lantern each is a flag on the player, and Leave removes the player:
+// an account that leaves and joins again lights another. The plaque and
+// the package doc say so.
+func TestLeaveAndJoin(cur realm, t *testing.T) {
+	if world.PlayerJSON("author") == "null" { // run on its own (-run)
+		play(cur, t, rooms)
+	}
+	testing.SetHeight(9 * Watch) // a watch no other test lights in
+	play(cur, t, "tnine> @join tnine\ntnine> e\ntnine> light\n  You light the first lantern.\ntnine> light\n  One each.\n")
+	testing.SetRealm(testing.NewUserRealm(kittest.Addr("tnine")))
+	world.Leave(cross(cur))
+	play(cur, t, "tnine> @join tnine\ntnine> e\ntnine> light\n  You light the second lantern.\n")
 }
 
 // Every state the hall's scene can be in: no reply breaks the world's
