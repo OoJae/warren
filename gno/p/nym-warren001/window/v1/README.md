@@ -24,8 +24,11 @@ func Render(_ string) string {
 }
 ```
 
-Swap `commons` for any room's slug (the last part of its path before `/vN`).
-The link walks the reader into that room as a ghost. For the map, use
+Swap `commons` for any room's slug or its full package path. A slug is
+usually the last part of the path before `/vN`, but it goes to whichever room
+registered first, and a later room with the same name gets `-2`, `-3`, ... added:
+`world.RoomJSON(path)` gives a room's slug. The link walks the reader into
+that room as a ghost (the ghost page takes a slug). For the map, use
 `world.MapSVG()` and link to the world's home page, `/r/nym-warren001/world/v1`,
 which shows it.
 
@@ -72,9 +75,10 @@ Checked on 14 December 2026:
 
 ## Cost
 
-Measured on the local gnodev above. Deploying this package: 8,962,777 gas
-and 4,482 bytes of storage (0.448 GNOT of deposit); this README added no
-deposit (the same files without it, at a longer path, took 4,581 bytes).
+Measured on local gnodev chains like the one above. Deploying this package:
+4,482 bytes of storage (0.448 GNOT of deposit) in two separate runs, at
+8,962,777 and 8,859,090 gas. This README added no deposit (the same files
+without it, at a longer path, took 4,581 bytes).
 `world.SceneSVG` returned 10.9 to 18.5 KB for the ten launch and new rooms,
 and `vm/qrender` of the test realm's page for the Commons 24.9 KB.
 
