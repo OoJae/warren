@@ -28,7 +28,8 @@ Package names must be ≥ 2 letters (`w` is rejected; `wrld` is fine).
 | `gno.land/r/nym-warren001/world/v1` | the core realm | done (wave 2; gas work and play fixes in wave 3; narration, the player-index tree, did-you-mean and four files in wave 4) |
 | `gno.land/r/nym-warren001/stewards/v1` | k-of-n listing policy realm (§14) | done (wave 3) |
 | `gno.land/r/nym-warren001/rooms/{commons,library,tinker,observatory,portalhall}/v1` | launch rooms (§11) | done (wave 3; narration, commons as spawn and a deposit diet in wave 4) |
-| `gno.land/r/nym-warren001/attacks/<name>/v1` | hostile rooms used by the attack suite (§12) | done (wave 2, red team; `ventriloquist` in wave 4) |
+| `gno.land/r/nym-warren001/home` | the namespace's front page: only `Render`, no state, drawn from the world's reads; the last package the launch deploys (§15) | done (after wave 4) |
+| `gno.land/r/nym-warren001/attacks/<name>/v1` | hostile rooms used by the attack suite (§12) | done (wave 2; `ventriloquist` in wave 4) |
 | `gno.land/r/nym-warren001/fixtures/{study,rogue,bare}/v1` | test rooms, never deployed | done (wave 2) |
 | `gno.land/r/nym-warren001/fixtures/latecomer/v1` | an honest room that registers after a policy accepts (unlisted); used by the stewards' tests | done (wave 3) |
 | `gno.land/r/nym-warren001/fixtures/forger/v1` | test only: a stall south of the Threshold that sells look-alike feathers and lenses | done (wave 3) |
