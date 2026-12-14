@@ -107,7 +107,7 @@ alice> answer
   Answer what? "Question 1 of three
 alice> answer nothing at all
   "No," says the Archivist. "Look again, and look closely." "Question 1 of three: {q1}"
-alice> answer {a1}
+alice> answer surely {a1}
   "Just so," says the Archivist.
   "Question 2 of three: {q2}"
 alice> ask archivist
@@ -148,6 +148,15 @@ bob> w
 bob> d
 bob> talk to archivist
   That was not drawn in the observatory.
+
+# alice hands bob her chart: answered is answered, and the true chart
+# counts for bob beside his look-alike.
+alice> give star chart to bob
+  You give the star chart to bob.
+alice> talk to archivist
+  You have answered, reader
+bob> talk to archivist
+  You have charted a star, so you know how to look.
 alice> n
   == The Lightwell ==
 alice> s
@@ -193,6 +202,33 @@ func TestTranscript(cur realm, t *testing.T) {
 
 // path is this realm's, as the world passes it to the handler (ctx.Room).
 const path = "gno.land/r/nym-warren001/rooms/archive/v1"
+
+// After "answer", up to two words may come before the answer; typed on its
+// own, a word must be the answer exactly.
+func TestRight(t *testing.T) {
+	stone := []string{"stone"}
+	for _, c := range []struct {
+		words string
+		lead  bool
+		want  bool
+	}{
+		{"stone", false, true},
+		{"stone", true, true},
+		{"faintly of stone", true, true},
+		{"of stone", true, true},
+		{"examine stone", false, false},
+		{"it is faintly stone", true, false},
+		{"stone cold", true, false},
+	} {
+		w := strings.Fields(c.words)
+		if got := right(stone, w[0], w[1:], c.lead); got != c.want {
+			t.Errorf("right(%q, lead %v) = %v", c.words, c.lead, got)
+		}
+	}
+	if _, answers := question(2); !right(answers, "ninety", []string{"volumes"}, true) {
+		t.Errorf("ninety volumes is not an answer to question 2")
+	}
+}
 
 // Every player gets three different questions, from all twelve, and every
 // question takes at least one answer.
