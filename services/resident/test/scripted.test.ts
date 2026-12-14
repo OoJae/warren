@@ -50,6 +50,10 @@ describe("the scripted lamplighter", () => {
     const d = decideScripted(observation({ newcomers: ["ada", "bob"], triggers: ["newcomer"] }), me);
     expect(d.command).toBe("say Welcome to the Warren, ada and bob! I'm Wick, the lamplighter. The Commons answers to talk, choose and read; 'help' lists the rest.");
     expect(greeting(["ada"], observation({ room: { ...observation().room, verbs: [] } }), me)).toMatch(/Type 'help'/u);
+    // Long names: a shorter tail, never a line cut short (a cut line ends in words that may not be its own).
+    const long = greeting(["adalongname1", "adalongname2", "adalongname3"], observation(), personaOf("lamplonger9"));
+    expect(byteLength(long)).toBeLessThanOrEqual(MAX_TEXT);
+    expect(long).toMatch(/Try 'help'\.$|to see what you can do\.$/u);
   });
 
   it("lights the lamp of a room it has never seen, and notes it in the travelogue", () => {

@@ -1,6 +1,7 @@
-// The scripted lamplighter: a deterministic brain that runs without a key
-// (and stands in whenever the language model cannot answer). Same
-// character, fewer words. In order:
+// The scripted lamplighter: a deterministic brain that runs without a key.
+// It is its own declared brain, never a stand-in for a model that cannot
+// answer (that one says nothing instead). Same character, fewer words. In
+// order:
 //
 //   1. answer a question, from what the rooms say and the travelogue's map
 //      (directions to rooms it has seen, the exits here, the verbs this
@@ -22,7 +23,7 @@
 // is one of the fixed phrases below filled in with room text, exits, map
 // titles and player names; it never repeats what a player wrote.
 
-import { clipText } from "../command.ts";
+import { MAX_TEXT, byteLength, clipText } from "../command.ts";
 import { SCRIPTED_DECLARATION } from "../config.ts";
 import { names, type ExitInfo, type Observation } from "../observe.ts";
 import type { Brain, Decision, Persona } from "./types.ts";
@@ -36,7 +37,7 @@ export function stockPhrases(me: Persona): string[] {
     "Type 'help' to see what you can do.", "you are in", "from here go", "then", "the ways are",
     "has no way out that I know. Try 'home'.", "Try 'help', and examine what the room mentions. No spoilers from me.",
     "nothing here answers beyond the world's commands. Try 'help', or walk on:", "I only know what the rooms tell me.",
-    "try 'look'.", "lights the lamp by the door and sketches", "into the travelogue.",
+    "try 'look'.", "lights the lamp by the door and sketches", "into the travelogue.", "Try 'help'.",
   ];
 }
 
@@ -96,12 +97,19 @@ export function answer(q: { name: string; text: string }, obs: Observation, me: 
   return `${who}, I only know what the rooms tell me. ${r.title}: ${firstSentence(r.blurb) || "try 'look'."}`;
 }
 
+/** A greeting that fits in one line: the longest tail that keeps it within the world's 140 bytes. */
 export function greeting(names: readonly string[], obs: Observation, me: Persona): string {
   const r = obs.room;
-  const tail = r.verbs.length > 0
-    ? `${r.title} answers to ${list(r.verbs.slice(0, 3))}; 'help' lists the rest.`
-    : "Type 'help' to see what you can do.";
-  return `Welcome to the Warren, ${list(names.slice(0, 3))}! I'm ${me.display}, the lamplighter. ${tail}`;
+  const head = `Welcome to the Warren, ${list(names.slice(0, 3))}! I'm ${me.display}, the lamplighter.`;
+  const tails = [
+    ...(r.verbs.length > 0 ? [`${r.title} answers to ${list(r.verbs.slice(0, 3))}; 'help' lists the rest.`] : []),
+    "Type 'help' to see what you can do.",
+    "Try 'help'.",
+  ];
+  for (const t of tails) {
+    if (byteLength(`${head} ${t}`) <= MAX_TEXT) return `${head} ${t}`;
+  }
+  return head;
 }
 
 /** Where to walk: an unmapped room first, else the one seen longest ago; ties by exit order. */
