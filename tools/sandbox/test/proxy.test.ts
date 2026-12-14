@@ -160,7 +160,7 @@ describe("the proxy refuses the unsafe routes", () => {
 
   it("and the other routes the node serves but clients do not need", async () => {
     const before = got.length;
-    for (const m of ["genesis", "net_info", "dump_consensus_state", "consensus_state", "unconfirmed_txs", "broadcast_tx_async", "validators", "blockchain"]) {
+    for (const m of ["genesis", "net_info", "dump_consensus_state", "consensus_state", "unconfirmed_txs", "broadcast_tx_async", "validators", "commit"]) {
       assert.equal((await http("POST", "/", rpcBody(m))).status, 403, m);
     }
     assert.equal(got.length, before);

@@ -6,8 +6,9 @@
 // Allowed: the methods the web client (packages/session-signer/src/rpc.ts,
 // web/src/chain/rpc.ts) and gnokey (tm2/pkg/crypto/keys/client: query,
 // maketx -broadcast, -simulate, and consensus_params, which gnokey reads to
-// size its simulation) call, broadcast_tx_sync for Adena, and block,
-// block_results and health for block readers; each with named
+// size its simulation) call, broadcast_tx_sync for Adena, and blockchain,
+// block, block_results and health for block readers such as services/feed;
+// each with named
 // params of the expected types only. abci_query is limited to the query
 // paths those clients use, at the latest height, without proofs. A
 // transaction (broadcast, or .app/simulate) must decode, carry only the
@@ -129,6 +130,8 @@ const METHODS: Readonly<Record<string, MethodSpec>> = {
   status: { kind: "read", params: { heightGte: height }, required: [] },
   abci_query: { kind: "read", params: { path: abciPath, data: b64, height: latest, prove: noProof }, required: ["path"] },
   tx: { kind: "read", params: { hash }, required: ["hash"] },
+  // services/feed pages through heights with blockchain (the node returns at most 20 a call)
+  blockchain: { kind: "read", params: { minHeight: height, maxHeight: height }, required: [] },
   block: { kind: "read", params: { height }, required: [] },
   block_results: { kind: "read", params: { height }, required: [] },
   consensus_params: { kind: "read", params: { height }, required: [] },

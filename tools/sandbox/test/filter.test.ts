@@ -96,7 +96,7 @@ describe("filterBody", () => {
   it("refuses every unsafe route and every method it does not name", () => {
     for (const m of [
       "unsafe_flush_mempool", "unsafe_start_cpu_profiler", "unsafe_stop_cpu_profiler", "unsafe_write_heap_profile",
-      "genesis", "net_info", "blockchain", "commit", "validators", "dump_consensus_state", "consensus_state",
+      "genesis", "net_info", "commit", "validators", "dump_consensus_state", "consensus_state",
       "unconfirmed_txs", "num_unconfirmed_txs", "broadcast_tx_async", "abci_info", "subscribe", "tx_search",
       "Status", "status ", "__proto__", "constructor", "toString", "hasOwnProperty",
     ]) {
@@ -121,6 +121,16 @@ describe("filterBody", () => {
     const ok = filterBody(`[${req("status", {})},${req("health", {}, 2)}]`);
     assert.ok(ok.ok);
     assert.deepEqual(ok.methods, ["status", "health"]);
+  });
+
+  it("passes the block reads services/feed makes, with heights only", () => {
+    for (const [m, p] of [["blockchain", { minHeight: "1", maxHeight: "20" }], ["block", { height: "7" }], ["block_results", { height: "7" }]] as const) {
+      const v = filterBody(req(m, p));
+      assert.ok(v.ok, m);
+      assert.deepEqual((JSON.parse(v.body) as { params: unknown }).params, p);
+    }
+    assert.ok(!filterBody(req("blockchain", { minHeight: "x" })).ok);
+    assert.ok(!filterBody(req("blockchain", { minHeight: "1", limit: "9" })).ok);
   });
 
   it("refuses positional params, unknown params, extra fields and bad values", () => {
