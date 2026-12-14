@@ -355,10 +355,10 @@ Every amount is in ugnot (1 GNOT = 1,000,000 ugnot). Durations take `90s`,
 
 ## Costs measured on gnodev
 
-These come from gnodev v1.8.1 on this tree, 2026-12-14: six runs of the
-integration suite, one of them on a freshly seeded chain, and one probe. The
-run on the freshly seeded chain gave the highest figures; later runs on the
-same chain cost less.
+These come from gnodev v1.8.1 on this tree, 2026-12-14: nine runs of the
+integration suite on two chains, the first run on one of them freshly
+seeded, and one probe. The run on the freshly seeded chain gave the highest
+figures; later runs on the same chain cost less.
 
 | What | Measured |
 | --- | --- |
