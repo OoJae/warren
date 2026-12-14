@@ -96,8 +96,10 @@ function remoteOf(rpc: string): string {
 
 /**
  * The gnokey commands the operator runs with their own key (`keyName`).
- * Fees: Onyx and mainnet price gas at 1 ugnot per 1000 gas, and the whole
- * fee offered is charged, so these offer what the README's figures need.
+ * Fees: Onyx, mainnet and gnodev price gas at 1 ugnot per 1000 gas
+ * (auth/gasprice, read 2026-12-14), and the whole fee offered is charged.
+ * On a local gnodev Join used 9.0M gas and DeclareResident 6.6M, so 30M
+ * (0.03 GNOT) leaves room; the session grant used 1.4M of its 10M.
  */
 export function operatorCommands(state: AgentState, keyName: string): { title: string; command: string }[] {
   const net = `-broadcast -chainid ${shq(state.chainId)} -remote ${shq(remoteOf(state.rpc))}`;
@@ -108,7 +110,7 @@ export function operatorCommands(state: AgentState, keyName: string): { title: s
   return [
     {
       title: `1. Join the world as ${state.name} (skip if this account has joined; about 0.25 GNOT of deposit, refunded on Leave)`,
-      command: `gnokey maketx call -pkgpath ${w} -func Join -args ${shq(state.name)} -gas-fee 50000ugnot -gas-wanted 50000000 -max-deposit 500000ugnot ${net} ${key}`,
+      command: `gnokey maketx call -pkgpath ${w} -func Join -args ${shq(state.name)} -gas-fee 30000ugnot -gas-wanted 30000000 -max-deposit 500000ugnot ${net} ${key}`,
     },
     {
       title: `2. Create the session this server holds: calls to the world only, at most ${state.grant.spendLimitUgnot} ugnot ${period}, expiring in ${state.grant.expires}`,
@@ -116,7 +118,7 @@ export function operatorCommands(state: AgentState, keyName: string): { title: s
     },
     {
       title: "3. Declare the player an AI resident with that session key (one way: the [AI] label can be updated, never withdrawn)",
-      command: `gnokey maketx call -pkgpath ${w} -func DeclareResident -args ${state.session.address} -args ${shq(state.kind)} -args ${shq(state.model)} -args ${shq(state.operator)} -gas-fee 50000ugnot -gas-wanted 50000000 -max-deposit 300000ugnot ${net} ${key}`,
+      command: `gnokey maketx call -pkgpath ${w} -func DeclareResident -args ${state.session.address} -args ${shq(state.kind)} -args ${shq(state.model)} -args ${shq(state.operator)} -gas-fee 30000ugnot -gas-wanted 30000000 -max-deposit 300000ugnot ${net} ${key}`,
     },
   ];
 }
@@ -131,6 +133,14 @@ export interface AutoResult {
   readonly master: string;
   readonly hash: string;
   readonly expiresAt: number;
+}
+
+/** Local gnodev only: send `ugnot` to `to` from gnodev's public test1 key. */
+export async function fundFromTest1(rpcUrl: string, to: string, ugnot: number): Promise<void> {
+  if (!isLocalRpc(rpcUrl)) throw new Error(`test1 is gnodev's public key: it funds accounts on a local node only, not ${rpcUrl}`);
+  const funder = await GnoWallet.fromMnemonic(TEST1_MNEMONIC);
+  funder.connect(await GnoJSONRPCProvider.create(rpcUrl));
+  await funder.transferFunds(to, new Map([["ugnot", ugnot]]), TransactionEndpoint.BROADCAST_TX_COMMIT, { gas_wanted: 5_000_000n, gas_fee: "5000ugnot" });
 }
 
 /** A throwaway main key for --auto (made before the state file, which records its address). */
@@ -150,9 +160,7 @@ export async function autoLocal(state: AgentState, sessionKey: KeyPair, masterKe
   const st = await rpc.status();
   if (st.chainId !== "dev") throw new Error(`--auto only runs on a gnodev chain (chain id dev), not ${st.chainId}`);
 
-  const funder = await GnoWallet.fromMnemonic(TEST1_MNEMONIC);
-  funder.connect(await GnoJSONRPCProvider.create(state.rpc));
-  await funder.transferFunds(masterKey.address, new Map([["ugnot", fundUgnot]]), TransactionEndpoint.BROADCAST_TX_COMMIT, { gas_wanted: 5_000_000n, gas_fee: "5000ugnot" });
+  await fundFromTest1(state.rpc, masterKey.address, fundUgnot);
 
   const master = keySigner(rpc, st.chainId, masterKey);
   // gnodev makes blocks on demand, so its last block time can be old: count from now.
