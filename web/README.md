@@ -181,7 +181,8 @@ npm run e2e -w @warren/web       # Playwright against a fresh gnodev (started an
 
 The e2e run starts gnodev on `WARREN_E2E_RPC_PORT` / `WARREN_E2E_WEB_PORT`
 (default 29757 / 9788) and the app on `WARREN_APP_PORT` (5181), plus the
-same app with a ghost-trial account on `WARREN_TRIAL_APP_PORT` (5191), launches and
+same app with a ghost-trial account on `WARREN_TRIAL_APP_PORT` (5191, which
+must be free: that server is never reused), launches and
 seeds the world as `node:dev` does (about a minute), and runs headless
 Chromium:
 
@@ -219,7 +220,8 @@ Chromium:
   seeded chain funds (`e2e/support/trial.ts`): the Warden's reply under the
   label, a conversation and the floor carried from command to command, the
   guest walking to the ghost, the library's ladder stopping it in the room's
-  words, the cap of 20, the nudge with the RPC blocked, simulations refused,
+  words, the label on a 390-wide phone, the cap of 20, the nudge with the RPC
+  blocked, simulations refused,
   or the account short of funds or missing, and nothing simulated by the app
   every other spec runs, which has no trial account.
 
