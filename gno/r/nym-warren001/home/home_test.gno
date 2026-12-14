@@ -4,10 +4,13 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	world "gno.land/r/nym-warren001/world/v1"
 )
 
-// Unit tests of the page and its helpers, on reads given here. The page on
-// a live test world is tested from outside, in render_test.gno.
+// Unit tests of the page and its helpers, on reads given here, and in
+// TestSceneLive on the test world's reads. The page on the test world is
+// tested from outside, in render_test.gno.
 
 // A world as WorldJSON writes it, and the head of a room as RoomJSON does.
 const (
@@ -149,31 +152,50 @@ func mustLack(t *testing.T, what, page string, bad ...string) {
 	}
 }
 
+// scenes returns a reader of the spawn's picture that counts its calls.
+func scenes(svg string, calls *int) func() string {
+	return func() string {
+		*calls++
+		return svg
+	}
+}
+
 // The page as the launched world would give it, from fixed reads.
 func TestPage(t *testing.T) {
-	p := page(wjLaunched, roomCommons, "<svg>room</svg>", "<svg>map</svg>")
+	calls := 0
+	p := page(wjLaunched, roomCommons, "<svg>map</svg>", scenes("<svg>room</svg>", &calls))
 	if !strings.HasPrefix(p, "# Warren\n\nWarren is a shared world of rooms in text and pixel art, built so that strangers can add rooms to it. ") {
 		t.Fatalf("page opens with:\n%s", p[:120])
 	}
 	mustHave(t, "launched page", p,
-		"## Play\n\n- [Walk in as a ghost](/r/nym-warren001/world/v1:ghost/commons): ",
+		"calls, as the room's own realm, when a player there types a command that the world leaves to the room. ",
+		"## Play\n\n- [Walk in as a ghost](/r/nym-warren001/world/v1:ghost/commons): see the room newcomers arrive in, ",
 		"- [The world's page](/r/nym-warren001/world/v1): ",
-		"![The room newcomers arrive in, as it is now]("+svgURI("<svg>room</svg>")+")",
-		"![The map around the room newcomers arrive in, as it is now]("+svgURI("<svg>map</svg>")+")",
-		"At block 1842396 the world holds 6 rooms, 1 player and 0 items.\n\n## Packages\n\n",
+		"![The map around the room newcomers arrive in, as it is now]("+svgURI("<svg>map</svg>")+")\n\n*The map around ",
+		"At block 1842396 the world holds 6 rooms, 1 player and 0 items.\n\n## The packages Warren launched with\n\n",
+		"[r/nym-warren001](/r/nym-warren001/) and [p/nym-warren001](/p/nym-warren001/)",
+		"[the world's list of rooms](/r/nym-warren001/world/v1:rooms)",
 		"- [r/nym-warren001/world/v1](/r/nym-warren001/world/v1$source): ",
 		"- [p/nym-warren001/kittest/v1](/p/nym-warren001/kittest/v1$source): ",
+		"the Portal Hall, a room from which ",
+		"so that the room cannot call back into the world to change anything.",
+		"assert the exact outcome.",
 		"belong to [`r/nym-warren001/stewards/v1`](/r/nym-warren001/stewards/v1). ",
 		"[REVIEW.md](https://github.com/OoJae/warren/blob/HEAD/REVIEW.md)",
 		"## For agents\n\n",
+		"`gnokey query vm/qeval -remote <rpc> -data '<expression>'`",
 		"`gno.land/r/nym-warren001/world/v1.WorldJSON()`",
 		"`gno.land/r/nym-warren001/world/v1.RoomJSON(\"commons\")`",
 		"`gno.land/r/nym-warren001/world/v1.PlayerJSON(\"name\")`",
 	)
-	mustLack(t, "launched page", p, "has moved", "rather than here", "every room is a realm")
-	// The room's picture comes before the map, and both before the list.
-	if i, j, k := strings.Index(p, "![The room"), strings.Index(p, "![The map"), strings.Index(p, "## Packages"); !(i < j && j < k) {
-		t.Errorf("order: room %d, map %d, packages %d", i, j, k)
+	mustLack(t, "launched page", p, "has moved", "![The room", "rather than here", "every room is a realm", "whenever", "exact refusal")
+	// The map fits, so the spawn's picture is not even read.
+	if calls != 0 {
+		t.Errorf("SceneSVG read %d times though the map fits", calls)
+	}
+	// Play, then the map, then the live line, then the packages.
+	if i, j, k, l := strings.Index(p, "## Play"), strings.Index(p, "![The map"), strings.Index(p, "At block"), strings.Index(p, "## The packages"); !(i < j && j < k && k < l) {
+		t.Errorf("order: play %d, map %d, live line %d, packages %d", i, j, k, l)
 	}
 	// Thirteen launch packages and this one, each linked to its source.
 	if n := strings.Count(p, "$source): "); n != 14 {
@@ -183,7 +205,7 @@ func TestPage(t *testing.T) {
 	// Before a policy realm, and after a successor took over.
 	wj := strings.Replace(wjLaunched, `"policy":"gno.land/r/nym-warren001/stewards/v1"`, `"policy":""`, 1)
 	wj = strings.Replace(wj, `"successor":""`, `"successor":"gno.land/r/nym-warren001/world/v2"`, 1)
-	p = page(wj, roomCommons, "<svg/>", "<svg/>")
+	p = page(wj, roomCommons, "<svg/>", scenes("<svg/>", &calls))
 	mustHave(t, "moved page", p,
 		"> [!NOTE] This world has moved\n> Play on in [`r/nym-warren001/world/v2`](/r/nym-warren001/world/v2). ",
 		"belong to the world's admin key, until a policy realm accepts governance. ",
@@ -191,28 +213,36 @@ func TestPage(t *testing.T) {
 }
 
 // No figure on the page is kept by hand: once the package paths and the
-// pictures are taken out, every digit left is one the world's JSON gave.
+// picture are taken out, every digit left is one the world's JSON gave.
+// Both pictures are tried: the map, and the spawn's picture that stands in
+// for a map too large.
 func TestNoHandKeptFigures(t *testing.T) {
-	p := page(wjLaunched, roomCommons, "<svg>0</svg>", "<svg>1</svg>")
-	live := "At block 1842396 the world holds 6 rooms, 1 player and 0 items.\n\n"
-	if !strings.Contains(p, live) {
-		t.Fatalf("the page lacks the live line")
-	}
-	p = strings.Replace(p, live, "", 1)
-	for _, cut := range []string{svgURI("<svg>0</svg>"), svgURI("<svg>1</svg>"), "nym-warren001", "v1", "v2"} {
-		p = strings.ReplaceAll(p, cut, "")
-	}
-	for i := 0; i < len(p); i++ {
-		if p[i] >= '0' && p[i] <= '9' {
-			lo, hi := i-40, i+40
-			if lo < 0 {
-				lo = 0
+	calls := 0
+	for _, chart := range []string{"<svg>1</svg>", strings.Repeat("1", maxPage)} {
+		p := page(wjLaunched, roomCommons, chart, scenes("<svg>0</svg>", &calls))
+		live := "At block 1842396 the world holds 6 rooms, 1 player and 0 items.\n\n"
+		if !strings.Contains(p, live) {
+			t.Fatalf("the page lacks the live line")
+		}
+		if strings.Count(p, "](data:") != 1 {
+			t.Fatalf("the page does not show one picture")
+		}
+		p = strings.Replace(p, live, "", 1)
+		for _, cut := range []string{svgURI("<svg>0</svg>"), svgURI("<svg>1</svg>"), "nym-warren001", "v1", "v2"} {
+			p = strings.ReplaceAll(p, cut, "")
+		}
+		for i := 0; i < len(p); i++ {
+			if p[i] >= '0' && p[i] <= '9' {
+				lo, hi := i-40, i+40
+				if lo < 0 {
+					lo = 0
+				}
+				if hi > len(p) {
+					hi = len(p)
+				}
+				t.Errorf("a digit kept by hand: %q", p[lo:hi])
+				break
 			}
-			if hi > len(p) {
-				hi = len(p)
-			}
-			t.Errorf("a digit kept by hand: %q", p[lo:hi])
-			return
 		}
 	}
 }
@@ -222,6 +252,7 @@ func TestNoHandKeptFigures(t *testing.T) {
 func TestPageHostileReads(t *testing.T) {
 	wj := `{"spawn":"x","policy":"gno.land/r/x](javascript:alert(1))","successor":"gno.land/r/<b>x</b>",` +
 		`"rooms":"6","players":1,"items":1,"height":1}`
+	calls := 0
 	for _, room := range []string{
 		`{"path":"x","slug":"x)](javascript:alert(1)"}`,
 		`{"path":"x","slug":"Commons"}`,
@@ -233,56 +264,113 @@ func TestPageHostileReads(t *testing.T) {
 		"null",
 		"",
 	} {
-		p := page(wj, room, "", "")
+		p := page(wj, room, "", scenes("", &calls))
 		mustLack(t, "page for "+room, p, ":ghost/", "javascript", "<b>", "has moved", "At block", "data:")
 		mustHave(t, "page for "+room, p,
+			"## Play\n\n- [The world's page](/r/nym-warren001/world/v1): ",
 			"belong to the world's admin key, until a policy realm accepts governance. ",
 			"`gno.land/r/nym-warren001/world/v1.RoomJSON(\"threshold\")`",
-			"*To keep this page small, the room newcomers arrive in is drawn on [the world's page](/r/nym-warren001/world/v1) rather than here.*",
-			"*To keep this page small, the map is drawn on [the world's page](/r/nym-warren001/world/v1) rather than here.*",
 		)
 	}
 }
 
-// However large the pictures, the page stays within maxPage, and the room's
-// picture gives way first.
+// However large the pictures, the page shows one at most, the map if it
+// fits and else the spawn's, and stays within maxPage.
 func TestPageBound(t *testing.T) {
 	small := `<svg><rect fill="#123456"/></svg>`
 	for _, c := range []struct {
-		name              string
-		scene, chart      string
-		showRoom, showMap bool
+		name, chart, scene string
+		want               string // "map", "room" or ""
 	}{
-		{"both small", small, small, true, true},
-		{"both huge", strings.Repeat("x", 40000), strings.Repeat("y", 40000), false, false},
-		// As at the launch, measured on a local chain: the Commons was
-		// 20,766 bytes as a data: URI and the map 9,289.
-		{"room gives way", strings.Repeat("x", 20700), strings.Repeat("y", 9250), false, true},
-		{"room alone fits", strings.Repeat("x", 15000), strings.Repeat("y", 30000), true, false},
-		{"map alone fits", strings.Repeat("x", 30000), strings.Repeat("y", 10000), false, true},
+		{"both small", small, small, "map"},
+		// As at the launch, measured on a local chain: the map was 9,289
+		// bytes as a data: URI and the Commons 20,766.
+		{"as launched", strings.Repeat("y", 9250), strings.Repeat("x", 20700), "map"},
+		{"map too big", strings.Repeat("y", 30000), strings.Repeat("x", 20700), "room"},
+		{"both too big", strings.Repeat("y", 40000), strings.Repeat("x", 40000), ""},
+		{"no map", "", small, "room"},
+		{"neither", "", "", ""},
 		// '#' and '%' triple when encoded: 9000 bytes of them become 27000.
-		{"room too big once encoded", strings.Repeat("#", 9000), small, false, true},
-		{"map too big once encoded", small, strings.Repeat("%", 9000), true, false},
+		{"map too big once encoded", strings.Repeat("%", 9000), small, "room"},
+		{"room too big once encoded", strings.Repeat("y", 30000), strings.Repeat("#", 9000), ""},
 	} {
-		p := page(wjLaunched, roomCommons, c.scene, c.chart)
+		calls := 0
+		p := page(wjLaunched, roomCommons, c.chart, scenes(c.scene, &calls))
 		if len(p) > maxPage {
 			t.Errorf("%s: page is %d bytes", c.name, len(p))
 		}
-		if got := strings.Contains(p, "![The room"); got != c.showRoom {
-			t.Errorf("%s: room shown %v", c.name, got)
+		got := ""
+		if strings.Contains(p, "![The map") {
+			got += "map"
 		}
-		if got := strings.Contains(p, "![The map"); got != c.showMap {
-			t.Errorf("%s: map shown %v", c.name, got)
+		if strings.Contains(p, "![The room") {
+			got += "room"
 		}
-		mustHave(t, c.name, p, "## Packages", "## For a reviewer", "## For agents")
-		if !c.showRoom {
-			mustHave(t, c.name, p, "*To keep this page small, the room newcomers arrive in is drawn on [its ghost page](/r/nym-warren001/world/v1:ghost/commons) rather than here.*")
+		pictures := 1
+		if c.want == "" {
+			pictures = 0
+		}
+		if got != c.want || strings.Count(p, "](data:") != pictures {
+			t.Errorf("%s: shows %q in %d pictures, want %q", c.name, got, strings.Count(p, "](data:"), c.want)
+		}
+		if c.want == "map" && calls != 0 {
+			t.Errorf("%s: SceneSVG read though the map fits", c.name)
+		}
+		mustHave(t, c.name, p, "## Play", "## The packages Warren launched with", "## For a reviewer", "## For agents")
+	}
+
+	// At the edge. An SVG of 'a' alone is not changed by encoding, so a
+	// picture one byte larger makes the page one byte longer, and the
+	// largest picture shown must fill the page to its last byte.
+	for _, which := range []string{"map", "room"} {
+		draw := func(n int) string {
+			if which == "map" {
+				return page(wjLaunched, roomCommons, strings.Repeat("a", n), func() string { return "" })
+			}
+			return page(wjLaunched, roomCommons, strings.Repeat("b", maxPage), func() string { return strings.Repeat("a", n) })
+		}
+		lo, hi := 1, maxPage // shown at lo, not at hi
+		if !strings.Contains(draw(lo), "](data:") || strings.Contains(draw(hi), "](data:") {
+			t.Fatalf("%s: the bounds of the search do not hold", which)
+		}
+		for hi-lo > 1 {
+			m := (lo + hi) / 2
+			if strings.Contains(draw(m), "](data:") {
+				lo = m
+			} else {
+				hi = m
+			}
+		}
+		if n := len(draw(lo)); n != maxPage {
+			t.Errorf("%s: the largest shown (%d bytes of SVG) makes a page of %d bytes, want %d", which, lo, n, maxPage)
+		}
+		if n := len(draw(hi)); n > maxPage {
+			t.Errorf("%s: %d bytes of SVG make a page of %d bytes", which, hi, n)
 		}
 	}
-	// Sizes on either side of the edge: never over.
-	for n := 18000; n <= 26000; n += 250 {
-		if p := page(wjLaunched, roomCommons, strings.Repeat("a", n), strings.Repeat("b", 30000-n)); len(p) > maxPage {
-			t.Errorf("scene %d, map %d: page is %d bytes", n, 30000-n, len(p))
-		}
+}
+
+// When the map is too large, the spawn's picture stands in for it: read
+// from the test world, it is the bytes the world's own page shows it with.
+func TestSceneLive(t *testing.T) {
+	wj := world.WorldJSON()
+	spawn := field(wj, "spawn")
+	svg := world.SceneSVG(spawn)
+	if svg == "" {
+		t.Fatalf("no picture of the spawn %q", spawn)
+	}
+	p := page(wj, world.RoomJSON(spawn), strings.Repeat("y", maxPage), func() string { return world.SceneSVG(spawn) })
+	const open = "![The room newcomers arrive in, as it is now]("
+	i := strings.Index(p, open)
+	if i < 0 || strings.Count(p, "](data:") != 1 || len(p) > maxPage {
+		t.Fatalf("the page of %d bytes does not show the spawn's picture alone", len(p))
+	}
+	uri := p[i+len(open):]
+	uri = uri[:strings.IndexByte(uri, ')')]
+	if unpct(uri[len("data:image/svg+xml;charset=utf-8,"):]) != svg {
+		t.Errorf("the picture is not the spawn's SceneSVG")
+	}
+	if !strings.Contains(world.Render(""), "]("+uri+")") {
+		t.Errorf("the spawn's picture is not encoded as on the world's page")
 	}
 }

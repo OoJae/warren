@@ -14,7 +14,9 @@ import (
 // The tests run in order and share the world. TestRender reads it as the
 // world's init left it; TestHostileTitle adds a room with a hostile title
 // beside the Threshold, and a player; TestSpawnMoves, as the admin, makes
-// that room the spawn.
+// that room the spawn. On this world the map always fits, so the page's one
+// picture is the map; home_test.gno tests the spawn's picture that stands
+// in for a map too large.
 
 const owner = address("g1h32vs2xsguxu3pr7cayzdsgpwjhuxnhlvh882s")
 
@@ -71,26 +73,19 @@ func spawn() (path, slug string) {
 	return path, field(world.RoomJSON(path), "slug")
 }
 
-// checkPictures: the page shows the spawn and the map, each as the bytes
-// the world's own page shows it with.
-func checkPictures(t *testing.T, page string) {
+// checkMap: the page shows one picture, the map, as the bytes the world's
+// own page shows it with.
+func checkMap(t *testing.T, page string) {
 	t.Helper()
-	path, _ := spawn()
 	uris, _ := pictures(page)
-	if len(uris) != 2 {
-		t.Fatalf("%d pictures, want 2", len(uris))
+	if len(uris) != 1 {
+		t.Fatalf("%d pictures, want 1", len(uris))
 	}
-	if got := unpct(uris[0][len(dataSVG):]); got != world.SceneSVG(path) {
-		t.Errorf("the first picture is not the spawn's SceneSVG")
+	if got := unpct(uris[0][len(dataSVG):]); got != world.MapSVG() {
+		t.Errorf("the picture is not MapSVG")
 	}
-	if got := unpct(uris[1][len(dataSVG):]); got != world.MapSVG() {
-		t.Errorf("the second picture is not MapSVG")
-	}
-	worldPage := world.Render("")
-	for _, u := range uris {
-		if !strings.Contains(worldPage, "]("+u+")") {
-			t.Errorf("a picture is not encoded as on the world's page")
-		}
+	if !strings.Contains(world.Render(""), "]("+uris[0]+")") {
+		t.Errorf("the map is not encoded as on the world's page")
 	}
 }
 
@@ -103,15 +98,15 @@ func TestRender(t *testing.T) {
 	if !strings.Contains(out, "(/r/nym-warren001/world/v1:ghost/"+slug+")") {
 		t.Errorf("no ghost link to %q", slug)
 	}
-	checkPictures(t, out)
+	checkMap(t, out)
 	// The path is ignored, and never written back.
 	if home.Render("x](javascript:alert(1))") != out || home.Render("ghost/threshold") != out {
 		t.Errorf("Render depends on its path")
 	}
 }
 
-// A builder's title and a player's name reach the page only inside the
-// world's pictures, escaped and encoded as on the world's own page.
+// A builder's title reaches the page only inside the world's map, escaped
+// and encoded as on the world's own page, and a player's name not at all.
 func TestHostileTitle(cur realm, t *testing.T) {
 	const title = "Café 100% <b>#1</b> [x](javascript:1) @a|b"
 	testing.SetOriginCaller(owner)
@@ -121,17 +116,13 @@ func TestHostileTitle(cur realm, t *testing.T) {
 	world.Dig(cross(cur), "threshold", "east", "odd", "west")
 	world.Join(cross(cur), "odd_one")
 
-	path, _ := spawn()
 	// The map holds the title, with a byte the encoder must write as %25
-	// and one beyond ASCII; the room holds the player.
+	// and one beyond ASCII.
 	if m := world.MapSVG(); !strings.Contains(m, "Café") || !strings.Contains(m, "100%") {
 		t.Fatalf("the map does not show the title")
 	}
-	if !strings.Contains(world.SceneSVG(path), "odd_one") {
-		t.Fatalf("the room does not show the player")
-	}
 	out := home.Render("")
-	checkPictures(t, out)
+	checkMap(t, out)
 	_, text := pictures(out)
 	for _, bad := range []string{"Caf", "<b>", "javascript", "odd_one", "100%", "@a"} {
 		if strings.Contains(text, bad) {
@@ -143,8 +134,7 @@ func TestHostileTitle(cur realm, t *testing.T) {
 	}
 }
 
-// The ghost link, the example read and the room's picture follow the
-// spawn. Under gno test the admin is the empty address, which a test
+// The ghost link, the example read and the map follow the spawn. Under gno test the admin is the empty address, which a test
 // function is until its first SetRealm.
 func TestSpawnMoves(cur realm, t *testing.T) {
 	if w := world.WorldJSON(); field(w, "admin") != "" || field(w, "policy") != "" {
@@ -163,5 +153,5 @@ func TestSpawnMoves(cur realm, t *testing.T) {
 			t.Errorf("the page lacks %q", want)
 		}
 	}
-	checkPictures(t, out)
+	checkMap(t, out)
 }

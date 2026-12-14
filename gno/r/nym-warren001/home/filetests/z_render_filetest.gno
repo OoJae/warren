@@ -83,14 +83,12 @@ func main(cur realm) {
 // within 32000 bytes: true
 // # Warren
 //
-// Warren is a shared world of rooms in text and pixel art, built so that strangers can add rooms to it. A builder adds a room by deploying a realm that registers with the world and can hand it a crossing function, which the world stores and calls, as the room's own realm, whenever a player types a command in that room. The world applies nothing from the room's reply until it has checked it against its own records.
+// Warren is a shared world of rooms in text and pixel art, built so that strangers can add rooms to it. A builder adds a room by deploying a realm that registers with the world and can hand it a crossing function, which the world stores and calls, as the room's own realm, when a player there types a command that the world leaves to the room. The world applies nothing from the room's reply until it has checked it against its own records.
 //
 // ## Play
 //
-// - [Walk in as a ghost](/r/nym-warren001/world/v1:ghost/threshold): look around and walk from room to room, with no wallet.
+// - [Walk in as a ghost](/r/nym-warren001/world/v1:ghost/threshold): see the room newcomers arrive in, then walk from room to room, with no wallet.
 // - [The world's page](/r/nym-warren001/world/v1): how to join with one transaction, play and build a room.
-//
-// *To keep this page small, the room newcomers arrive in is drawn on [its ghost page](/r/nym-warren001/world/v1:ghost/threshold) rather than here.*
 //
 // ![The map around the room newcomers arrive in, as it is now](data:image/svg+xml, 9344 bytes)
 //
@@ -98,7 +96,9 @@ func main(cur realm) {
 //
 // At block 123 the world holds N rooms, 1 player and 0 items.
 //
-// ## Packages
+// ## The packages Warren launched with
+//
+// Each is linked to its source. Every package at this namespace, including any deployed since, is listed at [r/nym-warren001](/r/nym-warren001/) and [p/nym-warren001](/p/nym-warren001/), and every room in the world, whoever deployed it, on [the world's list of rooms](/r/nym-warren001/world/v1:rooms).
 //
 // - [r/nym-warren001/world/v1](/r/nym-warren001/world/v1$source): the world. It keeps the players, the rooms and the items, takes every command, calls a room's code and checks the reply.
 // - [r/nym-warren001/stewards/v1](/r/nym-warren001/stewards/v1$source): a council of stewards, a set number of whom must agree before a room with code is listed, the spawn moves or governance changes hands.
@@ -106,7 +106,7 @@ func main(cur realm) {
 // - [r/nym-warren001/rooms/library/v1](/r/nym-warren001/rooms/library/v1$source): the Lamplit Library, where a riddle earns a silver feather and an atlas shows each reader a bearing of their own.
 // - [r/nym-warren001/rooms/tinker/v1](/r/nym-warren001/rooms/tinker/v1$source): the Tinker's Workshop, which makes a brass lens only with a feather that the library's realm minted.
 // - [r/nym-warren001/rooms/observatory/v1](/r/nym-warren001/rooms/observatory/v1$source): the Observatory, where a player with a lens from the tinker's realm dials their own bearing and is given a star chart.
-// - [r/nym-warren001/rooms/portalhall/v1](/r/nym-warren001/rooms/portalhall/v1$source): the Portal Hall, the room from which builders dig a way into rooms of their own.
+// - [r/nym-warren001/rooms/portalhall/v1](/r/nym-warren001/rooms/portalhall/v1$source): the Portal Hall, a room from which builders dig a way into rooms of their own.
 // - [p/nym-warren001/kit/v1](/p/nym-warren001/kit/v1$source): the contract between the world and a room: `Spec`, `Ctx`, `Reply`, `Check` and `Validate`.
 // - [p/nym-warren001/grammar/v1](/p/nym-warren001/grammar/v1$source): the command parser, which turns what a player types into a verb and its words.
 // - [p/nym-warren001/scene/v1](/p/nym-warren001/scene/v1$source): the scene a room describes itself with, and its drawing as pixel art.
@@ -117,15 +117,15 @@ func main(cur realm) {
 //
 // ## For a reviewer
 //
-// - The world calls a room's stored function in `callRoom` in [world.gno](/r/nym-warren001/world/v1$source&file=world.gno), as `r.handle(cross(cur), ...)`, with a lock set so that the room cannot call back into the world.
+// - The world calls a room's stored function in `callRoom` in [world.gno](/r/nym-warren001/world/v1$source&file=world.gno), as `r.handle(cross(cur), ...)`, with a lock set, so that the room cannot call back into the world to change anything.
 // - The reply is checked there before any of it is applied: `Validate` in [kit.gno](/p/nym-warren001/kit/v1$source&file=kit.gno) judges it against the world's own list of the room's exits and of the items the player named.
 // - A caller is known by the call stack, never by an argument: `user` in world.gno takes the player from `cur.Previous()` and requires a call made directly by a wallet, and `Check` in kit.gno makes a room refuse a caller that is not a Warren world.
 // - Listing a room with code, moving the spawn and naming a successor belong to the world's admin key, until a policy realm accepts governance. The world's [changelog](/r/nym-warren001/world/v1:changelog) lists the latest of these acts.
-// - The attack suite is in the repository, under [gno/r/nym-warren001/attacks](https://github.com/OoJae/warren/tree/HEAD/gno/r/nym-warren001/attacks): hostile rooms, and tests that play each one against the world and assert the exact refusal.
+// - The attack suite is in the repository, under [gno/r/nym-warren001/attacks](https://github.com/OoJae/warren/tree/HEAD/gno/r/nym-warren001/attacks): hostile rooms, and tests that play each one against the world and assert the exact outcome.
 // - [REVIEW.md](https://github.com/OoJae/warren/blob/HEAD/REVIEW.md) in [the repository](https://github.com/OoJae/warren) is written for a review of this code.
 //
 // ## For agents
 //
-// - The world's own page is large, because it carries its pictures inline. Read the world through its JSON reads instead: a `vm/qeval` query of each expression below.
+// - The world's own page is large, because it carries its pictures inline. Read the world through its JSON reads instead: send each expression below to the chain's RPC node as a `vm/qeval` query, as `gnokey query vm/qeval -remote <rpc> -data '<expression>'` does.
 // - `gno.land/r/nym-warren001/world/v1.WorldJSON()` is the world at a glance: the spawn, who governs, the counts and the block height.
 // - `gno.land/r/nym-warren001/world/v1.RoomJSON("threshold")` is a room, by slug or path: its title, owner, exits, who is there and what was said. `gno.land/r/nym-warren001/world/v1.PlayerJSON("name")` is a player, by name or address: where they are and what they carry.
