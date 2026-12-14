@@ -12,10 +12,12 @@ Every world call (`Do`, `Join`, `Tip`, `Flag`, ...) is read with its gas, its re
 |---|---|---|
 | **siphon** | Visitors' commands grew the room realm's storage, and the storage deposit for it was charged to them: the deposit goes to whoever signs. The warden sums the bytes and GNOT per payer, and counts commands that a visitor's `-max-deposit` cap stopped (those still show what the room tried to take). Growth the room's owner paid for in their own room does not count. | tx hash and height of each charge, payer table |
 | **gas-bomb** | Commands into the room used far more gas than a normal command: at least `factor` times the median successful `Do` and at least `minGas`, or ran out of gas. `minTxs` such commands flag the room. | the heaviest commands, with gas used of gas wanted |
-| **panicky** | The room's own code (its handler or describe func) panicked on at least `minPanics` commands, and on at least `minRate` of its commands. The panic value is the room's text, so the warden reads the real stack frames, not the message. | each panic's tx |
+| **panicky** | The room's own code (its handler or describe func) panicked on at least `minPanics` commands, and on at least `minRate` of its commands. The panic value is the room's text, so the warden reads the real stack frames, not the message. A command the world rejected (below) is not a panic. | each panic's tx |
 | stateless / stateful | **stateless**: at least `minCommands` visitor commands ran the room's code and none grew its storage. **stateful**: some did, below the siphon threshold. **no code**: the room has no handler or describe func. **unobserved**: too little traffic to say. | |
 
-Failed commands are split into panic (room code), deposit (a cap refused the storage), gas, refused (the world said no: not joined, no exit, ...) and other.
+Failed commands are split into panic (room code), rejected (the world refused what the room's code handed it), deposit (a cap refused the storage), gas, refused (the world said no to the player: not joined, no exit, ...) and other.
+
+A command is **rejected** when the world itself raised the panic inside its call into the room: the room's code returned a reply that breaks the room contract (too many lines, an exit the room does not have, a scene state its picture cannot show, ...), or called back into the world while it ran. Nothing the room asked for was applied. The warden tells this from a panic by the frame where the panic was raised, the first after `panic: <value>` in the VM's trace, read past the whole value (the chain's error is that same value): a world frame there is the world's refusal, a room frame the room's panic. A room cannot fake it, since its own frame always follows its own panic's value. The Rogues' Gallery (`gno/r/nym-warren001/checks/v1`) is a room built of such replies; `test/fixtures/gallery-refusals.json` is its seven refusals recorded on gnodev.
 
 ## Output
 
@@ -103,8 +105,9 @@ A JSON file (`--config`), each key optional; unknown keys are refused. The defau
 - The siphon finding needs the chain's storage events (`StorageDepositEvent` / `StorageUnlockEvent`, one per realm per message). gnodev v1.8.1 and Onyx emit them, and both indexers serve them.
 - Storage charged to a realm that is a room counts for that room. Storage charged to another realm (a package the room writes to) counts for the room the command ran in.
 - Commands are placed in rooms from the world's events since the first height read. Reading from a later height, players who joined earlier are placed by their next move or panic; until then their commands count as "not placed in a room".
+- Rejected commands are checked on gnodev over JSON-RPC only, where a failed transaction's error is the panic value itself. From an indexer whose error text differed, a rejection would read as a panic, as it did before the split.
 - Gas bombs are tested on synthetic traffic only: no room on the local chain is one, and a test room cannot be registered without the owner key it names.
 
 ## Tests
 
-`npm test` runs on recorded traffic from a local gnodev (`../feed/test/fixtures/gnodev-world.json`: the e2e story, two hoards in the hog, the liar's panics, tips and a flag) and synthetic transactions.
+`npm test` runs on recorded traffic from a local gnodev (`../feed/test/fixtures/gnodev-world.json`: the e2e story, two hoards in the hog, the liar's panics, tips and a flag; `test/fixtures/gallery-refusals.json`: the Rogues' Gallery's refused commands) and synthetic transactions.

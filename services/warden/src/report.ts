@@ -146,16 +146,20 @@ export function renderMarkdown(rep: WardenReport, nameOf: (a: string) => string 
     L.push("No room has seen traffic in these heights.", "");
     return L.join("\n");
   }
-  L.push("| Room | Commands | Visitors | Failed (panic/deposit/gas/refused/other) | Median gas | Max gas | Visitors paid for storage | Storage | Findings |");
+  L.push("| Room | Commands | Visitors | Failed (panic/rejected/deposit/gas/refused/other) | Median gas | Max gas | Visitors paid for storage | Storage | Findings |");
   L.push("|---|---:|---:|---|---:|---:|---|---|---|");
   for (const r of rep.rooms) {
     const f = r.failures;
-    const failed = `${String(f.panic)}/${String(f.deposit)}/${String(f.gas)}/${String(f.refused)}/${String(f.other)}`;
+    const failed = `${String(f.panic)}/${String(f.rejected)}/${String(f.deposit)}/${String(f.gas)}/${String(f.refused)}/${String(f.other)}`;
     const paid = r.charged.bytes > 0 ? `${bytes(r.charged.bytes)}, ${gnot(r.charged.ugnot)}` : r.attempted.bytes > 0 ? `0 (${bytes(r.attempted.bytes)} refused by caps)` : "0";
     L.push(
       `| ${mdText(r.slug, 40)} | ${String(r.commands)} | ${String(r.visitors)} | ${failed} | ${r.gas.median ? mgas(r.gas.median) : "-"} | ${r.gas.max ? mgas(r.gas.max) : "-"} | ${paid} | ${storageBadge(r)} | ${r.verdicts.join(", ") || "-"} |`,
     );
   }
+  L.push("");
+  L.push(
+    "Failed: **panic**, the room's code panicked; **rejected**, the world refused what the room's code handed it (a reply or a call back into the world), so nothing was applied, and it does not count toward panicky; **refused**, the world refused the player (not joined, no such exit, ...).",
+  );
   L.push("");
   L.push(
     "Storage: **stateless** means visitors' commands ran the room's code and never grew its storage; **stateful**, some did (below the siphon threshold unless flagged); **no code**, the room has no handler or describe func; **unobserved**, too few visitor commands to say.",

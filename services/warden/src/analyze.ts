@@ -270,7 +270,7 @@ export class Analyzer {
     const info = this.book.ensure(d.path);
     const n = t.evidence;
     const visitors = new Set(d.commands.map((c) => c.caller));
-    const failures: Record<FailureKind, number> = { panic: 0, deposit: 0, gas: 0, refused: 0, other: 0 };
+    const failures: Record<FailureKind, number> = { panic: 0, rejected: 0, deposit: 0, gas: 0, refused: 0, other: 0 };
     for (const c of d.commands) if (c.failure) failures[c.failure.kind]++;
     const gas = d.commands.filter((c) => c.failure === null).map((c) => c.gasUsed);
 
