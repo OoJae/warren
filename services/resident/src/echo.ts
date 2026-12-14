@@ -7,8 +7,11 @@
 // A word is its own if it is a name of a player present, or if it and the
 // word before or after it stand together in one of the resident's own
 // texts: the room's title and description, the exits, verbs and map (what
-// "the room actually says"), the scripted brain's fixed phrases and its own
-// earlier lines. The last word of a line cut short ("...") is its own if
+// "the room actually says") and the scripted brain's fixed phrases. Its own
+// earlier lines are not among them: each may carry two words of a player's
+// line, and counting them would let a brain grow that line two words a turn
+// (the loop leaves the world's quotes of those lines out of the untrusted
+// text instead). The last word of a line cut short ("...") is its own if
 // one of those texts has it: the cut took the word it stood with. Then the
 // command is dropped if, among the words that are not its own, it repeats
 //
