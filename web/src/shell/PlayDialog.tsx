@@ -13,6 +13,7 @@ import { useTerminal } from "../terminal/store.ts";
 import { cleanName } from "../text/sanitize.ts";
 import { reads } from "../world/client.ts";
 import { roomRoute } from "../world/links.ts";
+import { TwinChoice } from "./Twin.tsx";
 
 /**
  * The Play chooser (docs/design-web.md §5.10): Adena (recommended), play
@@ -111,8 +112,11 @@ export function PlayDialog(): ReactNode {
         </p>
       )}
       <ul className="choices">
+        {/* mainnet: the testnet twin, first and gold when there is no Adena here to connect (as in a phone's browser) */}
+        {!build && !adena ? <TwinChoice first /> : null}
         {/* without Adena installed (A9), or with a key in this browser already, the one-click way in comes first */}
         {(adena && burner === null) || burnerChoice === null ? <>{adenaChoice}{burnerChoice}</> : <>{burnerChoice}{adenaChoice}</>}
+        {!build && adena ? <TwinChoice first={false} /> : null}
         {mock?.available() && !build ? (
           <li className="choice choice-dev">
             <div className="choice-text">

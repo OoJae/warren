@@ -2,6 +2,7 @@
 // player can do, answered in the client from RoomJSON, with no transaction.
 
 import type { Network } from "../config/networks.ts";
+import { joinTerms } from "../config/site.ts";
 import type { Room, RoomSummary } from "../world/types.ts";
 import type { LineInit, Token } from "../terminal/types.ts";
 import { sourceUrl } from "../world/links.ts";
@@ -44,7 +45,7 @@ export function playHint(): LineInit {
   const tokens: Token[] = [
     { text: "You're a ghost: walk with n/s/e/w or the exits under the scene. Type " },
     { text: "play", act: { run: "play" } },
-    { text: " to join (testnet, free)." },
+    ...joinTerms(),
   ];
   return hint(joinText(tokens), tokens);
 }

@@ -10,6 +10,7 @@
 
 import { MAX_DEPOSIT_UGNOT, type WarrenTxError } from "@warren/session-signer/core";
 import { network } from "../config/networks.ts";
+import { twinHref } from "../config/site.ts";
 import { chainNowOf, leftNow } from "../session/describe.ts";
 import type { SessionView } from "../session/types.ts";
 import { clean } from "../text/sanitize.ts";
@@ -73,7 +74,13 @@ export function errorLines(e: WarrenTxError, ctx: ErrorContext = {}): LineInit[]
       out.push(hint(`${lead}Or raise the allowance now (one approval).`, [{ text: `${lead}Or ` }, { text: "raise the allowance now", act: { dialog: "grant" } }, { text: " (one approval)." }]));
       break;
     }
-    case "faucet": if (network.faucetUrl) out.push(hint(`Free testnet GNOT: ${network.faucetUrl}`, [{ text: "Free testnet GNOT: " }, { text: network.faucetUrl, act: { href: network.faucetUrl } }])); break;
+    case "faucet": {
+      if (network.faucetUrl) out.push(hint(`Free testnet GNOT: ${network.faucetUrl}`, [{ text: "Free testnet GNOT: " }, { text: network.faucetUrl, act: { href: network.faucetUrl } }]));
+      // mainnet has no faucet: the testnet twin, where a throwaway key plays for free
+      const twin = twinHref("/");
+      if (twin !== null) out.push(hint("You can play free on the testnet instead, without a wallet.", [{ text: "You can " }, { text: "play free on the testnet", act: { href: twin } }, { text: " instead, without a wallet." }]));
+      break;
+    }
     case "reconnect": out.push(hint("Reconnect your wallet to go on.", [{ text: "" }, { text: "Reconnect your wallet", act: { dialog: "play" } }, { text: " to go on." }])); break;
     case "revoke-old": out.push(hint("Revoke old sessions in Adena (Session Accounts), or Warren's own from the session panel, then try again.", [{ text: "Revoke old sessions in Adena (Session Accounts), or Warren's own from the " }, { text: "session panel", act: { dialog: "session" } }, { text: ", then try again." }])); break;
     default: break;
