@@ -53,11 +53,15 @@ function http(method: string, path: string, data?: string, headers: Record<strin
 }
 
 const rpcBody = (method: string, params: Record<string, unknown> = {}, id: number | string = 1): string => JSON.stringify({ jsonrpc: "2.0", id, method, params });
+const qevalPath = "vm/qeval";
+const qeval = (id: number): string => rpcBody("abci_query", { path: qevalPath, data: b64(Buffer.from("gno.land/r/x.F()")) }, id);
 
 before(async () => {
   upstream = createServer((req, res) => {
-    void body(req).then((b) => {
+    void body(req).then(async (b) => {
       got.push({ method: req.method ?? "", url: req.url ?? "", body: b });
+      // a query that runs code takes a while on a real node
+      if (b.includes(qevalPath)) await new Promise((r) => setTimeout(r, 300));
       res.writeHead(200, { "content-type": "application/json" });
       let id: unknown = null;
       try {
@@ -72,10 +76,11 @@ before(async () => {
   proxy = createProxy({
     upstreamPort: upPort,
     filter: DEFAULT_FILTER,
-    limits: { ...DEFAULT_LIMITS, reads: { rate: 1000, burst: 1000 }, writes: { rate: 0.001, burst: 3 } },
+    limits: { ...DEFAULT_LIMITS, reads: { rate: 1000, burst: 1000 }, writes: { rate: 0.001, burst: 3 }, faucet: { rate: 1000, burst: 1000 } },
     maxBodyBytes: 4096,
     trustProxy: false,
     corsOrigin: "*",
+    faucetOrigins: ["https://web.example"],
     phase: () => phase,
     page: (url, notice) => Promise.resolve(`<p>page ${url} ${notice?.text ?? ""}</p>`),
     health: () => Promise.resolve({ phase }),
@@ -232,5 +237,95 @@ describe("the proxy passes what clients need", () => {
     assert.match(f.text, /Sent\./u);
     assert.match(String(f.headers["content-security-policy"]), /default-src 'none'/u);
     assert.deepEqual(drips.slice(-2), [ALICE, ALICE]);
+  });
+});
+
+describe("the proxy's limits", () => {
+  it("lets a client run at most two code-running queries at once, and passes other reads meanwhile", async () => {
+    const before = got.length;
+    const rs = await Promise.all([1, 2, 3].map(async (i) => http("POST", "/", qeval(i))));
+    const statuses = rs.map((r) => r.status).sort();
+    assert.deepEqual(statuses, [200, 200, 429]);
+    assert.match(rs.find((r) => r.status === 429)?.text ?? "", /code-running/u);
+    assert.equal(got.length, before + 2);
+    const [q, s] = await Promise.all([http("POST", "/", qeval(4)), http("POST", "/", rpcBody("status"))]);
+    assert.equal(q.status, 200);
+    assert.equal(s.status, 200);
+  });
+
+  it("refuses a batch of more than four code-running queries", async () => {
+    const before = got.length;
+    const r = await http("POST", "/", `[${[1, 2, 3, 4, 5].map((i) => qeval(i)).join(",")}]`);
+    assert.equal(r.status, 400);
+    assert.match(r.text, /at most 4 code-running/u);
+    assert.equal(got.length, before);
+  });
+
+  it("counts a request whose body is still arriving as in flight", async () => {
+    const held = Array.from({ length: DEFAULT_LIMITS.inflightPerClient }, () => {
+      const r = request({ host: "127.0.0.1", port, method: "POST", path: "/", headers: { "content-type": "application/json", "content-length": "100" } });
+      r.on("error", () => undefined);
+      r.flushHeaders();
+      return r;
+    });
+    await new Promise((r) => setTimeout(r, 100));
+    const r = await http("POST", "/", rpcBody("status"));
+    assert.equal(r.status, 429);
+    assert.match(r.text, /in flight/u);
+    for (const h of held) h.destroy();
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal((await http("POST", "/", rpcBody("status"))).status, 200);
+  });
+
+  it("answers 413 to a chunked body over the limit before it drops the connection", async () => {
+    const before = got.length;
+    const status = await new Promise<number>((ok, fail) => {
+      const r = request({ host: "127.0.0.1", port, method: "POST", path: "/", headers: { "content-type": "application/json" } }, (res) => {
+        res.resume();
+        ok(res.statusCode ?? 0);
+      });
+      r.on("error", fail);
+      r.write(`{"jsonrpc":"2.0","id":1,"method":"status","params":{"heightGte":"${"1".repeat(3000)}`);
+      setTimeout(() => { r.write("1".repeat(3000)); }, 20);
+    });
+    assert.equal(status, 413);
+    assert.equal(got.length, before);
+  });
+});
+
+describe("the faucet's callers", () => {
+  it("refuses a form another site's page posts", async () => {
+    const before = drips.length;
+    for (const headers of [
+      { origin: "https://evil.example", "content-type": "application/x-www-form-urlencoded" },
+      { origin: "null", "content-type": "application/x-www-form-urlencoded" },
+      { "sec-fetch-site": "cross-site", "content-type": "application/x-www-form-urlencoded" },
+    ]) {
+      const r = await http("POST", "/faucet", `address=${ALICE}`, headers);
+      assert.equal(r.status, 403, JSON.stringify(headers));
+      assert.equal(r.headers["access-control-allow-origin"], undefined);
+    }
+    const j = await http("POST", "/faucet", JSON.stringify({ address: ALICE }), { origin: "https://evil.example" });
+    assert.equal(j.status, 403);
+    assert.equal(drips.length, before);
+  });
+
+  it("takes the sandbox's own page, programs and the listed origins", async () => {
+    const before = drips.length;
+    const own = await http("POST", "/faucet", `address=${ALICE}`, { origin: `https://127.0.0.1:${String(port)}`, "content-type": "application/x-www-form-urlencoded", "sec-fetch-site": "same-origin" });
+    assert.equal(own.status, 200);
+    const web = await http("POST", "/faucet", JSON.stringify({ address: ALICE }), { origin: "https://web.example" });
+    assert.equal(web.status, 200);
+    assert.equal(web.headers["access-control-allow-origin"], "https://web.example");
+    const program = await http("POST", "/faucet", JSON.stringify({ address: ALICE }));
+    assert.equal(program.status, 200);
+    assert.equal(drips.length, before + 3);
+  });
+
+  it("answers a faucet preflight only for a listed origin", async () => {
+    const listed = await http("OPTIONS", "/faucet", undefined, { origin: "https://web.example" });
+    assert.equal(listed.headers["access-control-allow-origin"], "https://web.example");
+    const other = await http("OPTIONS", "/faucet", undefined, { origin: "https://evil.example" });
+    assert.equal(other.headers["access-control-allow-origin"], undefined);
   });
 });
