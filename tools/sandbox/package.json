@@ -1,0 +1,16 @@
+{
+  "name": "@warren/sandbox",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A throwaway public chain for Warren: gnodev with the Warren launched, behind a JSON-RPC filter, with a faucet, a lister and a nightly reset. Not an npm workspace: it has no dependencies of its own, and its tests and checks use the repository root's tooling.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24.2"
+  },
+  "scripts": {
+    "start": "node sandbox.ts",
+    "test": "node --test test/*.test.ts",
+    "lint": "eslint . && tsc -p ."
+  }
+}

@@ -1,0 +1,63 @@
+# The Warren sandbox as a systemd service (README.md here, "Deploying").
+# Not tried on systemd: it was written and tested on macOS.
+#
+#   useradd --system --create-home --home-dir /opt/warren-sandbox warren-sandbox
+#   (as warren-sandbox) git clone https://github.com/OoJae/warren /opt/warren-sandbox/warren
+#                       cd /opt/warren-sandbox/warren && npm ci
+#   install -m 0644 tools/sandbox/warren-sandbox.service /etc/systemd/system/
+#   systemctl daemon-reload && systemctl enable --now warren-sandbox
+#
+# It listens on 127.0.0.1:8080. Put a TLS terminator in front of it
+# (README.md), which is why SANDBOX_TRUST_PROXY is 1: the proxy then reads
+# the client's address from the last X-Forwarded-For entry, and only when
+# the request comes from 127.0.0.1.
+
+[Unit]
+Description=Warren sandbox chain (gnodev, JSON-RPC filter, faucet, nightly reset)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=warren-sandbox
+Group=warren-sandbox
+WorkingDirectory=/opt/warren-sandbox/warren
+Environment=SANDBOX_STATE_DIR=/var/lib/warren-sandbox
+# the only writable place (ProtectSystem=strict), for anything the tools write under $HOME
+Environment=HOME=/var/lib/warren-sandbox
+Environment=SANDBOX_LISTEN=127.0.0.1:8080
+Environment=SANDBOX_TRUST_PROXY=1
+Environment=SANDBOX_RESET_AT=04:00
+# the gno toolchain at v1.8.1, built by this user (README.md, "Requirements")
+Environment=SANDBOX_GNODEV=/opt/warren-sandbox/go/bin/gnodev
+Environment=SANDBOX_GNOKEY=/opt/warren-sandbox/go/bin/gnokey
+Environment=GNOROOT=/opt/warren-sandbox/gno
+Environment=PATH=/opt/warren-sandbox/go/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/node tools/sandbox/sandbox.ts
+# SIGTERM stops the node with it; give gnodev its 10 s and a little more
+KillMode=mixed
+TimeoutStopSec=30
+Restart=always
+RestartSec=30
+
+StateDirectory=warren-sandbox
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/lib/warren-sandbox
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+LockPersonality=true
+# a ceiling, not a measurement: gnodev measured 517 to 531 MB on macOS (README.md)
+MemoryMax=1536M
+TasksMax=512
+
+[Install]
+WantedBy=multi-user.target
