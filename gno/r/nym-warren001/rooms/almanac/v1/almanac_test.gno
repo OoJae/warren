@@ -178,13 +178,14 @@ bob> present rubbing
   Still missing: your star chart from the Observatory.
 `
 
-// Week 3 asks for a lens and a rubbing. alice missed week 2, and the
-// Almanac forgives it: her streak goes on, its grace used. The tinker
-// grinds her a second lens, because the Almanac took the first.
+// Week 3 asks for a lens and a rubbing. alice missed week 2, the page
+// tells her so, and the Almanac forgives it: her streak goes on, its grace
+// used. The tinker grinds her a second lens, because the Almanac took the
+// first.
 const week3 = `
 alice> read almanac
   The page asks for a brass lens from the Tinker's Workshop and a rubbing of the great bell, taken that week.
-  Your streak: 2. Miss a week and the Almanac forgives it, once.
+  Your streak: 2. You missed last week's page; bring this one and the Almanac forgives that week, once.
   (present lens and rubbing and leaf: the Almanac writes each new week into the leaf you carry)
 alice> u
 alice> ring bell

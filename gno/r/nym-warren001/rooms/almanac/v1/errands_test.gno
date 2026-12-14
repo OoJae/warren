@@ -43,6 +43,8 @@ func TestPages(t *testing.T) {
 			"(" + hint(wants) + " and leaf: the Almanac writes each new week into the leaf you carry)",
 			"Bring your leaf too: " + hint(wants) + " and leaf. The Almanac writes each new week into the leaf you carry.",
 			"Name what you bring: " + hint(wants) + " and leaf.",
+			"Your streak: 9999. You missed last week's page; bring this one and the Almanac forgives that week, once.",
+			"Your streak: 9999. The Almanac has forgiven one missed week of it already; miss another and it starts again.",
 			"The Almanac takes the brass lens and the bell rubbing, week " + wk + ", and writes your name on the page for week " + wk + ".",
 		} {
 			if len(l) > kit.MaxLineLen || kit.Clean(l, kit.MaxLineLen) != l {
