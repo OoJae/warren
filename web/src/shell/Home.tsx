@@ -5,6 +5,7 @@ import { usePlay } from "../session/store.ts";
 import { usePlayer, useRoom, useWorld } from "../world/queries.ts";
 import { roomRoute, worldHomeUrl } from "../world/links.ts";
 import { ReadError } from "../chain/rpc.ts";
+import { twinHref } from "../config/site.ts";
 import { NotFound } from "./NotFound.tsx";
 
 /** "/" → the spawn room, or a joined player's room. */
@@ -18,7 +19,7 @@ export function Home(): ReactNode {
     if (me && me.slug !== "") navigate(roomRoute(me.slug), { replace: true });
     else if (spawn) navigate(roomRoute(spawn.slug), { replace: true });
   }, [me, spawn, navigate]);
-  if (w.error instanceof ReadError && w.error.notDeployed) return <NotOpen />;
+  if (notOpen(w.error)) return <NotOpen />;
   if (w.isError) return <NotFound title={`Can't reach ${network.label}`} detail="The chain did not answer. Retrying…" />;
   return (
     <div className="room-layout">
@@ -33,14 +34,24 @@ export function Home(): ReactNode {
   );
 }
 
-/** R7: the world is not deployed on this network yet. */
+/** Whether any of these read errors says the world realm is not on this network. */
+export function notOpen(...errors: readonly unknown[]): boolean {
+  return errors.some((e) => e instanceof ReadError && e.notDeployed);
+}
+
+/** R7: the world is not deployed on this network yet. Every page says so the same way. */
 export function NotOpen(): ReactNode {
+  const twin = twinHref("/");
   return (
     <div className="page page-narrow nothing">
       <div className="nothing-art" aria-hidden="true"><span>⌂</span></div>
       <h1>The Warren isn&apos;t open on {network.label} yet</h1>
       <p className="muted">Its world realm, {network.worldPath}, is not on this network. Check back soon.</p>
-      <p><a className="btn btn-wood btn-m" href={worldHomeUrl(network)} target="_blank" rel="noopener noreferrer">Look on gnoweb ↗</a></p>
+      {twin ? <p>Meanwhile you can play it on the Onyx testnet, free and without a wallet.</p> : null}
+      <p className="nothing-actions">
+        {twin ? <a className="btn btn-gold btn-m" href={twin}>Play on the testnet</a> : null}
+        <a className="btn btn-wood btn-m" href={worldHomeUrl(network)} target="_blank" rel="noopener noreferrer">Look on gnoweb ↗</a>
+      </p>
     </div>
   );
 }

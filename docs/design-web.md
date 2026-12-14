@@ -50,7 +50,7 @@ The generated files `web/src/scene/scene.ts` and `web/src/scene/sprites_gen.ts`
 |---|---|
 | 0–1 s | Static shell paints (ink background, top bar, framed empty scene). `WorldJSON` → spawn → `RoomJSON(spawn)` in parallel with the JS. |
 | ≤ 1.5 s | The spawn room's pixel-art scene fills the hero frame at a crisp integer scale; torches already flicker (SMIL in the SVG). Avatars of the players active there stand with name tags. |
-| 1.5–4 s | The terminal types the room's look (title, blurb, `Exits:`, `Here:`), then up to four recent log lines (`bob [AI] says: …`). A gold block cursor blinks after `ghost@commons ›` (the spawn, `WorldJSON.spawn`, is the commons since wave 4, so the first look is the commons'). One hint line: *You're a ghost: walk with n/s/e/w or click a doorway. Type `play` to join (testnet, free).* |
+| 1.5–4 s | The terminal types the room's look (title, blurb, `Exits:`, `Here:`), then up to four recent log lines (`bob [AI] says: …`). A gold block cursor blinks after `ghost@commons ›` (the spawn, `WorldJSON.spawn`, is the commons since wave 4, so the first look is the commons'). One hint line: *You're a ghost: walk with n/s/e/w or click a doorway. Type `play` to join (testnet, free).* On mainnet it reads *(with Adena and GNOT on gno.land mainnet), or play free on the testnet*, the last words a link to the testnet twin when the build names one (§3.3). |
 | 4–30 s | The visitor clicks a doorway (or types `e`): a 4-step pixel dissolve, the URL becomes `/room/<slug>`, the next room types in. While they look, someone's line arrives live in the log. The top bar's **Play** button glows softly (once). |
 
 ### 1.3 Flows
@@ -321,7 +321,10 @@ also accept `?net=local|onyx|mainnet`. Mainnet (pre-freeze): `gnoland-1`,
 `vite.config.ts` keeps the same three entries as origins: the CSP's
 `connect-src` is the build's RPC origin plus its indexer's (none for
 local), and the no-script link is the build's gnoweb world page; an
-unknown `VITE_WARREN_NETWORK` fails the build. `tools/launch.sh -n
+unknown `VITE_WARREN_NETWORK` fails the build, and so does a production
+build without one. A mainnet build may name a testnet twin
+(`VITE_WARREN_TWIN_URL`, the same client built for Onyx), linked where a
+visitor has no wallet or no GNOT (web/README.md). `tools/launch.sh -n
 mainnet` launches the world there (design-core §15).
 
 ### 3.4 Reads
@@ -483,8 +486,9 @@ refills at `spend_reset + spend_period`.
 **Grant defaults:** `allow_paths: ["vm/exec:<worldPath>"]` (one entry, exact
 path), `spend_limit: "5000000ugnot"` (5 GNOT, gas and deposits together),
 `spend_period: 86400` (refills daily), `expires_at: chainNow + 7 days`.
-**Advanced** offers 1/5/20 GNOT a day and 1/7/30 days. A command costs ~0.01–0.025
-GNOT in gas plus 0–0.03 GNOT of deposit; a reward ~0.25 GNOT. **Renew** makes a
+**Advanced** offers 1/5/20 GNOT a day and 1/7/30 days. On Onyx (the tour in
+README.md) a command cost 0.009–0.022 GNOT in gas plus 0–0.08 GNOT of deposit,
+and a quest step that grants an item 0.20–0.24 GNOT of deposit. **Renew** makes a
 new key and sends `[m_revoke_session old…, m_create_session new]` in one
 approval, revoking every live session of this world's exact allow path the
 chain lists for the master (`auth/accounts/<master>/sessions` carries each
@@ -1109,7 +1113,11 @@ type Token = { text: string; act?: { go: string } | { examine: string } | { take
   any world line starting with `» ` is `narration`, because no player or
   world line starts with it; a line exactly equal to the current or next
   room's description is prose kept whole, up to 600 bytes
-  (`kit.MaxBlurb`); every other world line is clipped at 280.
+  (`kit.MaxBlurb`); every other world line is clipped at 280. A dialogue
+  option as `templates.Dialogue` prints it, `[key] text` with a key that
+  `kit.IsWord` allows, gets its `[key]` as a button that sends
+  `choose <key>`, only in a room whose `RoomJSON` verbs include `choose`;
+  nothing else is taken from the line.
 - **Narration** (wave 4) is a room's echo. It is drawn as a `»` mark that
   the client draws itself (never taken from the text), then the text, with
   a brass left rule. It has no speaker, no tokens and no AI badge, and
@@ -1182,7 +1190,9 @@ type Token = { text: string; act?: { go: string } | { examine: string } | { take
   chain holds at the room's path (`vm/qfile`, read once a session, in its
   own lazily loaded chunk), with the owner as signer: a badge (*Code check:
   nothing found*, or the errors and warnings) and, when there are any, a
-  disclosure listing them as text.
+  disclosure listing them as text. A room whose path is the world's own (the
+  Threshold, built into the world) has no package to check and reads none:
+  it says so instead.
 
 ### 5.8 Map
 
@@ -1221,11 +1231,17 @@ allowance, refill time, **Renew**, **Revoke**.
 Play chooser (*Connect Adena* (recommended) · *Play on testnet without a
 wallet* · *Keep looking around*; without Adena installed the burner comes
 first, as the gold button, and the Adena row reads *Install Adena ↗*, links
-`adena.app` and drops *recommended*). Join: name with live checks (pattern, reserved,
-taken via `PlayerJSON(name)`), cost from `simulateUnsigned` (*Joining stores
-~2.5 KB: a 0.25 GNOT deposit, refunded if you leave, plus ~0.016 GNOT gas;
-capped at 0.5 GNOT*; §9.7 figures marked *estimate* when the account has no
-public key yet), then the grant text: *Approve once, then play without
+`adena.app` and drops *recommended*). On a network without burners
+(mainnet), a build that names a testnet twin (§3.3) adds *Play free on the
+testnet*, first and gold when there is no Adena to connect (a phone's
+browser). Join: name with live checks (pattern, reserved,
+taken via `PlayerJSON(name)`), cost from `simulateUnsigned` as one statement
+(on a local chain: *Joining costs 0.0124 GNOT in gas and locks 0.2459 GNOT of deposit for the
+2.5 KB it stores, most of it returned if you leave; on the Onyx testnet the
+whole Star Chart quest, Join included, took 0.26 GNOT in fees and locked
+1.15 GNOT of deposit*; §9.7 figures marked *about* when the chain cannot
+simulate for the account; then, on mainnet, a line to the twin for an
+account with no GNOT), then the grant text: *Approve once, then play without
 pop-ups. Warren makes a key in this browser that can only send commands to
 the Warren world, spends at most 5 GNOT a day on gas and storage, and stops
 working on <date>. It can't tip, give or drop your things, or call any other
@@ -1408,9 +1424,10 @@ transaction of session messages only), is in §8.1, *Adena mock as built*.
   budgets in CI (§3.2). Signing already uses `@noble/curves` with tm2's
   `sortedJsonStringify`/`encodeCharacterSet` (§4.4); if it grows, replace the
   three proto encoders too.
-- **R7. World not on Onyx yet.** The client shows *The Warren isn't open on
-  this network yet* (with the gnoweb link) when `WorldJSON` reports `package
-  not found`.
+- **R7. World not on the network yet.** Every page (`/`, `/room/…`, `/map`,
+  `/player/…`) shows *The Warren isn't open on <network> yet* (with the
+  gnoweb link, and on mainnet the testnet twin) when a read of the world
+  reports `package not found`, not *Can't reach*.
 - **R8. Hostile text.** Rooms can print any line; a classifier can be fooled
   into styling, never into authority (§3.12, §5.6).
 - **R9. Spend accounting.** Deposits count against the allowance and refunds
@@ -1479,7 +1496,10 @@ and the burner reach it through the play engine (§8.1), the dev mock through
   leave, clamped to 45–50 % of the window's height (`sceneHeight`): a short
   laptop (1366 × 657) or a phone on its side gets k = 2 and scrolls rather
   than a k = 1 scene, and a tall DPR-2 screen no longer starves the terminal
-  to five lines; 1280 × 800 keeps its 576 × 384 scene. On
+  to five lines. The chrome is reserved with ten lines of terminal
+  (`deskReserve`, `TERM_LINES`): 1280 × 800 now has a 384 × 256 scene (k = 2)
+  and twelve lines, where its 576 × 384 scene left 6.6 lines for a greeting
+  of eight to ten. On
   phones the doorways sit two to a row, all visible; the plaque overlaps
   only the frame's border, never the art's floor row.
 

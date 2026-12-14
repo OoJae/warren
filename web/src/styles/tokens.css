@@ -48,7 +48,8 @@
   color-scheme: dark;
 }
 
-@media (min-width: 1440px) and (min-height: 860px) {
+/* only where ten lines of it, and a room's greeting, fit beside a 3× scene (BIG_TYPE in src/scene/useCrispFit.ts) */
+@media (min-width: 1760px) and (min-height: 950px), (min-width: 1440px) and (min-height: 1000px) {
   :root {
     --t-term: 22px;
     --lh-term: 1.4;

@@ -161,8 +161,27 @@ jobs:
         id: install
         run: npm ci
 
-      - name: Build
+      # The client is built per network and a production build must name
+      # one (web/README.md, "Configure the network"): mainnet for the main
+      # address, and Onyx for the testnet twin. Each must fit the budgets.
+      - name: Build (the client for mainnet)
+        env:
+          VITE_WARREN_NETWORK: mainnet
         run: npm run build
+
+      - name: Build the client for Onyx (the testnet twin)
+        env:
+          VITE_WARREN_NETWORK: onyx
+        run: npm run build -w @warren/web
+
+      - name: A client build without a network fails
+        working-directory: web
+        run: |
+          if out=$(npx vite build --outDir "$RUNNER_TEMP/no-network" --emptyOutDir 2>&1); then
+            echo "vite build succeeded without VITE_WARREN_NETWORK"
+            exit 1
+          fi
+          echo "$out" | grep -F "VITE_WARREN_NETWORK is required"
 
       - name: Unit tests
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}

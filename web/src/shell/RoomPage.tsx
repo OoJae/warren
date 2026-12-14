@@ -5,7 +5,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link } from "wouter";
 import { network } from "../config/networks.ts";
 import { Scene } from "../scene/SceneView.tsx";
-import { useCrispFit } from "../scene/useCrispFit.ts";
+import { BIG_TYPE, deskReserve, useCrispFit } from "../scene/useCrispFit.ts";
 import { usePlay } from "../session/store.ts";
 import { useFx } from "../live/fx.ts";
 import { useReducedMotion } from "../session/settings.ts";
@@ -22,6 +22,7 @@ import { accountUrl, ghostPageUrl, roomRoute, sourceUrl } from "../world/links.t
 import { isSlug } from "../world/validate.ts";
 import { DecodeError } from "../world/decode.ts";
 import { NotFound } from "./NotFound.tsx";
+import { NotOpen, notOpen } from "./Home.tsx";
 import { useMedia, useVisualViewportHeight } from "./useMedia.ts";
 
 function ExitBar(props: { room: Room; directory: readonly RoomSummary[] | null; spawnPath: string | null }): ReactNode {
@@ -129,9 +130,11 @@ function Sparkle(): ReactNode {
 
 function Stage(props: { room: Room; isSpawn: boolean; directory: readonly RoomSummary[] | null; spawnPath: string | null; mobile: boolean; offline: boolean }): ReactNode {
   const col = useRef<HTMLDivElement>(null);
-  // Leave room for the top bar, padding, frame, plate, doorways and a usable
-  // terminal (docs/design-web.md §5.5); on phones, also the tab bar.
-  const fit = useCrispFit(col, props.mobile ? 52 + 8 + 8 + 20 + 46 + 16 + 230 + 50 : 58 + 32 + 12 + 18 + 20 + 40 + 30 + 200);
+  const big = useMedia(BIG_TYPE);
+  // Leave room for the top bar, padding, frame, plate, doorways and a
+  // terminal that holds a room's greeting (docs/design-web.md §5.5); on
+  // phones, also the tab bar.
+  const fit = useCrispFit(col, props.mobile ? 52 + 8 + 8 + 20 + 46 + 16 + 230 + 50 : deskReserve(big));
   const visible = props.room.listed || props.isSpawn;
   return (
     <div className="stage" ref={col}>
@@ -204,7 +207,8 @@ function Loading(): ReactNode {
 export function RoomPage(props: { slug: string }): ReactNode {
   const { slug } = props;
   const q = useRoom(isSlug(slug) ? slug : null);
-  const world = useWorld().data ?? null;
+  const worldQ = useWorld();
+  const world = worldQ.data ?? null;
   const directory = useDirectory().data ?? null;
   const mobile = useMedia("(max-width: 767px)");
   useVisualViewportHeight(mobile);
@@ -215,6 +219,7 @@ export function RoomPage(props: { slug: string }): ReactNode {
   }, [room, world?.spawn]);
 
   if (!isSlug(slug)) return <NotFound />;
+  if (!room && notOpen(q.error, worldQ.error)) return <NotOpen />;
   if (q.isError && !room) {
     if (q.error instanceof DecodeError) return <NotFound title="This room's data didn't make sense to us" detail={q.error.message} />;
     const page = ghostPageUrl(network, slug);

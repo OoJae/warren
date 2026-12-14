@@ -48,3 +48,8 @@ export default defineConfig({
     app(trialAppPort, false, { VITE_WARREN_TRIAL_ADDRESS: TRIAL_ADDRESS, VITE_WARREN_TRIAL_PUBKEY: TRIAL_PUBKEY, WARREN_VITE_CACHE_DIR: "node_modules/.vite-trial" }),
   ],
 });
+
+// The testnet twin's address in the app above, linked only where play needs a
+// wallet (e2e/visitor.spec.ts opens ?net=mainnet). Playwright hands its own
+// environment to the dev server, under webServer.env.
+process.env["VITE_WARREN_TWIN_URL"] = "https://twin.invalid/";

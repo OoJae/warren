@@ -64,6 +64,27 @@ function heardEntry(raw: string, rooms: readonly Room[], self: string | null): L
   return null;
 }
 
+/**
+ * A dialogue option as templates.Dialogue prints it: "[key] text", the key a
+ * word (kit.IsWord: a-z or 0-9, then a-z, 0-9, _ or -, at most 16 bytes).
+ */
+const OPTION = /^\[([a-z0-9][a-z0-9_-]{0,15})\] (.+)$/;
+
+/**
+ * An option line, its key made a button that sends "choose <key>": only in a
+ * room whose RoomJSON lists choose among its verbs, and with nothing taken
+ * from the line but the key, so the button sends what typing it would.
+ */
+function optionLine(raw: string, room: Room | null): LineInit | null {
+  if (room === null || !room.verbs.includes("choose")) return null;
+  const m = OPTION.exec(raw);
+  const key = m?.[1];
+  const rest = m?.[2];
+  if (key === undefined || rest === undefined) return null;
+  const tokens: Token[] = [{ text: `[${key}]`, act: { run: `choose ${key}` } }, { text: ` ${cleanLine(rest)}` }];
+  return { lane: "world", kind: "prose", text: joinTokens(tokens), tokens };
+}
+
 function titleOf(line: string): string | null {
   const m = /^== (.+) ==$/.exec(line);
   return m?.[1] ?? null;
@@ -103,6 +124,8 @@ export function classifyLine(raw: string, ctx: ClassifyContext): LineInit {
   const spoken = heardEntry(raw, rooms, ctx.self);
   if (spoken) return logLine(spoken, false);
   if (REFUSALS.some((re) => re.test(raw))) return { lane: "world", kind: "refusal", text: line };
+  const option = optionLine(raw, ctx.room);
+  if (option) return option;
   const said = ctx.said ?? null;
   if (ctx.self !== null && said !== null && said !== "" && raw.startsWith("You say: ") && oneLine(raw.slice("You say: ".length)) === oneLine(said)) {
     return { lane: "world", kind: "say", who: { name: cleanName(ctx.self), agent: false }, text: cleanLine(raw.slice("You say: ".length)) };

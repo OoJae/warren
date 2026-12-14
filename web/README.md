@@ -64,25 +64,43 @@ The build talks to one network, chosen at build time:
 
 | variable | default | meaning |
 | --- | --- | --- |
-| `VITE_WARREN_NETWORK` | `onyx` (`local` in `vite dev`) | `onyx` (chain `onyx-1`) or `local` (chain `dev`) |
-| `VITE_RPC_URL` | Onyx: `https://rpc.onyx.testnets.gno.land:443`; local: `http://127.0.0.1:26657` | JSON-RPC endpoint (reads, simulation, broadcast) |
-| `VITE_GNOWEB_URL` | Onyx: `https://onyx.testnets.gno.land`; local: `http://127.0.0.1:8888` | links to room source and gnoweb pages |
+| `VITE_WARREN_NETWORK` | none: `vite build` fails without it (`local` in `vite dev`) | `mainnet` (chain `gnoland-1`), `onyx` (chain `onyx-1`) or `local` (chain `dev`) |
+| `VITE_RPC_URL` | mainnet: `https://rpc.gno.land:443`; Onyx: `https://rpc.onyx.testnets.gno.land:443`; local: `http://127.0.0.1:26657` | JSON-RPC endpoint (reads, simulation, broadcast) |
+| `VITE_GNOWEB_URL` | mainnet: `https://gno.land`; Onyx: `https://onyx.testnets.gno.land`; local: `http://127.0.0.1:8888` | links to room source and gnoweb pages |
+| `VITE_WARREN_TWIN_URL` | none | for a mainnet build: the address of the same client built for Onyx (the testnet twin). It is linked where a visitor would otherwise stop: the Play dialog (first when there is no Adena, as in a phone's browser), the Join dialog and the terminal when the account has no GNOT, the ghost's "type play" hint, and the not-open page. Unset: no link. An address that is not absolute `http(s)` fails the build |
 | `WARREN_APP_PORT` | `5181` | port of `vite dev` / `vite preview` |
 | `VITE_WARREN_TRIAL_ADDRESS` | unset (no trial) | the ghost trial's account on this build's network: a plain account holding at least 1.5 GNOT that never signs and never joins. Set, a ghost's command that would get the nudge to join is simulated as a guest of that account instead ([design-web §1.3](../docs/design-web.md)) |
 | `VITE_WARREN_TRIAL_PUBKEY` | unset | that account's public key (base64 of the 33 bytes, or `gpub1…` as `gnokey list` prints it), needed until the account has signed something and the chain holds its key |
 
-Dev builds also accept `?net=local` or `?net=onyx`. Production builds carry a
+A production build without `VITE_WARREN_NETWORK` fails, so that no
+address serves another network's build by accident. The public site is two
+builds of the same source:
+
+```sh
+VITE_WARREN_NETWORK=mainnet VITE_WARREN_TWIN_URL=https://<the Onyx build's address> npm run build -w @warren/web
+VITE_WARREN_NETWORK=onyx npm run build -w @warren/web     # the testnet twin: play with a throwaway key, no wallet
+```
+
+The Onyx build says in its top bar that the world there runs the code of
+commit `3b45dfc` (a package cannot be replaced at its path, so the freeze
+pass made after Onyx's launch goes to mainnet only). The world on Onyx
+sends no `progress` in `PlayerJSON`; the client reads that field as
+optional.
+
+Dev builds also accept `?net=local`, `?net=onyx` or `?net=mainnet`. Production builds carry a
 Content-Security-Policy `<meta>` whose `connect-src` is the RPC origin (plus
-the Onyx indexer), with Trusted Types required; if you proxy the RPC, set
+the network's indexer), with Trusted Types required; if you proxy the RPC, set
 `VITE_RPC_URL` to the proxy. The build also writes `dist/_headers`
 (Netlify / Cloudflare Pages format): the same CSP as a header with
 `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `nosniff`,
 `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy: same-origin`
 and a `Permissions-Policy`. Other hosts should send those headers
-themselves; `vite preview` sends them. Inside another page's frame the app
+themselves; `vite preview` sends them, for the network named by its own
+`VITE_WARREN_NETWORK` (Onyx when unset), so preview a mainnet build with
+`VITE_WARREN_NETWORK=mainnet`. Inside another page's frame the app
 stays look-only.
-`npm run build` fails when the first paint grows past 160 KB of gzipped JS or
-the lazily loaded play chunk past 130 KB.
+`npm run build` (with `VITE_WARREN_NETWORK` set) fails when the first paint
+grows past 160 KB of gzipped JS or the lazily loaded play chunk past 130 KB.
 
 ## The session model
 
@@ -176,6 +194,7 @@ gnokey maketx call -pkgpath gno.land/r/nym-warren001/stewards/v1 -func Propose \
 ## Tests
 
 ```sh
+VITE_WARREN_NETWORK=mainnet npm run build -w @warren/web   # type check, build, size budgets
 npm test -w @warren/web          # vitest: parsing, routing, the session manager, Adena adapter, errors, the Workshop
 npm run lint -w @warren/web      # eslint (strict, type-checked), tsc, and a check for HTML sinks
 npm run e2e -w @warren/web       # Playwright against a fresh gnodev (started and stopped by the run)

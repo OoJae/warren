@@ -3,7 +3,7 @@
 // field makes the whole read a DecodeError.
 
 import type {
-  Exit, FlagReport, Item, JournalEntry, LogEntry, LogKind, Player, Presence, Resident, Room, RoomSummary, World,
+  Exit, FlagReport, Item, JournalEntry, LogEntry, LogKind, Player, Presence, Progress, Resident, Room, RoomSummary, World,
 } from "./types.ts";
 
 export class DecodeError extends Error {
@@ -133,6 +133,11 @@ function lift(v: unknown, at: string): number {
   return v;
 }
 
+function progress(v: unknown, at: string): Progress {
+  const f = new Fields(v, at);
+  return { room: f.str("room"), visits: f.int("visits"), solved: f.bool("solved"), flags: f.strs("flags") };
+}
+
 export function decodePlayer(v: unknown, at = "player"): Player {
   const f = new Fields(v, at);
   const trail = f.strs("trail");
@@ -148,6 +153,8 @@ export function decodePlayer(v: unknown, at = "player"): Player {
     inventory: f.list("inventory", decodeItem), solves: f.int("solves"), trail, lifts,
     resident: resident(f.raw("resident"), `${at}.resident`),
     joined: f.int("joined"), last: f.int("last"), commands: f.int("commands"),
+    // the freeze pass (additive): absent from a world deployed before it, such as Onyx's
+    progress: f.has("progress") ? f.list("progress", progress) : null,
   };
 }
 
