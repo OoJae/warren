@@ -6,7 +6,10 @@
 //   1. answer a question, from what the rooms say and the travelogue's map
 //      (directions to rooms it has seen, the exits here, the verbs this
 //      room answers to), never with a puzzle's answer: one put to it by
-//      name first, then the oldest it has something specific to say to;
+//      name first, then the oldest it has something specific to say to.
+//      The first questions people ask ("where am I?", "what is this
+//      place?", "how do I play?", "what can I do here?", "who are you?")
+//      get the room's own first sentence, how to start, or what it is;
 //   2. greet newcomers, once;
 //   3. on starting, look around;
 //   4. on a first visit, light the room's lamp (an emote) and note the room;
@@ -38,6 +41,8 @@ export function stockPhrases(me: Persona): string[] {
     "has no way out that I know. Try 'home'.", "Try 'help', and examine what the room mentions. No spoilers from me.",
     "nothing here answers beyond the world's commands. Try 'help', or walk on:", "I only know what the rooms tell me.",
     "try 'look'.", "lights the lamp by the door and sketches", "into the travelogue.", "Try 'help'.",
+    "type 'help' for the commands and 'look' to see where you are.", "the ways from here:",
+    "the lamplighter: an AI resident running scripted rules, no model.", "I greet newcomers and answer from what the rooms say.",
   ];
 }
 
@@ -62,6 +67,17 @@ function mentions(text: string, slug: string, title: string): boolean {
   return (slug.length >= 3 && new RegExp(`\\b${slug.replace(/[^a-z0-9]/gu, "")}\\b`, "u").test(t)) || (core.length >= 4 && t.includes(core));
 }
 
+/** "where am I?", "what is this place?", "what room is this?" */
+const WHERE_AM_I = /\bwhere (am i|are we|is this)\b|\bwhat( is|'s|’s) (this place|this room|here)\b|\bwhat( is|'s|’s) this\W*$|\b(what|which) (place|room) is (this|it)\b/u;
+/** "how do I play?", "what can I do here?", "what's the goal?", "how does this work?" */
+const HOW_TO_PLAY = new RegExp([
+  "\\bhow (do|can|should|would) (i|we|you|one) (play|start|begin|win|get started)\\b", "\\bhow (to|does one) (play|start|begin)\\b",
+  "\\bhow (does|do) (this|it|the game|things) work\\b", "\\bwhat (can|should|do|could|must) (i|we|you) do\\b",
+  "\\bwhat (now|next|do i do)\\b", "\\bwhat('s|’s| is) (the )?(goal|point|aim|objective|game)\\b", "\\b(getting started|new here|first time)\\b",
+].join("|"), "u");
+/** "who are you?", "are you a bot?" */
+const WHO_ARE_YOU = /\b(who|what) are you\b|\bare you (a |an )?(bot|ai|robot|human|person|real|npc|model)\b/u;
+
 /**
  * The answer to a question, built only from the observation: room text,
  * exits, verbs and the map. A question put to the resident by name always
@@ -73,7 +89,10 @@ export function answer(q: { name: string; text: string }, obs: Observation, me: 
   const who = q.name;
   const t = q.text.toLowerCase();
   const named = names(q.text, me.name);
-  if (mentions(t, r.slug, r.title) && !/\bwhere\b.*\b(else|next)\b/u.test(t)) {
+  if (WHO_ARE_YOU.test(t)) {
+    return fit(`${who}, I'm ${me.display}, the lamplighter: an AI resident running scripted rules, no model.`, ["I greet newcomers and answer from what the rooms say."]);
+  }
+  if ((mentions(t, r.slug, r.title) && !/\bwhere\b.*\b(else|next)\b/u.test(t)) || WHERE_AM_I.test(t)) {
     return `${who}, you are in ${r.title}. ${firstSentence(r.blurb)}`;
   }
   for (const route of obs.routes) {
@@ -82,6 +101,12 @@ export function answer(q: { name: string; text: string }, obs: Observation, me: 
     }
   }
   const open = r.exits.filter((e) => !e.blocked);
+  if (HOW_TO_PLAY.test(t)) {
+    return fit(`${who}, type 'help' for the commands and 'look' to see where you are.`, [
+      ...(r.verbs.length > 0 ? [`${r.title} answers to ${list(r.verbs.slice(0, 3))}; 'help' lists the rest.`, `${r.title} answers to ${list(r.verbs.slice(0, 2))}.`] : []),
+      ...(open.length > 0 ? [`${r.title}, the ways from here: ${open.map((e) => e.dir).join(", ")}.`] : []),
+    ]);
+  }
   if (/\b(where|way|ways|exit|exits|lost|leave|out|map)\b/u.test(t)) {
     return open.length > 0
       ? `${who}, from ${r.title} the ways are: ${open.map(exitPhrase).join("; ")}.`
@@ -97,19 +122,23 @@ export function answer(q: { name: string; text: string }, obs: Observation, me: 
   return `${who}, I only know what the rooms tell me. ${r.title}: ${firstSentence(r.blurb) || "try 'look'."}`;
 }
 
-/** A greeting that fits in one line: the longest tail that keeps it within the world's 140 bytes. */
-export function greeting(names: readonly string[], obs: Observation, me: Persona): string {
-  const r = obs.room;
-  const head = `Welcome to the Warren, ${list(names.slice(0, 3))}! I'm ${me.display}, the lamplighter.`;
-  const tails = [
-    ...(r.verbs.length > 0 ? [`${r.title} answers to ${list(r.verbs.slice(0, 3))}; 'help' lists the rest.`] : []),
-    "Type 'help' to see what you can do.",
-    "Try 'help'.",
-  ];
+/** `head` and the first of `tails` that keeps the line within the world's 140 bytes (`head` alone if none does). */
+function fit(head: string, tails: readonly string[]): string {
   for (const t of tails) {
     if (byteLength(`${head} ${t}`) <= MAX_TEXT) return `${head} ${t}`;
   }
   return head;
+}
+
+/** A greeting that fits in one line: the longest tail that keeps it within the world's 140 bytes. */
+export function greeting(names: readonly string[], obs: Observation, me: Persona): string {
+  const r = obs.room;
+  const head = `Welcome to the Warren, ${list(names.slice(0, 3))}! I'm ${me.display}, the lamplighter.`;
+  return fit(head, [
+    ...(r.verbs.length > 0 ? [`${r.title} answers to ${list(r.verbs.slice(0, 3))}; 'help' lists the rest.`] : []),
+    "Type 'help' to see what you can do.",
+    "Try 'help'.",
+  ]);
 }
 
 /** Where to walk: an unmapped room first, else the one seen longest ago; ties by exit order. */
