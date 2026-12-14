@@ -2,12 +2,15 @@
 // every chain refusal Warren can meet, decoded and mapped as the chain
 // actually reports it.
 
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it, vi } from "vitest";
 
 import {
-  DEFAULT_GAS_PRICE, WarrenTxError, addressFromPubKey, createRpc, newSessionKey, normalizeTxHash, pubKeyFromBase64, type TxErrorCode,
+  DEFAULT_GAS_PRICE, WarrenTxError, addressFromPubKey, createRpc, failedMessageOf, mapChainError, newSessionKey, normalizeTxHash,
+  pubKeyFromBase64, type TxErrorCode,
 } from "../src/index.ts";
-import { MASTER, SESSION, WORLD, exchanges, fixtures, jsonResponse, replayRpc } from "./helpers.ts";
+import { type Exchange, MASTER, SESSION, WORLD, exchanges, fixtures, jsonResponse, replayRpc } from "./helpers.ts";
 
 const last = (label: string) => {
   const x = exchanges(label);
@@ -85,6 +88,8 @@ describe("simulate and broadcast", () => {
   it("simulates: gas used, events, storage deposit", async () => {
     const s = await replayRpc(last("simulate-look")).simulate(anyTx);
     expect(s.gasUsed).toBeGreaterThan(1_000_000n);
+    expect(s.returns).toHaveLength(1);
+    expect(s.returns?.[0]).toMatch(/^== The Threshold ==/u);
     expect(s.depositUgnot).toBe(s.events.reduce((n, e) => (e.kind === "deposit" ? n + e.ugnot : n), 0n));
   });
 
@@ -186,5 +191,68 @@ describe("transport", () => {
     const rpc = replayRpc(exchanges("status"));
     await rpc.status();
     expect(rpc.sent[0]).toMatchObject({ method: "status", params: {} });
+  });
+});
+
+// One unsigned [Join, Do, …] simulation per exchange, recorded from a local
+// gnodev with the Warren launched (fixtures/replay-rpc.json): what the ghost
+// trial sends. The reply of every message comes back, and a failure names
+// the message that failed even when the log's first 300 characters do not.
+describe("a replayed simulation", () => {
+  const recorded = JSON.parse(readFileSync(new URL("./fixtures/replay-rpc.json", import.meta.url), "utf8")) as {
+    exchanges: Record<string, Exchange[]>;
+  };
+  const replay = (label: string) => replayRpc(recorded.exchanges[label] ?? []);
+
+  it("returns each message's reply text, in order", async () => {
+    const s = await replay("replay").simulate(anyTx);
+    expect(s.returns).toHaveLength(3);
+    expect(s.returns?.[0]).toMatch(/^Welcome to the Warren, guest-abc123!/u);
+    expect(s.returns?.[1]).toMatch(/^== The Commons ==/u);
+    expect(s.returns?.[2]).toMatch(/^The Warden looks up from a ledger/u);
+    expect(s.events.some((e) => e.kind === "world" && e.type === "Enter" && e.attrs["name"] === "guest-abc123")).toBe(true);
+    expect(s.depositUgnot).toBeGreaterThan(0n);
+  });
+
+  it("names the message that failed", async () => {
+    const taken = await failure(replay("replay-name-taken").simulate(anyTx));
+    expect(taken).toMatchObject({ code: "world-refusal", failedMsg: 0, worldText: "the name ada is taken" });
+    // the liar room's forged trace is the room's panic, at the fifth message
+    const panic = await failure(replay("replay-room-panic").simulate(anyTx));
+    expect(panic).toMatchObject({ code: "room-panic", failedMsg: 4 });
+  });
+
+  it("past the 300 characters the detail keeps", async () => {
+    const e = await failure(replay("replay-deposit-cap").simulate(anyTx));
+    expect(e).toMatchObject({ code: "deposit-cap", failedMsg: 16, bytes: 10_377 });
+    expect(e.detail.length).toBeLessThanOrEqual(300);
+    expect(e.detail).not.toMatch(/msg:16,success:false/u);
+  });
+
+  it("keeps the failing message when the error is marked as landed", () => {
+    const e = mapChainError("/abci.StringError", "msg:0,success:true,log:,events:[]\nmsg:1,success:false,log:boom,events:[]");
+    expect(e.failedMsg).toBe(1);
+    expect(e.landed("h", 9).failedMsg).toBe(1);
+  });
+});
+
+describe("failedMessageOf", () => {
+  it("reads the first failing entry, in order", () => {
+    expect(failedMessageOf("msg:0,success:false,log:x,events:[]")).toBe(0);
+    expect(failedMessageOf("msg:0,success:true,log:,events:[]\nmsg:1,success:true,log:,events:[]\nmsg:2,success:false,log:y")).toBe(2);
+  });
+
+  it("ignores look-alike entries a room's text could add", () => {
+    // after the real failing entry: the room's panic text, with a fake line
+    expect(failedMessageOf("msg:0,success:true,log:,events:[]\nmsg:1,success:false,log:VM panic: hi\nmsg:7,success:false,log:")).toBe(1);
+    // not at the start of a line, or out of order
+    expect(failedMessageOf("msg:0,success:true,log:x msg:3,success:false,log:\nmsg:1,success:false,log:")).toBe(1);
+    expect(failedMessageOf("msg:0,success:true,log:\nmsg:5,success:false,log:\nmsg:1,success:false,log:")).toBe(1);
+  });
+
+  it("is null when no message ran", () => {
+    expect(failedMessageOf("--= Error =--\nData: std.InsufficientFundsError{}")).toBeNull();
+    expect(failedMessageOf("")).toBeNull();
+    expect(mapChainError("/std.InsufficientFundsError", "insufficient funds to pay for fees").failedMsg).toBeNull();
   });
 });

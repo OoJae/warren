@@ -47,6 +47,20 @@ describe("LineView renders hostile text as text", () => {
     expect(typing.container.querySelector(".narr")?.textContent).toBe("bob");
   });
 
+  it("labels a ghost trial's lines, the echo with its count", () => {
+    const world: Line = { id: 20, lane: "world", kind: "prose", text: "The Warden looks up.", trial: true };
+    const echo: Line = { id: 21, lane: "client", kind: "echo", text: "talk to warden", trial: true, receipt: "trial · simulated · not saved · 1 of 20" };
+    const saved: Line = { id: 22, lane: "world", kind: "prose", text: "The Warden looks up." };
+    const { container } = render(<ul>{[world, echo, saved].map((l) => <LineView key={l.id} line={l} onAct={() => undefined} reveal={null} />)}</ul>);
+    const [w, e, s] = [...container.querySelectorAll("li")];
+    expect(w.className).toContain("ln-trial");
+    expect(w.querySelector(".trial-tag")?.textContent).toBe("trial · not saved");
+    expect(e.className).toContain("ln-trial");
+    expect(e.querySelector(".receipt")?.textContent).toBe("trial · simulated · not saved · 1 of 20");
+    expect(s.className).not.toContain("ln-trial");
+    expect(s.querySelector(".trial-tag")).toBeNull();
+  });
+
   it("turns only RoomJSON-built tokens into controls", () => {
     const onAct = vi.fn();
     const lines = lookLines(room("commons"), null).map((l, i) => ({ ...l, id: i }));

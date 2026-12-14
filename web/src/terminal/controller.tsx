@@ -8,7 +8,7 @@ import { useLocation } from "wouter";
 import { type TxOutcome, WarrenTxError, callMessage, gnot } from "@warren/session-signer/core";
 import { network } from "../config/networks.ts";
 import { type GhostResult, ghost, playHint } from "../command/ghost.ts";
-import { parse } from "../command/grammar.ts";
+import { type Cmd, parse } from "../command/grammar.ts";
 import { classifyOutput } from "../command/classify.ts";
 import { dropHeard, newEntries } from "../command/heard.ts";
 import { actorOf, heardText, logLine, lookLines, movesOf } from "../command/look.ts";
@@ -29,6 +29,7 @@ import { isExitName, nameProblem } from "../world/validate.ts";
 import { type ErrorContext, errorLines } from "./errors.ts";
 import { secretProblem } from "./secrets.ts";
 import { useTerminal } from "./store.ts";
+import { wantsTrial } from "./trial.ts";
 import { ask } from "../ui/ask.tsx";
 import type { Act, LineInit } from "./types.ts";
 
@@ -325,6 +326,34 @@ export function CommandProvider(props: { slug: string; children: ReactNode }): R
     }
   }, [append, update, fx, qc, slug, navigate, directory, fresh, settings.receipts, playerQ.data, errorCtx, follow]);
 
+  /** RoomJSON by slug or path, from the cache when fresh: the trial guest's walking and the rooms it ends up in. */
+  const roomOf = useCallback((ref: string): Promise<Room | null> => qc.query({ queryKey: keys.room(ref), queryFn: () => reads.room(ref), staleTime: 30_000 }), [qc]);
+
+  /**
+   * A ghost's command tried as the network's trial account in a simulation
+   * (./trialRun.ts, loaded now). `today` is what the ghost got before there
+   * was a trial, and what it gets whenever the trial cannot answer.
+   */
+  const trialCommand = useCallback((line: string, cmd: Cmd, echoId: number, today: readonly LineInit[]): void => {
+    const here = roomRef.current;
+    if (!here || spawnPath === null) {
+      append(fresh(today));
+      return;
+    }
+    void import("./trialRun.ts").then((m) => m.runTrial({
+      line, cmd, echoId, today, here, spawnPath, append, update, fresh, fx, room: roomOf,
+      queue: queue.current, heard: heardShown.current,
+      current: () => roomRef.current,
+      follow: (next) => {
+        suppressLook.current = next.slug;
+        navigate(roomRoute(next.slug));
+      },
+    })).catch(() => {
+      update(echoId, { pending: false });
+      append(fresh(today));
+    });
+  }, [append, update, fresh, fx, spawnPath, roomOf, navigate]);
+
   const run = useCallback((typed: string): void => {
     touch();
     useTerminal.getState().settle();
@@ -388,6 +417,11 @@ export function CommandProvider(props: { slug: string; children: ReactNode }): R
     }
     const r = ghost(cmd, { room, net: network, players: world?.players ?? null, directory, spawnPath, spawnSlug });
     if (r.kind === "lines") {
+      // with a trial account on this network, what a ghost cannot do is tried in a simulation instead
+      if (network.trialAddress !== null && st.status === "ghost" && echoId !== undefined && (room.listed || room.path === spawnPath) && wantsTrial(cmd, r.lines, room.path)) {
+        trialCommand(line, cmd, echoId, r.lines);
+        return;
+      }
       append(fresh(r.lines));
       if (r.lines.some((l) => l.kind === "refusal")) fx.refuse();
     } else if (r.kind === "go") {
@@ -395,7 +429,7 @@ export function CommandProvider(props: { slug: string; children: ReactNode }): R
     } else {
       clientCommand(r.command);
     }
-  }, [append, update, self, room, world, directory, spawnPath, spawnSlug, clientCommand, playCommand, goTo, fresh, fx]);
+  }, [append, update, self, room, world, directory, spawnPath, spawnSlug, clientCommand, playCommand, trialCommand, goTo, fresh, fx]);
 
   const act = useCallback((a: Act): void => {
     // an exit is walked as "go <exit>": a bare exit name could be any command ("clear", "say", "tip")

@@ -92,3 +92,26 @@ export function pubKeyFromBase64(b64: string): Uint8Array {
   return Uint8Array.from(raw);
 }
 
+
+const ANY_PREFIX = Uint8Array.from([0x0a, 0x13, ...new TextEncoder().encode("/tm.PubKeySecp256k1"), 0x12, 0x23, 0x0a, 0x21]);
+
+/**
+ * The raw 33-byte public key from gnokey's bech32 form (`gpub1…`, as
+ * `gnokey list` prints it): an amino Any of /tm.PubKeySecp256k1. Throws a
+ * RangeError for anything else.
+ */
+export function pubKeyFromBech32(s: string): Uint8Array {
+  let words: number[];
+  try {
+    const d = bech32.decode(s as `${string}1${string}`, 200);
+    if (d.prefix !== "gpub") throw new RangeError("not a gpub key");
+    words = d.words;
+  } catch {
+    throw new RangeError("not a bech32 gpub public key");
+  }
+  const bytes = bech32.fromWords(words);
+  if (bytes.length !== ANY_PREFIX.length + 33 || ANY_PREFIX.some((b, i) => bytes[i] !== b)) throw new RangeError("not a secp256k1 gpub key");
+  const raw = Uint8Array.from(bytes.slice(ANY_PREFIX.length));
+  if (!secp256k1.utils.isValidPublicKey(raw, true)) throw new RangeError("not a compressed secp256k1 public key");
+  return raw;
+}

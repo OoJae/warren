@@ -164,6 +164,7 @@ non-realm path, a coin string that is not `""` or `<n><denom>`) and
 | `keyFromPrivate(priv): KeyPair` | |
 | `addressFromPubKey(pub33, prefix = "g")`, `isAddress(s)` | tm2 addresses: bech32 of RIPEMD160(SHA256(pub)) |
 | `pubKeyFromBase64(b64)` | raw 33 bytes, or the `0a 21`-prefixed proto form |
+| `pubKeyFromBech32(gpub)` | the raw 33 bytes of gnokey's `gpub1…` form (`gnokey list`) |
 
 `KeyPair` is `{ priv: Uint8Array; pub: Uint8Array; address: string }`.
 
@@ -219,7 +220,8 @@ interface SessionSigner {
   not](#adena-verified-and-not).
 - `simulateUnsigned(rpc, msgs, pubKeyB64, { gasWanted? })`: simulate for an
   account known only by its public key (a cost preview before the wallet
-  approves anything).
+  approves anything). Its `Simulation` carries each message's reply text in
+  `returns`; a refusal's `failedMsg` names the message that failed.
 - `SignerOptions`: `memo` (default `""`), `priceTtlMs` (gas price cache,
   default 10 min), `pollMs`/`waitMs` (lookup after a lost answer, default 2 s
   for 30 s), `maxFeeUgnot` (the fee ceiling above).
@@ -257,7 +259,7 @@ is a small JSON-RPC client over `fetch` (no axios, no websocket):
 | `account(address)` | number, sequence, ugnot, public key; `null` if the account does not exist |
 | `session(master, session)`, `sessions(master)` | `SessionInfo`; `null`/`[]` if none |
 | `gasPrice()` | `{ gas, amount }` |
-| `simulate(txBytes)` | `.app/simulate`: gas used, events, storage deposits |
+| `simulate(txBytes)` | `.app/simulate`: gas used, events, storage deposits, and `returns`, each message's reply text in order |
 | `broadcastCommit(txBytes)` | `broadcast_tx_commit` |
 | `txByHash(hash)` | a committed tx by base64 or hex hash; `null` while unknown |
 | `abciQuery(path, data?)` | any ABCI query (`vm/qeval`, `vm/qrender`, …) |
@@ -293,8 +295,13 @@ browser profile) throws `VaultError`.
 `WarrenTxError` has `code`, a plain-English `message`, an `action` the UI can
 offer, `detail` (raw `@type` and up to 300 log characters, for a *details*
 disclosure) and, where they apply, `worldText`, `ugnot`, `bytes`, `hash`,
-`height`. `mapChainError(type, log)` and `mapAdenaFailure(response)` are
-exported for code that talks to the chain or Adena itself.
+`height`. `failedMsg` says which message of a multi-message transaction
+failed (counted from 0), read from the whole log before `detail` clips it:
+`failedMessageOf(log)` takes only entries that start a line in order, so a
+room's panic text cannot move it. It is null when the transaction failed
+before any message ran. `mapChainError(type, log)` and
+`mapAdenaFailure(response)` are exported for code that talks to the chain or
+Adena itself.
 
 | `code` | When | `action` |
 |---|---|---|

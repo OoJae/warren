@@ -16,6 +16,8 @@ import { AdenaWallet } from "./adena.ts";
 import { BurnerWallet } from "./burner.ts";
 
 export { BURNER_READY_UGNOT } from "./burner.ts";
+// The ghost trial rides in this chunk: it needs the same chain libraries, and only once a ghost tries a command.
+export { TRIAL_MAX_COMMANDS, TrialUnavailable, pageTrial, type Trial, type TrialAnswer, type TrialRoom } from "./trial.ts";
 import { createSessionManager, joinMessage } from "./session.ts";
 
 let shared: { rpc: Rpc; vault: Promise<Vault> } | null = null;

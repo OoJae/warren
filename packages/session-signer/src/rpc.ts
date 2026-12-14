@@ -33,7 +33,11 @@ export interface Rpc {
   /** ABCI query; ABCI errors throw a mapped WarrenTxError, `data` is empty when the node returns none. */
   abciQuery(path: string, data?: Uint8Array): Promise<{ data: Uint8Array; height: number }>;
   status(): Promise<ChainStatus>;
-  /** Runs a tx through `.app/simulate` (nothing is committed). A refusal throws a mapped WarrenTxError. */
+  /**
+   * Runs a tx through `.app/simulate` (nothing is committed): gas, events,
+   * deposits and each message's reply text (`returns`). A refusal throws a
+   * mapped WarrenTxError whose `failedMsg` says which message failed.
+   */
   simulate(txBytes: Uint8Array): Promise<Simulation>;
   /** `broadcast_tx_commit`. A refusal throws a mapped WarrenTxError (with `hash`/`height` if it landed). */
   broadcastCommit(txBytes: Uint8Array): Promise<TxOutcome>;
@@ -91,9 +95,13 @@ function abciFailure(base: Json): WarrenTxError | null {
 
 function returnsOf(dataB64: unknown): string[] {
   const s = strOf(dataB64);
-  if (s === "") return [];
+  return s === "" ? [] : returnsOfBytes(fromBase64(s));
+}
+
+function returnsOfBytes(data: Uint8Array): string[] {
+  if (data.length === 0) return [];
   try {
-    return parseGnoResults(fromBase64(s));
+    return parseGnoResults(data);
   } catch (e) {
     // A call whose results are not strings still succeeded; its returns are just not text.
     if (e instanceof ResultParseError) return [];
@@ -261,7 +269,7 @@ export function createRpc(url: string, opts: RpcOptions = {}): Rpc {
         throw mapChainError(rb.error.type_url, text !== "" && !rb.log.includes(text) ? `${rb.log}\n${text}` : rb.log);
       }
       const events = decodeSimulatedEvents(rb?.events ?? []);
-      return { gasUsed: res.gas_used, events, depositUgnot: depositOf(events) };
+      return { gasUsed: res.gas_used, events, depositUgnot: depositOf(events), returns: returnsOfBytes(rb?.data ?? new Uint8Array()) };
     },
 
     async broadcastCommit(txBytes) {

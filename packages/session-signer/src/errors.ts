@@ -32,6 +32,8 @@ export interface TxErrorInit {
   readonly height?: number;
   /** unconfirmed: the hash of a tx that left this page and may still land (never resend it blindly). */
   readonly sentHash?: string;
+  /** Which message of the tx failed, counted from 0 (the log's "msg:N,success:false"). */
+  readonly failedMsg?: number;
 }
 
 export class WarrenTxError extends Error {
@@ -45,6 +47,12 @@ export class WarrenTxError extends Error {
   readonly hash: string | null;
   readonly height: number | null;
   readonly sentHash: string | null;
+  /**
+   * Which message of the tx failed, counted from 0, read from the whole log
+   * before `detail` clips it; null when the tx failed before its messages ran
+   * (the ante handler: fees, signatures, sessions) or the log does not say.
+   */
+  readonly failedMsg: number | null;
 
   constructor(init: TxErrorInit) {
     super(init.message);
@@ -57,6 +65,7 @@ export class WarrenTxError extends Error {
     this.hash = init.hash ?? null;
     this.height = init.height ?? null;
     this.sentHash = init.sentHash ?? null;
+    this.failedMsg = init.failedMsg ?? null;
   }
 
   /** The same error, marked as from a tx that landed in block `height` and failed there. */
@@ -67,6 +76,7 @@ export class WarrenTxError extends Error {
       ...(this.worldText !== null ? { worldText: this.worldText } : {}),
       ...(this.bytes !== null ? { bytes: this.bytes } : {}),
       ...(this.ugnot !== null ? { ugnot: this.ugnot } : {}),
+      ...(this.failedMsg !== null ? { failedMsg: this.failedMsg } : {}),
     });
   }
 }
@@ -135,8 +145,39 @@ function clip(s: string, n: number): string {
   return s.length > n ? s.slice(0, n - 1) + "…" : s;
 }
 
+/**
+ * A failed tx's log names each message it ran, in order, one per line:
+ * "msg:0,success:true,log:…\nmsg:1,success:true,…\nmsg:N,success:false,log:<the error>"
+ * (tm2 baseapp.runMsgs, captured on gnodev v1.8.1). Only an entry that
+ * starts a line and carries the next expected number counts, so a room's
+ * panic text, which follows the real failing entry, cannot move the answer.
+ * Null when no message ran (the ante handler refused the tx).
+ */
+export function failedMessageOf(log: string): number | null {
+  let want = 0;
+  for (const m of log.matchAll(/(?:^|\n)msg:(\d{1,6}),success:(true|false),log:/gu)) {
+    if (Number(m[1]) !== want) continue;
+    if (m[2] === "false") return want;
+    want++;
+  }
+  return null;
+}
+
 /** Map a chain failure (`ResponseBase.Error` @type and `Log`) to a WarrenTxError. */
 export function mapChainError(type: string | null | undefined, log: string): WarrenTxError {
+  const e = mapFailure(type, log);
+  const at = failedMessageOf(log);
+  if (at === null) return e;
+  return new WarrenTxError({
+    code: e.code, message: e.message, detail: e.detail, failedMsg: at,
+    ...(e.action ? { action: e.action } : {}),
+    ...(e.worldText !== null ? { worldText: e.worldText } : {}),
+    ...(e.bytes !== null ? { bytes: e.bytes } : {}),
+    ...(e.ugnot !== null ? { ugnot: e.ugnot } : {}),
+  });
+}
+
+function mapFailure(type: string | null | undefined, log: string): WarrenTxError {
   const t = type ?? "";
   const detail = clip(`${t} ${log}`.trim(), 300);
   const has = (s: string): boolean => log.includes(s);

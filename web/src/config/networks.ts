@@ -22,6 +22,18 @@ export interface Network {
   readonly worldPath: typeof WORLD_PATH;
   /** burner (play without a wallet) allowed */
   readonly instantPlay: boolean;
+  /**
+   * The ghost trial's account (VITE_WARREN_TRIAL_ADDRESS): a plain funded
+   * account that never signs and never joins, as which a ghost's commands are
+   * simulated (src/play/trial.ts). null turns the trial off.
+   */
+  readonly trialAddress: string | null;
+  /**
+   * Its public key (VITE_WARREN_TRIAL_PUBKEY: base64 of the 33 bytes, or
+   * gnokey's gpub1…). Needed only while the chain has none for the account,
+   * which is until it has signed something.
+   */
+  readonly trialPubKey: string | null;
 }
 
 export const ONYX: Network = {
@@ -36,6 +48,8 @@ export const ONYX: Network = {
   gpasUrl: "https://gpas.onyx.testnets.gno.land",
   worldPath: WORLD_PATH,
   instantPlay: true,
+  trialAddress: null,
+  trialPubKey: null,
 };
 
 /** gno.land itself: real GNOT, so no burners (a throwaway key is for free testnet GNOT only). */
@@ -51,6 +65,8 @@ export const MAINNET: Network = {
   gpasUrl: "https://gpas.gno.land",
   worldPath: WORLD_PATH,
   instantPlay: false,
+  trialAddress: null,
+  trialPubKey: null,
 };
 
 export const LOCAL: Network = {
@@ -65,20 +81,33 @@ export const LOCAL: Network = {
   gpasUrl: null,
   worldPath: WORLD_PATH,
   instantPlay: true,
+  trialAddress: null,
+  trialPubKey: null,
 };
+
+/** VITE_WARREN_TRIAL_ADDRESS when it is a well-formed address, else null (the trial is off). */
+export function trialAddressOf(v: string | undefined): string | null {
+  return v !== undefined && /^g1[02-9ac-hj-np-z]{38}$/u.test(v) ? v : null;
+}
 
 function pick(): Network {
   const env = import.meta.env;
-  let key: NetworkKey = env.VITE_WARREN_NETWORK ?? (env.DEV ? "local" : "onyx");
+  const built: NetworkKey = env.VITE_WARREN_NETWORK ?? (env.DEV ? "local" : "onyx");
+  let key = built;
   if (env.DEV && typeof location !== "undefined") {
     const q = new URLSearchParams(location.search).get("net");
     if (q === "local" || q === "onyx" || q === "mainnet") key = q;
   }
   const base = key === "local" ? LOCAL : key === "mainnet" ? MAINNET : ONYX;
+  // The trial account belongs to the build's network (a dev page switched with ?net= has none). A malformed
+  // address turns the trial off; the trial checks the public key against it before its first command.
+  const trialAddress = key === built ? trialAddressOf(env.VITE_WARREN_TRIAL_ADDRESS) : null;
   return {
     ...base,
     rpcUrl: env.VITE_RPC_URL ?? base.rpcUrl,
     gnowebUrl: env.VITE_GNOWEB_URL ?? base.gnowebUrl,
+    trialAddress,
+    trialPubKey: trialAddress === null ? null : (env.VITE_WARREN_TRIAL_PUBKEY ?? null),
   };
 }
 
