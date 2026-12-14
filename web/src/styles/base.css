@@ -162,6 +162,7 @@ b {
 .net-code {
   color: var(--parch);
   text-transform: none;
+  white-space: nowrap;
 }
 
 .counts {
