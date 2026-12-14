@@ -10,16 +10,18 @@
 // Replies to people (greetings, answers) and the resident's own initiative
 // (looking, lighting lamps, walking) draw on separate pools (limits.ts):
 // the check comes after the room is read, so a newcomer is greeted and a
-// question answered at any hour, from the share kept for them.
+// question answered at any hour, from the share kept for them. A pool that
+// cannot pay holds only its own kind of command: an errand of its own that
+// must wait never holds up a reply.
 
 import { WarrenTxError, cleanChainText, gnot } from "@warren/session-signer";
 
 import type { Brain } from "./brain/types.ts";
-import { OverBudget, stopOf, type Budget, type Receipt, type Sender, type StopError, type StopReason } from "./chain/sender.ts";
+import { OverBudget, paidFee, stopOf, type Budget, type Receipt, type Sender, type StopError, type StopReason } from "./chain/sender.ts";
 import type { PlayerView, RoomView, WorldReader } from "./chain/world.ts";
 import { clipText, cleanText, validateCommand } from "./command.ts";
 import { declarationMismatch, type RunLimits } from "./config.ts";
-import { echoOf, type EchoSources } from "./echo.ts";
+import { echoOf, wordsOf, type EchoSources } from "./echo.ts";
 import { calledModel, counted, nextDelayMs, paceWaitMs, poolLeft, today, type Pool } from "./limits.ts";
 import { names, noteReplies, observer, type Memory, type Observation } from "./observe.ts";
 import { travelogueMarkdown, type Counters, type Store } from "./store.ts";
@@ -59,6 +61,28 @@ export interface LoopDeps {
   readonly maxRuntimeMs?: number;
   /** Stop after this many ticks (tests). */
   readonly maxTicks?: number;
+}
+
+/**
+ * Exit codes: 0 done or stopped on request, 10 session expired, 11 spend
+ * limit, 12 session missing, 13 not joined, not declared, or declared as
+ * another brain, 14 the model cannot be used, 15 not in its pinned room,
+ * 16 five failed commands in a row, 17 the world moved to a successor,
+ * 1 other. 10 to 17 need the operator: restarting would not change them.
+ */
+export function exitCode(reason: EndReason): number {
+  switch (reason) {
+    case "done": case "aborted": case "runtime": return 0;
+    case "session-expired": return 10;
+    case "spend-limit": return 11;
+    case "session-missing": return 12;
+    case "not-declared": case "not-joined": case "label-mismatch": return 13;
+    case "model-unavailable": return 14;
+    case "off-pin": return 15;
+    case "failures": return 16;
+    case "world-moved": return 17;
+    default: return 1;
+  }
 }
 
 /** Consecutive failed commands after which the resident stops rather than keep paying fees. */
@@ -176,21 +200,45 @@ function addNote(mem: Memory, slug: string, note: string): void {
   mem.rooms[slug] = { ...room, notes: [...room.notes, n].slice(-MAX_NOTES) };
 }
 
-/** What the echo guard compares a command with: the room's untrusted lines against the resident's own material. */
+/**
+ * The world's own quotes of the resident's earlier lines, as words: "You say:
+ * <text>" for a say, "<name> <text>." for an emote. Only the world writes a
+ * reply line in these shapes (a line someone else said is "bob says: ...").
+ */
+function ownQuotes(obs: Observation, room: RoomView, me: string): Set<string> {
+  const lines = [
+    ...obs.history.map((h) => /^(say|emote) (.*)$/su.exec(h.command)).filter((m) => m !== null).map((m) => ({ verb: m[1] ?? "", text: m[2] ?? "" })),
+    ...room.log.filter((e) => e.name === me && (e.kind === "say" || e.kind === "emote")).map((e) => ({ verb: e.kind, text: e.text })),
+  ];
+  return new Set(lines.map((l) => wordsOf(l.verb === "say" ? `You say: ${l.text}` : `${me} ${l.text}`).join(" ")));
+}
+
+/** A world reply without the lines that only quote the resident's own earlier lines. */
+function withoutOwnQuotes(reply: string, quotes: ReadonlySet<string>): string {
+  return reply.split("\n").filter((line) => !quotes.has(wordsOf(line).join(" "))).join("\n");
+}
+
+/**
+ * What the echo guard compares a command with: the room's untrusted lines
+ * against the resident's own material. Its own earlier lines are not its own
+ * material: they may carry two words of a player's line each, and counting
+ * them as its own would let a model grow a player's line two words a turn.
+ * The world's replies quote them back ("You say: ..."), so those quotes are
+ * left out of the untrusted text instead; a player's own line is never cut.
+ */
 export function echoSources(obs: Observation, room: RoomView, me: string, ownPhrases: readonly string[]): EchoSources {
+  const quotes = ownQuotes(obs, room, me);
   return {
     untrusted: [
       ...room.log.filter((e) => e.name !== me).map((e) => e.text),
       ...obs.events.map((e) => e.text),
-      obs.lastReply,
-      ...obs.history.map((h) => h.reply),
+      withoutOwnQuotes(obs.lastReply, quotes),
+      ...obs.history.map((h) => withoutOwnQuotes(h.reply, quotes)),
     ],
     trusted: [
       obs.room.title, obs.room.blurb, obs.room.verbs.join(" "), ...obs.room.floor,
       ...obs.room.exits.map((e) => `${e.dir} ${e.title}`), ...obs.routes.map((r) => r.title), ...obs.map.map((m) => m.title),
       ...ownPhrases,
-      // Its own earlier lines (each passed this guard when it was sent): world replies quote them back.
-      ...obs.history.map((h) => h.command), ...room.log.filter((e) => e.name === me).map((e) => e.text),
     ],
     names: [me, ...obs.room.here.map((p) => p.name), ...obs.events.map((e) => e.name), ...obs.newcomers, ...obs.questions.map((q) => q.name)],
   };
@@ -205,6 +253,18 @@ export async function runResident(d: LoopDeps): Promise<RunResult> {
   if ("stop" in first) {
     d.log(`not starting (${first.stop.reason}): ${first.stop.message}`);
     return first.stop;
+  }
+  // A model brain checks once that its credentials and model work: a run that
+  // cannot call its model stops now, not when the first person arrives.
+  if (d.brain.check) {
+    const f = await d.brain.check(d.signal);
+    if (f?.kind === "fatal") {
+      const message = `the model cannot be used: ${f.reason}`;
+      d.log(`not starting (model-unavailable): ${message}`);
+      await d.store.journal({ kind: "stop", reason: "model-unavailable", message, actions: 0 });
+      return { reason: "model-unavailable", message, actions: 0 };
+    }
+    if (f) d.log(`could not check the model before starting (${f.kind}): ${f.reason}; starting anyway`);
   }
 
   const mem = await d.store.loadMemory();
@@ -224,6 +284,10 @@ export async function runResident(d: LoopDeps): Promise<RunResult> {
   let readFailures = 0;
   let readNotedAt = Number.NEGATIVE_INFINITY;
   let holdNoted = "";
+  // A pool that cannot pay for what it was asked holds its own kind of command until then;
+  // nextAt (the pause after a command) holds everything.
+  const heldUntil: Record<Pool, number> = { reply: 0, own: 0 };
+  const deferredNoted = new Map<string, number>();
   let lastStatusAt = started;
   const warned = new Set<string>();
   const aborted = (): boolean => d.signal?.aborted === true;
@@ -338,8 +402,13 @@ export async function runResident(d: LoopDeps): Promise<RunResult> {
       await readFailed("the room", e);
       continue;
     }
-    const { obs, room } = seen;
+    const { obs, room, deferred } = seen;
     here = obs.room.slug;
+    for (const who of deferred) {
+      if (d.now() - (deferredNoted.get(who) ?? Number.NEGATIVE_INFINITY) < 3600_000) continue;
+      deferredNoted.set(who, d.now());
+      d.log(`${who} has had ${String(d.limits.repliesPerPlayerHour)} replies in the last hour: their questions wait until they are under that`);
+    }
     if (d.pin !== undefined && here !== d.pin) return finish("off-pin", `${d.name} is in ${here}, not ${d.pin}; pinned, it never walks back on its own.`);
     if (obs.triggers.length === 0) {
       await d.sleep(pollMs);
@@ -351,8 +420,8 @@ export async function runResident(d: LoopDeps): Promise<RunResult> {
     const forPeople = obs.triggers.includes("question") || obs.triggers.includes("newcomer");
     const pool: Pool = forPeople ? "reply" : "own";
     const free = poolLeft(counters, d.limits, pool, d.now());
-    if (free.actions < 1 || free.spendUgnot < expected(pool) || (metered && free.calls < 1)) {
-      const until = d.now() + paceWaitMs(counters, d.limits, pool, d.now(), expected(pool), metered);
+    if (free.actions < 1 || free.spendUgnot < expected(pool) || (metered && free.calls < 1) || d.now() < heldUntil[pool]) {
+      const until = Math.max(d.now() + paceWaitMs(counters, d.limits, pool, d.now(), expected(pool), metered), heldUntil[pool]);
       const key = `${pool}|${String(until)}`;
       if (holdNoted !== key) {
         holdNoted = key;
@@ -434,17 +503,24 @@ export async function runResident(d: LoopDeps): Promise<RunResult> {
     // Which pool pays. A say or emote that names someone who asked or just
     // arrived is a reply to them; so is a say made when people called for
     // this decision (a model may greet without a name): then it answers all
-    // of them. Anything else (a look, a walk, lighting a lamp) is its own.
+    // of them. Pinned, the resident has no errands of its own: whatever it
+    // does when people call (a look, an examine, a wave) is part of replying,
+    // and counts as a reply to them. Roaming, anything else (a look, a walk,
+    // lighting a lamp) is its own.
     const people = [...new Set([...obs.questions.map((q) => q.name), ...obs.newcomers])];
     const named = speaks ? people.filter((n) => names(verdict.text, n)) : [];
-    const payer: Pool = named.length > 0 || (forPeople && verdict.verb === "say") ? "reply" : "own";
+    const payer: Pool = named.length > 0 || (forPeople && (verdict.verb === "say" || d.pin !== undefined)) ? "reply" : "own";
     const to = payer === "reply" ? (named.length > 0 ? named : people) : [];
     const room4 = poolLeft(counters, d.limits, payer, d.now());
     if (room4.actions < 1 || room4.spendUgnot <= 0n) {
-      if (payer === "own") await settle(); // the brain chose its own errand over the people waiting: let it go
-      nextAt = d.now() + Math.max(1000, paceWaitMs(counters, d.limits, payer, d.now(), expected(payer)));
-      await d.store.journal({ kind: "paced", pool: payer, room: here, command: verdict.command, until: new Date(nextAt).toISOString() });
-      d.log(`${here}> ${verdict.command}  -- not sent: the ${payer === "reply" ? "replies'" : "own"} share is used for now (until ${hhmm(nextAt)})`);
+      const until = d.now() + Math.max(1000, paceWaitMs(counters, d.limits, payer, d.now(), expected(payer)));
+      heldUntil[payer] = until;
+      // The brain chose its own errand over the people waiting: let it go. It holds up
+      // no reply: the next people who call are offered to the brain again.
+      if (payer === "own") await settle();
+      await d.store.journal({ kind: "paced", pool: payer, room: here, command: verdict.command, until: new Date(until).toISOString() });
+      d.log(`${here}> ${verdict.command}  -- not sent: the ${payer === "reply" ? "replies'" : "own"} share is used for now (room at ${hhmm(until)})`);
+      await d.sleep(pollMs);
       continue;
     }
 
@@ -453,10 +529,13 @@ export async function runResident(d: LoopDeps): Promise<RunResult> {
       receipt = await d.sender.act(verdict.command, { maxSpendUgnot: room4.spendUgnot });
     } catch (e) {
       if (e instanceof OverBudget) {
-        // Nothing was signed. Not dealt with yet: offered again once the pool can pay for it.
-        nextAt = d.now() + Math.max(1000, paceWaitMs(counters, d.limits, payer, d.now(), e.needUgnot));
-        await d.store.journal({ kind: "paced", pool: payer, room: here, command: verdict.command, needUgnot: e.needUgnot, ceilingUgnot: e.ceilingUgnot, until: new Date(nextAt).toISOString() });
-        d.log(`${here}> ${verdict.command}  -- not sent: ${e.message} (again at ${hhmm(nextAt)})`);
+        // Nothing was signed. Not dealt with yet: offered again once the pool can pay for
+        // it. Only that pool waits: the other may still act meanwhile.
+        const until = d.now() + Math.max(1000, paceWaitMs(counters, d.limits, payer, d.now(), e.needUgnot));
+        heldUntil[payer] = until;
+        await d.store.journal({ kind: "paced", pool: payer, room: here, command: verdict.command, needUgnot: e.needUgnot, ceilingUgnot: e.ceilingUgnot, until: new Date(until).toISOString() });
+        d.log(`${here}> ${verdict.command}  -- not sent: ${e.message} (again at ${hhmm(until)})`);
+        await d.sleep(pollMs);
         continue;
       }
       await settle();
@@ -476,7 +555,8 @@ export async function runResident(d: LoopDeps): Promise<RunResult> {
       }
       const message = e instanceof Error ? e.message : String(e);
       const code = e instanceof WarrenTxError ? e.code : "error";
-      if (e instanceof WarrenTxError && e.hash !== null) counters = counted(counters, 0n, payer);
+      // A transaction that failed inside a block still paid its fee.
+      if (e instanceof WarrenTxError && e.hash !== null) counters = counted(counters, paidFee(e), payer);
       await d.store.saveCounters(counters);
       ob.record(mem, here, verdict.command, `(not done: ${message})`);
       await d.store.journal({

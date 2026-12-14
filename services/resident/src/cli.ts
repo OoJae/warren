@@ -10,7 +10,7 @@ import { createRpc, gnot, type Rpc } from "@warren/session-signer";
 
 import Anthropic from "@anthropic-ai/sdk";
 
-import { claudeBrain, sdkCreate } from "./brain/claude.ts";
+import { claudeBrain, sdkCreate, sdkLookup } from "./brain/claude.ts";
 import { scriptedBrain, stockPhrases } from "./brain/scripted.ts";
 import { personaOf, type Brain } from "./brain/types.ts";
 import { residentSender, stopOf } from "./chain/sender.ts";
@@ -21,7 +21,7 @@ import {
   type BrainKind, type Network, type RunLimits,
 } from "./config.ts";
 import { poolLeft, today } from "./limits.ts";
-import { runResident, span, type EndReason } from "./loop.ts";
+import { exitCode, runResident, span } from "./loop.ts";
 import { dataDirFor, defaultStatePath, pubKeyBech32, readState, sessionKeyOf, setMaster, type ResidentState } from "./state.ts";
 import { autoLocal, createState, operatorCommands, revokeCommand } from "./setup.ts";
 import { fileStore } from "./store.ts";
@@ -52,13 +52,17 @@ setup
 
 run
   --state PATH  --data DIR (default: next to the state file)   --brain scripted|claude (default $RESIDENT_BRAIN or scripted)
+  --model M     claude only: the model to call (default $RESIDENT_MODEL or ${DEFAULT_MODEL}); must be the model declared
   --pin SLUG    stay in that room ($RESIDENT_PIN; ${DEFAULT_PIN} is the spawn): greet newcomers, answer questions, never walk
   --min-interval S --max-interval S (default 30..60)   --poll S (15)   --wander-after S (480)   --daily-actions N (120)
   --status-every D   a status line this often (default 15m)
   --max-actions N  --max-runtime D (e.g. 10m)          stop after that many commands, or that long
 
+status takes --state, --brain, --model, --pin and --daily-actions as run does.
+
 Environment: ANTHROPIC_API_KEY (claude only), RESIDENT_MODEL, RESIDENT_EFFORT, RESIDENT_* limits (see README).
 Stop with Ctrl-C or SIGTERM: it finishes the step it is on, saves, prints a last status line and exits 0.
+Exit codes 10 to 17 need the operator (see README): a supervisor should not restart on them.
 `;
 
 function out(s = ""): void {
@@ -114,7 +118,9 @@ async function setup(args: string[]): Promise<number> {
     master: v.master ?? null, force: v.force,
   });
   out(`Wrote the session key to ${statePath} (mode 600). It holds the session key only; keep it out of any repository.`);
-  out(`It will be declared as kind "${state.kind}", model "${state.model}": run it with --brain ${brain}. The session lasts ${state.grant.expires}.`);
+  // The flags that run the brain declared: a model brain names its model, so the printed lines start the model declared.
+  const brainFlags = brain === "claude" ? `--brain claude --model ${state.model}` : "--brain scripted";
+  out(`It will be declared as kind "${state.kind}", model "${state.model}": run it with ${brainFlags}. The session lasts ${state.grant.expires}.`);
   out(`Session key address: ${state.session.address}`);
   out(`Session public key:  ${pubKeyBech32(key.pub)}`);
   out();
@@ -125,7 +131,7 @@ async function setup(args: string[]): Promise<number> {
     out(`granted the session (expires ${new Date(r.expiresAt * 1000).toISOString()}) and declared the resident, in tx ${r.hash}.`);
     out("That master key was not saved: on a real network the operator keeps their own.");
     out();
-    out(`Next: node services/resident/src/cli.ts run --state ${statePath} --brain ${brain} --pin ${DEFAULT_PIN}`);
+    out(`Next: node services/resident/src/cli.ts run --state ${statePath} ${brainFlags} --pin ${DEFAULT_PIN}`);
     return 0;
   }
   out(`Run these with your own master key (${v["key-name"]}), in this order:`);
@@ -138,8 +144,8 @@ async function setup(args: string[]): Promise<number> {
   out("# To stop the resident at once, revoke its session:");
   out(revokeCommand(state, v["key-name"]));
   out();
-  out(`Then check:  node services/resident/src/cli.ts status --state ${statePath} --brain ${brain}`);
-  out(`and start:   node services/resident/src/cli.ts run --state ${statePath} --brain ${brain} --pin ${DEFAULT_PIN}`);
+  out(`Then check:  node services/resident/src/cli.ts status --state ${statePath} ${brainFlags} --pin ${DEFAULT_PIN}`);
+  out(`and start:   node services/resident/src/cli.ts run --state ${statePath} ${brainFlags} --pin ${DEFAULT_PIN}`);
   return 0;
 }
 
@@ -167,12 +173,15 @@ function rpcFor(state: ResidentState, override: string | undefined): Rpc {
 }
 
 async function status(args: string[]): Promise<number> {
-  const { values: v } = parseArgs({ args, options: { state: { type: "string" }, rpc: { type: "string" }, data: { type: "string" }, brain: { type: "string" }, model: { type: "string" }, pin: { type: "string" } } });
+  const { values: v } = parseArgs({
+    args,
+    options: { state: { type: "string" }, rpc: { type: "string" }, data: { type: "string" }, brain: { type: "string" }, model: { type: "string" }, pin: { type: "string" }, "daily-actions": { type: "string" } },
+  });
   const path = statePathOf(v.state);
   const state = await readState(path);
   const key = sessionKeyOf(state);
   const brain = brainOf(v.brain);
-  const wanted = declarationFor(brain, brain === "claude" ? brainFromEnv(process.env).model : DEFAULT_MODEL);
+  const wanted = declarationFor(brain, modelOf(brain, v.model));
   const pin = v.pin ?? process.env["RESIDENT_PIN"];
   out(`state     ${path} (mode 600)`);
   out(`network   ${state.network} (${state.chainId}) ${v.rpc ?? state.rpc}`);
@@ -203,7 +212,7 @@ async function status(args: string[]): Promise<number> {
       if (!same) missing.push("DeclareResident with this session key");
       const mismatch = declarationMismatch(r, wanted);
       out(mismatch === null ? `label     matches --brain ${brain}` : `label     does NOT match --brain ${brain}: ${mismatch}; run would refuse`);
-      if (mismatch !== null) missing.push(`a declaration for --brain ${brain} (commands --brain ${brain})`);
+      if (mismatch !== null) missing.push(`a declaration for --brain ${brain} (commands --brain ${brain}${brain === "claude" ? ` --model ${wanted.model}` : ""})`);
     }
     if (pin !== undefined) {
       const there = player.slug === pin;
@@ -226,7 +235,7 @@ async function status(args: string[]): Promise<number> {
     missing.push(stop.reason === "session-missing" ? "session create" : stop.reason);
   }
   // Today's budget, from the resident's own counters (no keys in them).
-  const limits = runLimits(pin !== undefined, {});
+  const limits = runLimits(pin !== undefined, v["daily-actions"] !== undefined ? { dailyActions: Number(v["daily-actions"]) } : {});
   const counters = today(await fileStore(v.data ?? dataDirFor(path)).loadCounters(), Date.now());
   const r = poolLeft(counters, limits, "reply", Date.now());
   out(`today     ${counters.day}: ${String(counters.actions)} of ${String(limits.dailyActions)} commands, ${gnot(BigInt(counters.spentUgnot))} of ${gnot(limits.dailySpendUgnot)} GNOT spent; replies can use ${String(r.actions)} commands / ${gnot(r.spendUgnot)} GNOT now`);
@@ -239,24 +248,6 @@ function runLimits(pinned: boolean, flags: Partial<Record<"minIntervalSec" | "ma
   const env = limitsFromEnv(process.env);
   const reserve = pinned && (process.env["RESIDENT_REPLY_RESERVE"] ?? "") === "" ? PINNED_REPLY_RESERVE : env.replyReserve;
   return checkLimits({ ...env, ...flags, replyReserve: reserve });
-}
-
-/**
- * Exit codes: 0 done or stopped on request, 10 session expired, 11 spend
- * limit, 12 session missing, 13 not joined, not declared, or declared as
- * another brain, 14 the model cannot be used, 15 not in its pinned room, 1 other.
- */
-function exitCode(reason: EndReason): number {
-  switch (reason) {
-    case "done": case "aborted": case "runtime": return 0;
-    case "session-expired": return 10;
-    case "spend-limit": return 11;
-    case "session-missing": return 12;
-    case "not-declared": case "not-joined": case "label-mismatch": return 13;
-    case "model-unavailable": return 14;
-    case "off-pin": return 15;
-    default: return 1;
-  }
 }
 
 function abortableSleep(signal: AbortSignal): (ms: number) => Promise<void> {
@@ -279,7 +270,7 @@ async function run(args: string[]): Promise<number> {
   const { values: v } = parseArgs({
     args,
     options: {
-      state: { type: "string" }, data: { type: "string" }, rpc: { type: "string" }, brain: { type: "string" }, pin: { type: "string" },
+      state: { type: "string" }, data: { type: "string" }, rpc: { type: "string" }, brain: { type: "string" }, model: { type: "string" }, pin: { type: "string" },
       "min-interval": { type: "string" }, "max-interval": { type: "string" }, poll: { type: "string" }, "wander-after": { type: "string" },
       "daily-actions": { type: "string" }, "max-actions": { type: "string" }, "max-runtime": { type: "string" }, "status-every": { type: "string" },
     },
@@ -301,6 +292,7 @@ async function run(args: string[]): Promise<number> {
   const store = fileStore(v.data ?? dataDirFor(path));
   const persona = personaOf(state.name);
   const kind = brainOf(v.brain);
+  const model = modelOf(kind, v.model);
   let brain: Brain;
   if (kind === "scripted") {
     brain = scriptedBrain(persona);
@@ -312,7 +304,7 @@ async function run(args: string[]): Promise<number> {
       throw new Error(`--brain claude needs Anthropic credentials (ANTHROPIC_API_KEY, or ant auth login): ${e instanceof Error ? e.message : String(e)}`, { cause: e });
     }
     brain = claudeBrain({
-      create: sdkCreate(client), config: brainFromEnv(process.env), persona, ...(pin !== undefined ? { prompt: { pinned: pin } } : {}),
+      create: sdkCreate(client), lookup: sdkLookup(client), config: { ...brainFromEnv(process.env), model }, persona, ...(pin !== undefined ? { prompt: { pinned: pin } } : {}),
       onUsage: (u) => { void store.journal({ kind: "llm", ...u }); },
     });
   }

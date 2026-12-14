@@ -157,13 +157,17 @@ export function isQuestion(text: string, myName: string): boolean {
   return names(text, myName) || QUESTION.test(text.trim());
 }
 
-/** How many of the newest log lines in a row are the resident's own (say or emote). */
-export function ownStreak(log: readonly LogEntry[], me: string): number {
+/**
+ * How many of the newest log lines in a row are the resident's own (say or
+ * emote); with `sinceH`, only those said at or after that height (lines
+ * before it were said to someone who was not yet there).
+ */
+export function ownStreak(log: readonly LogEntry[], me: string, sinceH = Number.NEGATIVE_INFINITY): number {
   let n = 0;
   for (let i = log.length - 1; i >= 0; i--) {
     const e = log[i];
     if (!e || e.kind === "echo") continue; // the room's narration of the resident's own commands
-    if (e.name !== me) break;
+    if (e.name !== me || e.h < sinceH) break;
     if (e.kind === "say" || e.kind === "emote") n++;
   }
   return n;
@@ -222,6 +226,8 @@ export interface Seen {
   readonly obs: Observation;
   readonly player: PlayerView;
   readonly room: RoomView;
+  /** Players whose questions wait, unhandled, because they have had their replies for this hour. */
+  readonly deferred: readonly string[];
 }
 
 export interface Observer {
@@ -301,8 +307,9 @@ export function observer(d: ObserverDeps): Observer {
     return { firstVisit: old === undefined };
   }
 
-  async function newcomers(mem: Memory, room: RoomView, height: number): Promise<string[]> {
-    const out: string[] = [];
+  /** Players here who joined lately and have not been greeted, with the height they joined at. */
+  async function newcomers(mem: Memory, room: RoomView, height: number): Promise<{ name: string; joined: number }[]> {
+    const out: { name: string; joined: number }[] = [];
     let lookups = 0;
     for (const p of room.here) {
       if (p.agent || p.name === d.name || veterans.has(p.name)) continue;
@@ -310,7 +317,7 @@ export function observer(d: ObserverDeps): Observer {
       if (greeted !== undefined && d.now() - greeted < GREET_AGAIN_MS) continue;
       if (lookups++ >= 6) break;
       const view = await d.reader.player(p.name);
-      if (view && view.joined > 0 && height - view.joined <= d.limits.newcomerBlocks) out.push(p.name);
+      if (view && view.joined > 0 && height - view.joined <= d.limits.newcomerBlocks) out.push({ name: p.name, joined: view.joined });
       else veterans.add(p.name);
     }
     return out;
@@ -341,20 +348,28 @@ export function observer(d: ObserverDeps): Observer {
       const handled = new Set(mem.handled);
       const events: Event[] = [];
       const questions: { name: string; text: string }[] = [];
+      const deferred = new Set<string>();
       for (const e of room.log) {
         if (e.name === d.name || handled.has(keyOf(room.slug, e))) continue;
         if (startup && e.h < height - STARTUP_FRESH_BLOCKS) continue;
-        events.push({ h: e.h, name: e.kind === "echo" ? "" : e.name, kind: e.kind, text: e.text, agent: e.agent });
+        const ev: Event = { h: e.h, name: e.kind === "echo" ? "" : e.name, kind: e.kind, text: e.text, agent: e.agent };
         // Another AI resident is answered only when it names this one: two bots must not chat forever.
         if (e.kind === "say" && (e.agent ? names(e.text, d.name) : isQuestion(e.text, d.name))) {
-          if (!names(e.text, d.name) && (await forSomeoneElse(e.text, room))) continue;
+          if (!names(e.text, d.name) && (await forSomeoneElse(e.text, room))) {
+            events.push(ev);
+            continue;
+          }
           // One player cannot use up what is kept for everyone: past the hourly limit their
-          // questions are let go (handled, never answered later).
-          if (overLimit(e.name)) continue;
+          // questions wait, unhandled (not shown to a brain), until they are under it again.
+          if (overLimit(e.name)) {
+            deferred.add(e.name);
+            continue;
+          }
           questions.push({ name: e.name, text: e.text });
         }
+        events.push(ev);
       }
-      const fresh = (await newcomers(mem, room, height)).filter((n) => !overLimit(n));
+      const fresh = (await newcomers(mem, room, height)).filter((n) => !overLimit(n.name));
       const verbs = roomVerbs(room.verbs, room.handler && room.listed);
       const exits: ExitInfo[] = room.exits.map((e) => ({
         dir: e.dir, to: e.slug, title: known[e.slug]?.title ?? "", visited: mem.rooms[e.slug] !== undefined,
@@ -366,7 +381,11 @@ export function observer(d: ObserverDeps): Observer {
       const triggers: Trigger[] = [];
       if (startup && !pinned) triggers.push("startup");
       // Under the quiet rule questions and newcomers wait (unhandled) until someone else speaks.
-      const quiet = ownStreak(room.log, d.name) >= d.limits.maxConsecutiveSays;
+      // Arrivals are not in the room's log, so a newcomer who joined after the resident's
+      // last lines has not heard them: for them the streak starts again (each newcomer
+      // lifts it for at most maxConsecutiveSays lines).
+      const heardNothing = fresh.some((n) => ownStreak(room.log, d.name, n.joined) < d.limits.maxConsecutiveSays);
+      const quiet = ownStreak(room.log, d.name) >= d.limits.maxConsecutiveSays && !heardNothing;
       if (questions.length > 0 && !quiet) triggers.push("question");
       if (fresh.length > 0 && !quiet) triggers.push("newcomer");
       // Until its lamp is lit, a room offers a first visit (a brain busy answering keeps it for
@@ -385,7 +404,7 @@ export function observer(d: ObserverDeps): Observer {
         firstVisit,
         events,
         questions: questions.slice(-3),
-        newcomers: fresh,
+        newcomers: fresh.map((n) => n.name),
         lastReply,
         history: mem.history.slice(-5),
         map: Object.values(known).slice(-24).map((r) => ({ slug: r.slug, title: r.title, exits: r.exits.map((e) => `${e.dir}->${e.slug}`) })),
@@ -398,7 +417,7 @@ export function observer(d: ObserverDeps): Observer {
         ctx: pinned ? { exits: [], roomVerbs: [] } : { exits: exits.filter((e) => !e.blocked).map((e) => e.dir), roomVerbs: verbs },
         triggers,
       };
-      return { obs, player, room };
+      return { obs, player, room, deferred: [...deferred] };
     },
 
     consume(mem, obs, command, answered = []) {

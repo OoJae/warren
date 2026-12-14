@@ -3,11 +3,11 @@ import { WarrenTxError } from "@warren/session-signer";
 import { describe, expect, it } from "vitest";
 
 import { claudeBrain, type CreateFn } from "../src/brain/claude.ts";
-import { personaOf, type Brain } from "../src/brain/types.ts";
+import { personaOf, type Brain, type Decision } from "../src/brain/types.ts";
 import { StopError } from "../src/chain/sender.ts";
 import { DEFAULT_MODEL, SCRIPTED_DECLARATION, type BrainConfig } from "../src/config.ts";
 import { allowance, zeroCounters } from "../src/limits.ts";
-import { MAX_FAILURES, preflight, runResident, span } from "../src/loop.ts";
+import { MAX_FAILURES, exitCode, preflight, runResident, span } from "../src/loop.ts";
 import { HEIGHT, START, fixedBrain, harness, kinds } from "./harness.ts";
 import { MASTER, SESSION_KEY, message } from "./helpers.ts";
 
@@ -196,6 +196,44 @@ describe("the loop", () => {
     expect(s.sender.sent[1]?.at).toBeGreaterThanOrEqual(at);
   });
 
+  it("pinned in a quiet Commons, every newcomer is greeted, the third silent one too", async () => {
+    // Arrivals are not in the room's log: newcomers who say nothing never broke the streak,
+    // and after two greetings no one else was greeted until someone spoke.
+    const s = harness({ pin: "commons", limits: { replyReserve: 1 } });
+    s.sender.echoSays = true;
+    s.world.rooms["commons"] = { ...(s.world.rooms["commons"] ?? (() => { throw new Error("commons"); })()), here: [{ name: "wick", agent: true }] };
+    const deps = s.deps({ maxRuntimeMs: 3.5 * H });
+    let k = 0;
+    await runResident({
+      ...deps,
+      sleep: async (ms) => {
+        await deps.sleep(ms);
+        while (k < 3 && s.clock.now - START >= k * H) {
+          s.world.height += 10;
+          s.world.arrive("commons", ["judgea", "judgeb", "judgec"][k] ?? "", 2);
+          k++;
+        }
+      },
+    });
+    expect(s.sender.sent.map((x) => /Warren, (\w+)!/u.exec(x.command)?.[1])).toEqual(["judgea", "judgeb", "judgec"]);
+    expect(s.sender.sent[2]?.at).toBeLessThan(START + 2 * H + 5 * 60_000);
+  });
+
+  it("a newcomer lifts the quiet rule for two lines at most", async () => {
+    // Two questions wait under the quiet rule; a newcomer arrives. It may speak again, but only
+    // twice since the newcomer joined: the bound is per newcomer, not a way around the rule.
+    const s = harness({ pin: "commons", limits: { replyReserve: 1 } });
+    s.sender.echoSays = true;
+    s.world.say("commons", { name: "ada", text: "where can I go?" });
+    s.world.say("commons", { name: "dot", text: "how do I get to the library?" });
+    s.world.say("commons", { name: "wick", text: "the fountain is lovely", agent: true });
+    s.world.say("commons", { name: "wick", text: "hums", agent: true, kind: "emote" });
+    s.world.height += 5;
+    s.world.arrive("commons", "eve", 2);
+    await runResident(s.deps({ maxRuntimeMs: 30 * 60_000 }));
+    expect(s.sender.sent.map((x) => x.command.split(",")[0])).toEqual(["say ada", "say dot"]);
+  });
+
   it("stops after repeated failures, but a world refusal is not a failure", async () => {
     const s = harness({ limits: { wanderAfterSec: 0 } });
     s.sender.actError = () => new WarrenTxError({ code: "out-of-gas", message: "out of gas", hash: "h", height: 3 });
@@ -203,6 +241,8 @@ describe("the loop", () => {
     expect(r).toMatchObject({ reason: "failures", actions: 0 });
     expect(s.sender.sent).toHaveLength(MAX_FAILURES);
     expect(s.store.counters?.actions).toBe(MAX_FAILURES); // landed and failed: the fee was paid, so it counts
+    expect(s.store.counters?.spentUgnot).toBe(String(MAX_FAILURES * 7_000)); // and the fee counts against the day's GNOT
+    expect(exitCode(r.reason)).toBe(16); // the operator's to look at: a supervisor does not restart it
 
     const s2 = harness({ limits: { wanderAfterSec: 0 } });
     s2.sender.actError = () => new WarrenTxError({ code: "world-refusal", message: "no", worldText: "warren: no" });
@@ -322,6 +362,97 @@ describe("pacing in the loop: people first, at any hour", () => {
     expect(s2.sender.sent.map((x) => x.command.split(",")[0])).toEqual(["say ada"]);
   });
 
+  for (const first of ["look", "examine fountain", "help", "emote waves"]) {
+    it(`pinned, a model that answers '${first}' is replying: paid from the replies, and the next question is answered`, async () => {
+      // Pinned, the own share is zero: a command charged to it used to hold every reply until 00:00 UTC.
+      let n = 0;
+      const brain: Brain = {
+        name: DEFAULT_MODEL, kind: "claude", declaration: { kind: "llm", model: DEFAULT_MODEL },
+        decide: (obs): Promise<Decision> => Promise.resolve({ command: n++ === 0 ? first : `say ${obs.questions.at(-1)?.name ?? "someone"}, try help and look around.`, note: "", source: DEFAULT_MODEL, why: "" }),
+      };
+      const s = harness({ pin: "commons", brain, limits: { replyReserve: 1 } });
+      s.world.me = { ...s.world.me, resident: { kind: "llm", model: DEFAULT_MODEL, operator: "t", session: SESSION_KEY.address, declared: 5 } };
+      s.world.say("commons", { name: "ada", text: "wick, what is here?" });
+      const deps = s.deps({ maxRuntimeMs: H });
+      let asked = false;
+      await runResident({
+        ...deps,
+        sleep: async (ms) => {
+          await deps.sleep(ms);
+          if (!asked && s.clock.now >= START + 10 * 60_000) {
+            asked = true;
+            s.world.height++;
+            s.world.say("commons", { name: "bob", text: "wick, where can I go?" });
+          }
+        },
+      });
+      expect(s.sender.sent.map((x) => x.command)).toEqual([first, "say bob, try help and look around."]);
+      expect(kinds(s.store.entries, "act").map((e) => e["pool"])).toEqual(["reply", "reply"]);
+      expect((s.sender.sent[1]?.at ?? Infinity) - START).toBeLessThan(12 * 60_000);
+      expect(s.lines.some((l) => /not sent|00:00 UTC/u.test(l))).toBe(false);
+    });
+  }
+
+  it("roaming, an errand of its own that its share cannot pay holds up no reply", async () => {
+    // 00:05 UTC: the own line has nothing yet. A question it has nothing specific for comes
+    // with the first look; the look waits, and a question a minute later is answered at once.
+    const t0 = Date.parse("2026-12-14T00:05:00.000Z");
+    const s = harness({ start: t0 });
+    s.world.say("commons", { name: "ada", text: "is it raining?" });
+    const deps = s.deps({ maxRuntimeMs: H });
+    let asked = false;
+    await runResident({
+      ...deps,
+      sleep: async (ms) => {
+        await deps.sleep(ms);
+        if (!asked && s.clock.now >= t0 + 2 * 60_000) {
+          asked = true;
+          s.world.height++;
+          s.world.say("commons", { name: "bob", text: "wick, where is the way out?" });
+        }
+      },
+    });
+    const bob = s.sender.sent.find((x) => x.command.startsWith("say bob"));
+    expect(bob).toBeDefined();
+    expect((bob?.at ?? Infinity) - t0).toBeLessThan(4 * 60_000);
+    expect(s.lines.some((l) => /commons> look {2}-- not sent: the own share is used for now \(room at \d\d:\d\d UTC\)/u.test(l))).toBe(true);
+  });
+
+  it("an errand of its own that costs more than its pool has waits for its own line only: a question is still answered", async () => {
+    // 12:00 UTC. The first look costs 0.4 GNOT, more than the own pool has now (0.375).
+    const s = harness();
+    s.sender.depositUgnot = 400_000n;
+    const deps = s.deps({ maxRuntimeMs: 30 * 60_000 });
+    let asked = false;
+    await runResident({
+      ...deps,
+      sleep: async (ms) => {
+        await deps.sleep(ms);
+        if (!asked && s.clock.now >= START + 2 * 60_000) {
+          asked = true;
+          s.world.height++;
+          s.world.say("commons", { name: "bob", text: "wick, where is the way out?" });
+        }
+      },
+    });
+    expect(s.lines.some((l) => /commons> look {2}-- not sent: that command would cost up to 0\.407 GNOT/u.test(l))).toBe(true);
+    const bob = s.sender.sent.find((x) => x.command.startsWith("say bob"));
+    expect((bob?.at ?? Infinity) - START).toBeLessThan(4 * 60_000);
+    expect(s.sender.sent.map((x) => x.command)).not.toContain("look");
+  });
+
+  it("a player past the hourly limit: their questions wait, unhandled, and are answered once they are under it", async () => {
+    const s = harness({ pin: "commons", limits: { replyReserve: 1, repliesPerPlayerHour: 2 } });
+    // Two replies to mallory 50 and 40 minutes ago: under the limit again in 10 minutes.
+    s.store.memory.replies = { mallory: [START - 50 * 60_000, START - 40 * 60_000] };
+    s.world.say("commons", { name: "mallory", text: "where can I go?" });
+    await runResident(s.deps({ maxRuntimeMs: 30 * 60_000 }));
+    expect(s.sender.sent.map((x) => x.command.split(",")[0])).toEqual(["say mallory"]);
+    expect(s.sender.sent[0]?.at).toBeGreaterThanOrEqual(START + 10 * 60_000);
+    expect(s.sender.sent[0]?.at).toBeLessThan(START + 12 * 60_000);
+    expect(s.lines.filter((l) => l.startsWith("mallory has had 2 replies in the last hour"))).toHaveLength(1);
+  });
+
   it("a periodic session whose allowance ran out rests until it refills, instead of stopping", async () => {
     const s = harness({ limits: { wanderAfterSec: 0 } });
     const refill = START + 5 * H;
@@ -423,6 +554,40 @@ describe("pinned to the Commons", () => {
       },
     });
     expect(r).toMatchObject({ reason: "off-pin" });
+  });
+});
+
+describe("the start-up check of a model brain, and the exit codes", () => {
+  const withCheck = (f: Awaited<ReturnType<NonNullable<Brain["check"]>>>): Brain & { asked: number } => {
+    const b = { ...fixedBrain("say hello", DEFAULT_MODEL), asked: 0, check: () => Promise.resolve(f) };
+    return { ...b, decide: (obs) => { b.asked++; return fixedBrain("say hello", DEFAULT_MODEL).decide(obs); } };
+  };
+  const declared = { kind: "llm", model: DEFAULT_MODEL, operator: "t", session: SESSION_KEY.address, declared: 5 };
+
+  it("no credentials or no such model: it does not start (exit 14), before anyone arrives", async () => {
+    const brain = withCheck({ kind: "fatal", reason: "no Anthropic credentials found" });
+    const s = harness({ pin: "commons", brain });
+    s.world.me = { ...s.world.me, resident: declared };
+    const r = await runResident(s.deps({ maxTicks: 10 }));
+    expect(r).toMatchObject({ reason: "model-unavailable", actions: 0 });
+    expect(exitCode(r.reason)).toBe(14);
+    expect(s.lines).toContain("not starting (model-unavailable): the model cannot be used: no Anthropic credentials found");
+    expect(s.sender.sent).toHaveLength(0);
+  });
+
+  it("an outage at start is logged, and it runs", async () => {
+    const s = harness({ pin: "commons", brain: withCheck({ kind: "transient", reason: "API error 500" }) });
+    s.world.me = { ...s.world.me, resident: declared };
+    const r = await runResident(s.deps({ maxTicks: 3 }));
+    expect(r.reason).toBe("done");
+    expect(s.lines).toContain("could not check the model before starting (transient): API error 500; starting anyway");
+  });
+
+  it("exit codes: 10 to 17 need the operator, 0 is a stop on request, 1 anything else", () => {
+    expect(["done", "aborted", "runtime"].map((r) => exitCode(r as "done"))).toEqual([0, 0, 0]);
+    expect((["session-expired", "spend-limit", "session-missing", "label-mismatch", "model-unavailable", "off-pin", "failures", "world-moved"] as const).map(exitCode))
+      .toEqual([10, 11, 12, 13, 14, 15, 16, 17]);
+    expect(exitCode("not-allowed")).toBe(1);
   });
 });
 
