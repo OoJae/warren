@@ -25,11 +25,27 @@ test("the front page says what Warren is and reads the world", async ({ page }) 
   await expect(page.locator(".ld-num").first()).toHaveText(/^\d[\d,]*$/);
 });
 
-test("walks in as a ghost from the front page", async ({ page }) => {
+test("walks in as a ghost from the front page: the camera falls into the room, then the page is the room", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("link", { name: "Walk in as a ghost" }).click();
+  const go = page.getByRole("link", { name: "Walk in as a ghost" });
+  // straight to the spawn once the reads say which room it is, not by way of /play
+  await expect(go).toHaveAttribute("href", "/room/commons");
+  // where the browser has WebGL2, the walk in is the camera's dive first
+  const gl = await page.waitForFunction(() => document.querySelector(".ld.is-gl") !== null, null, { timeout: 10_000 }).then(() => true, () => false);
+  await go.click();
+  if (gl) await expect(page.locator(".ld.is-diving")).toHaveCount(1);
   await expect(page).toHaveURL(/\/room\/commons$/);
   await expect(page.locator(".prompt-label")).toContainText("ghost@commons");
+});
+
+test("with reduced motion, walking in goes at once", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const go = page.getByRole("link", { name: "Walk in as a ghost" });
+  await expect(go).toHaveAttribute("href", "/room/commons");
+  await go.click();
+  await expect(page).toHaveURL(/\/room\/commons$/);
+  await expect(page.locator(".ld")).toHaveCount(0);
 });
 
 test("/play goes where / used to: the spawn", async ({ page }) => {

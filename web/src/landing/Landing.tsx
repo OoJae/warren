@@ -1,10 +1,10 @@
 import { useQueries } from "@tanstack/react-query";
-import { type CSSProperties, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "wouter";
+import { type CSSProperties, type MouseEvent, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useLocation } from "wouter";
 import { network } from "../config/networks.ts";
 import { twinHref } from "../config/site.ts";
 import { notOpen } from "../shell/Home.tsx";
-import { worldHomeUrl } from "../world/links.ts";
+import { roomRoute, worldHomeUrl } from "../world/links.ts";
 import { usePlay } from "../session/store.ts";
 import { useReducedMotion } from "../session/settings.ts";
 import { svg } from "../scene/scene.ts";
@@ -14,7 +14,7 @@ import { svgDataUri } from "../scene/SceneView.tsx";
 import { cleanBlurb, cleanName, cleanTitle } from "../text/sanitize.ts";
 import { plural, shortAddr } from "../text/format.ts";
 import { reads } from "../world/client.ts";
-import { keys, usePlayer, useWorld } from "../world/queries.ts";
+import { keys, usePlayer, useRoom, useWorld } from "../world/queries.ts";
 import type { Room } from "../world/types.ts";
 import { Sprite } from "../brand/Sprite.tsx";
 import { usePageTitle } from "../marketing/title.ts";
@@ -162,7 +162,20 @@ export function Landing(): ReactNode {
 
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const root = useRef<HTMLDivElement | null>(null);
-  const gl = useDig(canvas, root, rooms, !reduce);
+  const { ready: gl, dive } = useDig(canvas, root, rooms, !reduce);
+  // walking in from the front room: the camera falls into it, then the page goes to the room
+  const [, navigate] = useLocation();
+  // straight to the room /play would send them to (shell/Home.tsx), once the reads say which
+  const spawn = useRoom(world?.spawn ?? null, false).data ?? null;
+  const known = me && me.slug !== "" ? roomRoute(me.slug) : spawn ? roomRoute(spawn.slug) : "/";
+  const playTo = known === "/" ? "/play" : known;
+  const [diving, setDiving] = useState(false);
+  const walkIn = (to: string) => (e: MouseEvent<HTMLAnchorElement>): void => {
+    if (dive(() => { navigate(to); })) {
+      e.preventDefault();
+      setDiving(true);
+    }
+  };
 
   const heroBox = useRef<HTMLElement | null>(null);
   const k = useHeroFit(heroBox);
@@ -175,7 +188,7 @@ export function Landing(): ReactNode {
 
   const hero = chambers[0];
   return (
-    <div ref={root} className={`ld${gl ? " is-gl" : ""}${reduce ? " is-still" : ""}`}>
+    <div ref={root} className={`ld${gl ? " is-gl" : ""}${reduce ? " is-still" : ""}${diving ? " is-diving" : ""}`}>
       <canvas ref={canvas} className="ld-canvas" aria-hidden="true" />
 
       <section className="ld-hero" ref={heroRef} aria-labelledby="ld-h1">
@@ -205,7 +218,7 @@ export function Landing(): ReactNode {
                 </div>
               ) : (
                 <div className="ld-cta ld-rise" style={{ "--i": 4 } as CSSProperties}>
-                  <Link href="/play" className="btn btn-gold btn-l">{me ? `Continue as ${cleanName(me.name)}` : "Walk in as a ghost"}</Link>
+                  <Link href={playTo} className="btn btn-gold btn-l" onClick={walkIn(playTo)}>{me ? `Continue as ${cleanName(me.name)}` : "Walk in as a ghost"}</Link>
                   <Link href="/builders" className="mk-go">Build a room <span aria-hidden="true">→</span></Link>
                 </div>
               )}
@@ -215,7 +228,7 @@ export function Landing(): ReactNode {
               <Title text={hero.title} />
               <p>{hero.lead}</p>
               <ChamberMeta c={hero} />
-              <Link href={`/room/${hero.slug}`} className="mk-go">Walk into {hero.title} <span aria-hidden="true">→</span></Link>
+              <Link href={`/room/${hero.slug}`} className="mk-go" onClick={walkIn(`/room/${hero.slug}`)}>Walk into {hero.title} <span aria-hidden="true">→</span></Link>
             </div>
             <div className="ld-hero-stage" ref={(el) => { heroBox.current = el; }} data-place="0" data-side="1">
               <img

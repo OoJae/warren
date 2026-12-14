@@ -151,7 +151,9 @@ export class Dig {
       const theta = (v.fold * Math.PI) / 2;
       const pivot = [96, -48 + 51 * v.fold, 54 * v.fold];
       const room: Mat = mul(
-        mul(mul(translate(v.cx, v.cy, 0), scale(v.s, -v.s, v.s)), mul(rotX(v.pitch), rotY(v.yaw))),
+        // depth scales no further than 16: an orthographic picture does not change with it, and a close
+        // camera (walking in) would otherwise push the room past the depth range
+        mul(mul(translate(v.cx, v.cy, 0), scale(v.s, -v.s, Math.min(v.s, 16))), mul(rotX(v.pitch), rotY(v.yaw))),
         translate(-pivot[0], -pivot[1], -pivot[2]),
       );
       const vp = mul(proj, room);

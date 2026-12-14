@@ -460,3 +460,17 @@
 .ld.is-still .ld-in {
   transform: none;
 }
+
+/* walking in (useDig's dive): the words step out of the way while the camera falls into the room */
+.ld.is-diving > section,
+.mk:has(.ld.is-diving) .mk-top {
+  pointer-events: none;
+}
+
+.ld.is-diving .ld-hero-copy,
+.ld.is-diving .ld-hero-meta,
+.ld.is-diving > section:not(.ld-hero),
+.mk:has(.ld.is-diving) .mk-top {
+  opacity: 0;
+  transition: opacity 200ms steps(3);
+}
