@@ -145,6 +145,9 @@ jobs:
 
       - run: node tools/tiles/gen.mjs --check
 
+      # the brand kit (mark, wordmark, social card, voxel grids) from the same grids
+      - run: node tools/tiles/brand.mjs --check
+
   web:
     name: web build, test, lint
     runs-on: ubuntu-24.04

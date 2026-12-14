@@ -30,6 +30,7 @@ import {
 	floorWood,
 	glow,
 	glyph,
+	ids,
 	numArt,
 	pieceList,
 	wallList,
@@ -156,6 +157,28 @@ export function svg(spec: string, state: string, exits: string[], people: string
 		s += '<path fill="#f2b84b" d="' + c.badge + '"/>';
 	}
 	return s + '</svg>';
+}
+
+// A Placed is a piece as svg draws it: its name, the sprite state drawn (an
+// id of sprites_gen.ts: "lever.down", "chair"), whether it pools light ('w'
+// warm, 'c' cool, '.' none) and its cell.
+export type Placed = { name: string; id: string; glow: string; cell: number };
+
+// layout returns what svg draws, as data, for renderers other than svg (the
+// front page draws rooms in voxels): the wall and floor by name, and each
+// piece in its state. Like svg, an invalid spec lays out as the bare default
+// room, and state pairs that name no piece or no state are ignored.
+export function layout(spec: string, state: string): { wall: string; floor: string; pieces: Placed[] } {
+	const r = new Room();
+	if (r.parse(spec) !== '') {
+		r.parse('');
+	}
+	r.apply(state);
+	return {
+		wall: walls()[r.wall - wallStone],
+		floor: floors()[r.floor - floorWood],
+		pieces: r.pieces.map((p) => ({ name: p.name, id: ids[p.art + p.state], glow: glow[p.art + p.state], cell: p.cell })),
+	};
 }
 
 // ---------------------------------------------------------------------------

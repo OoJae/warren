@@ -41,8 +41,8 @@ for (const s of sizes) {
     test.use({ viewport: { width: s.width, height: s.height }, deviceScaleFactor: s.tag === "390" ? 2 : 1, hasTouch: s.tag === "390" });
 
     test(`ghost rooms ${s.tag}`, async ({ page }) => {
-      // the landing page: "/" is the spawn, the commons
-      await page.goto("/");
+      // "/play" is the spawn, the commons
+      await page.goto("/play");
       await expect(page).toHaveURL(/\/room\/commons$/);
       await expect(page.locator(".scene-img").first()).toBeVisible();
       await shot(page, "01-landing-commons-ghost", s.tag);
@@ -103,7 +103,7 @@ for (const s of sizes) {
         status: 200, contentType: "application/json",
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, result: { response: { ResponseBase: { Error: { "@type": "/vm.InvalidPkgPathError" }, Data: null, Log: "package not found" }, Height: "0" } } }),
       }));
-      await page.goto("/");
+      await page.goto("/play");
       await expect(page.getByRole("heading", { name: /isn't open/ })).toBeVisible();
       await shot(page, "17-world-not-open", s.tag);
     });

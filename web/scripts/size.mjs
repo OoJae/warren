@@ -11,8 +11,16 @@ const kb = (n) => (n / 1024).toFixed(1);
 let js = 0;
 for (const f of new Set(initial)) js += gzipSync(readFileSync(join(dist, f))).length;
 
+// The game loads Departure Mono alone; the brand's pages (src/marketing) add a display and a body face (docs/brand.md).
+const BRAND_FONTS = ["IMFellEnglish-Roman.woff2", "IMFellEnglish-Italic.woff2", "AtkinsonHyperlegibleNext-Variable.woff2"];
 let fonts = 0;
-for (const f of readdirSync(join(dist, "fonts"))) if (f.endsWith(".woff2")) fonts += readFileSync(join(dist, "fonts", f)).length;
+let brandFonts = 0;
+for (const f of readdirSync(join(dist, "fonts"))) {
+  if (!f.endsWith(".woff2")) continue;
+  const n = readFileSync(join(dist, "fonts", f)).length;
+  if (BRAND_FONTS.includes(f)) brandFonts += n;
+  else fonts += n;
+}
 
 const css = readdirSync(join(dist, "assets"))
   .filter((f) => f.endsWith(".css"))
@@ -26,11 +34,20 @@ if (play === 0) {
   process.exit(1);
 }
 
+// The front page: the brand's chunk and the dig's renderer, both lazy (src/marketing, src/landing/voxel).
+const landing = lazy.filter((f) => f.startsWith("Marketing-") || f.startsWith("renderer-")).reduce((n, f) => n + gzipSync(readFileSync(join(dist, "assets", f))).length, 0);
+if (landing === 0) {
+  console.log("OVER landing chunk: not found (did src/marketing/Marketing.tsx stop being lazy?)");
+  process.exit(1);
+}
+
 const budgets = [
   ["initial JS (gzip)", js, 160 * 1024],
   ["play chunk, signer included (gzip)", play, 130 * 1024],
   ["CSS (gzip)", css, 24 * 1024],
-  ["fonts", fonts, 40 * 1024],
+  ["landing chunks, renderer included (gzip)", landing, 45 * 1024],
+  ["fonts (the game's)", fonts, 40 * 1024],
+  ["fonts (the brand's pages)", brandFonts, 110 * 1024],
 ];
 let bad = false;
 for (const [name, size, max] of budgets) {

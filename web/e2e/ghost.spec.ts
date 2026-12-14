@@ -30,7 +30,7 @@ test.beforeEach(({ page }) => {
 });
 
 test("lands at the spawn, the commons, as a ghost", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/play");
   await expect(page).toHaveURL(/\/room\/commons$/);
   await expect(page.getByRole("img", { name: /^Pixel-art scene of The Commons/ })).toBeVisible();
   await expect(page.locator(".plate-title")).toHaveText("The Commons");

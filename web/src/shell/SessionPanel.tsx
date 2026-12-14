@@ -164,7 +164,7 @@ export function SessionPanel(): ReactNode {
       clearBurner();
       usePlay.getState().leave();
       system("The burner key is gone from this browser.");
-      navigate("/");
+      navigate("/play");
     });
   };
 

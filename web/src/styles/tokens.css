@@ -40,6 +40,23 @@
   --t-big: 33px;
   --lh-term: 1.45;
 
+  /* The brand's pages (docs/brand.md): a printed display face, a legible
+     body face, and Departure Mono for the world's own voice. The game loads
+     neither new face; their @font-face rules are in marketing.css. */
+  --font-display: "IM Fell English", "Fell fallback", Georgia, serif;
+  --font-body: "Atkinson Hyperlegible Next", "Atkinson fallback", system-ui, sans-serif;
+  --t-hero: clamp(3rem, 6.2vw, 8.5rem);
+  --t-section: clamp(2rem, 4.2vw, 4.25rem);
+  --t-lede: clamp(1.15rem, 1.5vw, 1.5rem);
+  --t-prose: clamp(1rem, 1.05vw, 1.15rem);
+
+  /* motion: one ease out for arrivals, one in-out for what moves across */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-inout: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-press: 120ms;
+  --dur-swap: 240ms;
+  --dur-reveal: 1100ms;
+
   --topbar-h: 56px;
   --side-w: 320px;
   --gap: 16px;

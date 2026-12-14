@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { type ReactNode, Suspense, lazy } from "react";
-import { Route, Switch, useLocation } from "wouter";
+import { Route, Router, Switch, useLocation } from "wouter";
 import { SANDBOX_BUILD } from "../sandbox/booted.ts";
 import { useSettings } from "../session/settings.ts";
 import { TopBar } from "../shell/TopBar.tsx";
@@ -19,7 +19,12 @@ import { NotFound } from "../shell/NotFound.tsx";
 import { MapPage } from "../map/MapPage.tsx";
 import { COMMAND_INPUT_ID } from "../terminal/Prompt.tsx";
 
+import { isMarketing } from "../marketing/routes.ts";
+import { aroundNav } from "../ui/transition.ts";
 import { queryClient } from "./queryClient.ts";
+
+// The brand's pages (the front page, how it works, building, agents, the brand) are a chunk of their own, outside the game's shell.
+const Marketing = lazy(() => import("../marketing/Marketing.tsx"));
 
 // The Workshop (its templates, lint and editor) is a chunk of its own: most visitors never build.
 const BuildPage = lazy(() => import("../shell/BuildPage.tsx").then((m) => ({ default: m.BuildPage })));
@@ -35,7 +40,7 @@ function Building(): ReactNode {
 function Routes(): ReactNode {
   return (
     <Switch>
-      <Route path="/"><Home /></Route>
+      <Route path="/play"><Home /></Route>
       <Route path="/room/:slug">{(p) => <RoomPage key="room" slug={p.slug} />}</Route>
       <Route path="/player/:name">{(p) => <PlayerPage name={p.name} />}</Route>
       <Route path="/map"><MapPage /></Route>
@@ -55,7 +60,25 @@ function SkipLink(): ReactNode {
 }
 
 export function App(): ReactNode {
+  return (
+    <Router aroundNav={aroundNav}>
+      <Shells />
+    </Router>
+  );
+}
+
+function Shells(): ReactNode {
   const pixelFont = useSettings((s) => s.pixelFont);
+  const [loc] = useLocation();
+  if (isMarketing(loc)) {
+    return (
+      <QueryClientProvider client={queryClient}>
+        <Suspense fallback={<div className="mk-boot" aria-busy="true" />}>
+          <Marketing />
+        </Suspense>
+      </QueryClientProvider>
+    );
+  }
   return (
     <QueryClientProvider client={queryClient}>
       <div className={`app ${pixelFont ? "" : "plain-terminal"} ${SANDBOX_BUILD ? "has-banner" : ""}`}>
