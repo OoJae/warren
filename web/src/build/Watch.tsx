@@ -3,13 +3,13 @@
 // on its way (submitted, in review, live, dropped); a link to the network's
 // review board, whose JSON a page cannot read (it sends no CORS headers);
 // and, once the room is live and listed, a way in dug from the Portal Hall
-// by the world's Dig rules.
+// or one of its wings, by the world's Dig rules.
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useId, useState } from "react";
 import { Link } from "wouter";
 import { direction } from "../command/grammar.ts";
-import { network } from "../config/networks.ts";
+import { WORLD_PATH, network } from "../config/networks.ts";
 import { usePlay } from "../session/store.ts";
 import { cleanTitle } from "../text/sanitize.ts";
 import { Badge } from "../ui/Badge.tsx";
@@ -27,6 +27,20 @@ import { type Phase, phaseOf } from "./status.ts";
 
 /** The open room every builder may dig one way in from (the world's Dig: one exit per builder). */
 export const PORTAL_HALL = "portalhall";
+const NS = WORLD_PATH.slice(0, WORLD_PATH.indexOf("/world/"));
+/**
+ * Open rooms a builder may dig from, one exit each: the Portal Hall (a launch
+ * room, whose slug is reserved) and its two wings, named by package path,
+ * since slugs beyond the launch rooms go to whoever registers first. A wing
+ * is offered only where it is registered and open (on Onyx; not in the launch).
+ */
+export const DIG_FROM = [
+  { ref: PORTAL_HALL, name: "Portal Hall", the: "the Portal Hall", short: "the hall" },
+  { ref: `${NS}/rooms/eastwing/v1`, name: "East wing", the: "the east wing", short: "the east wing" },
+  { ref: `${NS}/rooms/westwing/v1`, name: "West wing", the: "the west wing", short: "the west wing" },
+] as const;
+type DigFrom = (typeof DIG_FROM)[number];
+const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 const MAX_EXITS = 12;
 /** A Dig with its way back stores ~4.1 KB (README): 0.41 GNOT at 100 ugnot a byte; the cap leaves room. */
 const DIG_DEPOSIT = "1000000ugnot";
@@ -137,32 +151,44 @@ const exitOf = (s: string): string => direction(s.trim()) ?? s.trim().toLowerCas
 
 function Dig(props: { room: Room }): ReactNode {
   const { room } = props;
-  const hall = useRoom(PORTAL_HALL, false).data ?? null;
+  const found = [
+    useRoom(DIG_FROM[0].ref, false).data ?? null,
+    useRoom(DIG_FROM[1].ref, false).data ?? null,
+    useRoom(DIG_FROM[2].ref, false).data ?? null,
+  ];
   const control = usePlay((s) => s.control);
   const qc = useQueryClient();
+  const [pick, setPick] = useState<string | null>(null);
   const [dir, setDir] = useState(() => (isExitName(room.slug) ? room.slug : "down"));
   const [back, setBack] = useState("out");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ReturnType<typeof failure> | null>(null);
   const [done, setDone] = useState<string | null>(null);
-  const ids = { dir: useId(), back: useId(), msg: useId() };
-  const into = hall?.exits.find((e) => e.to === room.path);
-  if (into) {
+  const ids = { from: useId(), dir: useId(), back: useId(), msg: useId() };
+  // the hall always shows (its state explains a refusal); a wing only when open
+  const offered = DIG_FROM.map((f, i) => ({ f, r: found[i] ?? null })).filter(
+    (o): o is { f: DigFrom; r: Room } => o.r !== null && (o.f.ref === PORTAL_HALL || o.r.open),
+  );
+  const into = offered.map((o) => ({ ...o, e: o.r.exits.find((e) => e.to === room.path) })).find((o) => o.e !== undefined);
+  if (into?.e) {
     return (
       <p className="field-ok">
-        The Portal Hall&apos;s <b>{into.dir}</b> exit leads here{done !== null ? ": dug just now" : ""}.{" "}
-        <Link href={roomRoute(PORTAL_HALL)}>Go to the Portal Hall</Link>
+        {cap(into.f.the)}&apos;s <b>{into.e.dir}</b> exit leads here{done !== null ? ": dug just now" : ""}.{" "}
+        <Link href={roomRoute(into.r.slug)}>Go to {into.f.the}</Link>
       </p>
     );
   }
-  if (!hall) return <p className="muted">Looking for the Portal Hall…</p>;
+  if (offered.length === 0) return <p className="muted">Looking for the Portal Hall…</p>;
+  // by default the first open room with an exit to spare
+  const chosen = offered.find((o) => o.f.ref === pick) ?? offered.find((o) => o.r.open && o.r.exits.length < MAX_EXITS) ?? offered[0];
+  const { f: from, r: hall } = chosen;
   const d = exitOf(dir);
   const b = back.trim() === "" ? "" : exitOf(back);
   const problem =
-    !hall.open ? "The Portal Hall is not open to builders now."
-      : hall.exits.length >= MAX_EXITS ? "The Portal Hall has 12 exits already, the most a room may have."
+    !hall.open ? `${cap(from.the)} is not open to builders now.`
+      : hall.exits.length >= MAX_EXITS ? `${cap(from.the)} has 12 exits already, the most a room may have.`
         : !isExitName(d) ? "An exit is one word: a-z, 0-9, _ or -, at most 16."
-          : hall.exits.some((e) => e.dir === d) ? `The Portal Hall already has an exit called ${d}.`
+          : hall.exits.some((e) => e.dir === d) ? `${cap(from.the)} already has an exit called ${d}.`
             : b !== "" && !isExitName(b) ? "The way back is one word too, or empty for none."
               : b !== "" && room.exits.some((e) => e.dir === b) ? `Your room already has an exit called ${b}.`
                 : room.exits.length >= MAX_EXITS && b !== "" ? "Your room has 12 exits already: leave the way back empty."
@@ -175,7 +201,7 @@ function Dig(props: { room: Room }): ReactNode {
     if (control.wallet === "burner") {
       const ok = await ask({
         title: "Dig a way in?",
-        lines: [`From the Portal Hall, ${d} leads to your room${b !== "" ? `, and ${b} leads back` : ""}. An open room gives each builder one way out of it.`],
+        lines: [`From ${from.the}, ${d} leads to your room${b !== "" ? `, and ${b} leads back` : ""}. An open room gives each builder one way out of it.`],
         facts: [["Deposit cap", "1 GNOT"]],
         yes: "Dig",
       });
@@ -183,10 +209,10 @@ function Dig(props: { room: Room }): ReactNode {
     }
     setBusy(true);
     try {
-      await control.masterCall("Dig", [PORTAL_HALL, d, room.path, b], "", "warren: dig a way in", DIG_DEPOSIT);
+      await control.masterCall("Dig", [from.ref, d, room.path, b], "", "warren: dig a way in", DIG_DEPOSIT);
       setDone(d);
       await Promise.all([
-        qc.invalidateQueries({ queryKey: keys.room(PORTAL_HALL) }),
+        qc.invalidateQueries({ queryKey: keys.room(from.ref) }),
         qc.invalidateQueries({ queryKey: keys.room(room.path) }),
         qc.invalidateQueries({ queryKey: keys.map() }),
         qc.invalidateQueries({ queryKey: keys.rooms() }),
@@ -200,12 +226,24 @@ function Dig(props: { room: Room }): ReactNode {
   return (
     <form className="dig" onSubmit={(e) => { e.preventDefault(); void dig(); }}>
       <p>
-        Dig a way in from the Portal Hall, an open room: each builder may dig one exit from it to a room they own
+        Dig a way in from {from.the}, an open room: each builder may dig one exit from it to a room they own
         ({hall.exits.length} of {MAX_EXITS} taken).
       </p>
       <div className="dig-fields">
+        {offered.length > 1 ? (
+          <div className="field">
+            <label className="field-label" htmlFor={ids.from}>Dig from</label>
+            <select id={ids.from} className="field-input field-small" value={from.ref} onChange={(e) => { setPick(e.target.value); }} aria-describedby={ids.msg}>
+              {offered.map((o) => (
+                <option key={o.f.ref} value={o.f.ref}>
+                  {o.f.name} ({o.r.exits.length} of {MAX_EXITS} taken)
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : null}
         <div className="field">
-          <label className="field-label" htmlFor={ids.dir}>Exit from the hall</label>
+          <label className="field-label" htmlFor={ids.dir}>Exit from {from.short}</label>
           <input id={ids.dir} className="field-input field-small" value={dir} onChange={(e) => { setDir(e.target.value); }} spellCheck={false} autoComplete="off" aria-describedby={ids.msg} />
         </div>
         <div className="field">
@@ -214,7 +252,7 @@ function Dig(props: { room: Room }): ReactNode {
         </div>
       </div>
       <p id={ids.msg} className={`field-msg ${problem === "" ? "field-ok" : "field-bad"}`} role="status">
-        {problem === "" ? `Portal Hall —${d}→ your room${b !== "" ? ` —${b}→ back` : ""}.` : problem}
+        {problem === "" ? `${from.name} —${d}→ your room${b !== "" ? ` —${b}→ back` : ""}.` : problem}
       </p>
       <Button type="submit" variant="gold" disabled={busy || problem !== ""}>{busy ? "Digging…" : "Dig"}</Button>
       {error ? <FailureView f={error} /> : null}

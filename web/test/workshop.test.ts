@@ -403,3 +403,19 @@ describe("what the Workshop asks the chain (read-only)", () => {
     expect(await submissionPolicy(fakeRpc(() => new Error("x")))).toBeNull();
   });
 });
+
+describe("the dig step's open rooms", () => {
+  it("are the Portal Hall by its reserved slug, then its two wings by package path, each a package in gno/", async () => {
+    const { DIG_FROM, PORTAL_HALL } = await import("../src/build/Watch.tsx");
+    expect(DIG_FROM.map((f) => f.ref)).toEqual([
+      PORTAL_HALL,
+      "gno.land/r/nym-warren001/rooms/eastwing/v1",
+      "gno.land/r/nym-warren001/rooms/westwing/v1",
+    ]);
+    for (const f of DIG_FROM.slice(1)) {
+      const dir = join(GNO, f.ref.slice("gno.land/r/nym-warren001/".length));
+      expect(existsSync(join(dir, "gnomod.toml")), dir).toBe(true);
+      expect(readFileSync(join(dir, "gnomod.toml"), "utf8")).toContain(f.ref);
+    }
+  });
+});
