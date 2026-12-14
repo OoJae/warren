@@ -466,10 +466,15 @@ describe("a resident on a local gnodev", () => {
     evidence["spendLimitRun"] = r.out;
     expect(r.code, r.out).toBe(11);
     expect(r.out).toMatch(/stopped \(spend-limit\)/u);
-    // It roamed (no --pin): its first command was its own first look around.
+    // It roamed (no --pin): only a roaming resident is offered a first look around ("startup").
+    // With no one waiting, that look is its first command, from its own share; but earlier tests
+    // leave visitors in the Commons who asked lately, and people are answered first, from the replies.
     const acts = (await readFile(join(dir, `coin${suffix}`, "data", "journal.jsonl"), "utf8")).trim().split("\n")
       .map((l) => JSON.parse(l) as Record<string, unknown>).filter((l) => l["kind"] === "act");
-    expect(acts[0]).toMatchObject({ command: "look", pool: "own", triggers: expect.arrayContaining(["startup"]) as unknown });
+    const first = acts[0] ?? {};
+    const triggers = Array.isArray(first["triggers"]) ? (first["triggers"] as string[]) : [];
+    expect(triggers).toContain("startup");
+    expect(first).toMatchObject(triggers.includes("question") || triggers.includes("newcomer") ? { pool: "reply" } : { command: "look", pool: "own" });
     evidence["roamingActs"] = acts.map((a) => a["command"]);
   });
 

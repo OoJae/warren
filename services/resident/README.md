@@ -484,8 +484,11 @@ The integration suite needs a local gnodev with the Warren seeded:
 WARREN_RPC_PORT=26903 WARREN_WEB_PORT=8903 node web/e2e/support/dev-node.ts
 ```
 
-It refuses any non-local URL, and it can be run again on the same chain. It
-runs `setup --auto` and then checks, on chain:
+It refuses any non-local URL. Run it on a fresh chain: gnodev makes a block
+only for a transaction, and a resident that starts answers questions asked in
+the last 120 blocks, so the visitors of an earlier run on the same chain are
+answered first and use up the small caps some tests set. It runs
+`setup --auto` and then checks, on chain:
 
 - the declaration is `scripted` / `none (scripted rules)` and the session
   lasts 7 days;
@@ -508,8 +511,10 @@ runs `setup --auto` and then checks, on chain:
 - with no Anthropic credentials of any kind, a model resident does not start
   (exit 14) and the stub hears nothing;
 - `Leave`, `DeclareResident` and `give` are refused from the session key;
-- roaming (no `--pin`), it looks around first, and exits 11 when the
-  allowance runs out; it exits 10 when the session expires. That short run
+- roaming (no `--pin`), it is offered a first look around and takes it
+  unless someone in the Commons asked or arrived lately (earlier tests leave
+  such visitors), whom it answers first; it exits 11 when the allowance runs
+  out, and 10 when the session expires. That short run
   is all the roaming mode gets on chain: walking and lamps are unit-tested.
 
 The stub is not a model. No test here has called the real Anthropic API.
