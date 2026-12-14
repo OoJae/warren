@@ -206,14 +206,18 @@ with bursts of 10; faucet requests one every 5 seconds with bursts of 3; at
 most 8 requests in flight per client and 256 in all, a request whose body is
 still arriving included (each request is charged one read, and takes its
 slot, before its body is read). Requests that run code on the node
-(`vm/qeval`, `vm/qeval_json`, `vm/qrender`, `.app/simulate`) have a smaller
-cap: 2 in flight per client and 32 in all, and at most 4 in one batch. On
-this node a query that runs out of its gas cost about half a second of one
-core; before the cap, one client sending eight at once kept four cores busy
-(4.1 s of the node's CPU for 8 queries in 1.1 s), and a batch of ten ran
-4.5 s; with it, 6 of the 8 got 429 and the batch was refused. Over a limit a
-client gets 429 with `Retry-After`. A client is its IPv4 address, or its
-IPv6 /64.
+(`vm/qeval`, `vm/qeval_json`, `vm/qrender`, `.app/simulate`) go to the node
+at most 2 at a time per client: a client's further ones wait for its earlier
+ones (the web client loads several reads at once), and only when the
+sandbox has 32 at the node from everyone together does one get 429. A batch
+holds at most 4 of them. On this node a query that runs out of its gas cost
+about half a second of one core. Before this cap, one client sending eight
+at once kept four cores busy (4.1 s of the node's CPU in 1.1 s), and a batch
+of ten ran 4.5 s; with it, the eight were answered two at a time (0.49 to
+2.0 s, 3.9 s of CPU in 2.0 s: two cores), the batch was refused, and five
+ordinary `vm/qeval` reads sent at once were all answered in 4 to 7 ms. Over
+a limit a client gets 429 with `Retry-After`. A client is its IPv4 address,
+or its IPv6 /64.
 
 ## The faucet
 
@@ -322,7 +326,7 @@ involved.
 | disk (state directory, one run) | 2.0 MB, of which the gnodev log is about 720 KB a run; `sandbox.log` is appended to and never trimmed |
 | node up after start | 1 to 7.4 s |
 | launch | 27 s to 3 min 50 s; slower when the machine was busy |
-| whole reset or start, to the seven rooms listed | 35 to 80 s over 11 runs (35, 37, 38, 38, 40, 40, 42, 45, 48, 56, 80) |
+| whole reset or start, to the seven rooms listed | 35 to 80 s over 15 runs (35, 37, 38, 38, 38, 39, 40, 40, 40, 42, 45, 47, 48, 56, 80) |
 | a query that runs out of gas (`vm/qeval` of an endless loop) | 0.44 s wall, about 0.5 s of one core |
 | 190 visitor commands (`Do look`, `s`, `n`), one after another, straight to the node | 100 in 14 s, then 90 in 18 s, none failed; gnodev went from 547 to 573 to 586 MB |
 | admin's spend per run (genesis examples, launch, seed, listings) | 73.80 GNOT of its 1,000 (the same in two runs) |
@@ -367,9 +371,9 @@ price was looked up for this README.
   bounded by the node's query gas limit (3,000,000,000 gas,
   `DefaultQueryMaxGas` in gno.land/pkg/sdk/vm/keeper.go at v1.8.1; about half
   a second of one core here) and each client by the cap of two such queries
-  in flight. Many clients together can still keep every core busy; the
-  proxy's cap of 32 in flight in all, and the node's own limit on concurrent
-  queries, are the only bounds on that.
+  at the node at once. Many clients together can still keep every core
+  busy; the proxy's cap of 32 at the node in all, and the node's own limit on
+  concurrent queries, are the only bounds on that.
 - **Local users.** The node's RPC, with its unsafe routes, listens on
   127.0.0.1; anyone with a shell on the host can reach it.
 - **Keys on disk.** The admin and faucet keys sit in the state directory
