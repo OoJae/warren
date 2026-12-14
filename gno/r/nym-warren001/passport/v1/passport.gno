@@ -44,11 +44,8 @@ func Read(addr address) Record {
 	if len(js) < len(head)+3 || js[:len(head)] != head {
 		return Record{}
 	}
-	n := len(head)
-	for n < len(head)+17 && n < len(js) && js[n] != '"' {
-		n++
-	}
-	if !markdown.MatchCharsetN(js[len(head):n], 0, lowerHi, wordLo, wordHi, 3, 16) {
+	n := index(js, `"`, 0, len(head))
+	if n < 0 || !markdown.MatchCharsetN(js[len(head):n], 0, lowerHi, wordLo, wordHi, 3, 16) {
 		return Record{}
 	}
 	if !at(js, n, `","address":"`+string(addr)+`","room":"`) {
@@ -76,17 +73,13 @@ func (r Record) Name() string {
 	if r.js == "" {
 		return ""
 	}
-	n := 9
-	for r.js[n] != '"' {
-		n++
-	}
-	return r.js[9:n]
+	return r.js[9:index(r.js, `"`, 0, 9)]
 }
 
 // Solves is how many rooms the player has solved.
 func (r Record) Solves() int {
 	const key = `],"solves":`
-	i := index(r.js, key, 0)
+	i := index(r.js, key, 0, 0)
 	if i < 0 {
 		return 0
 	}
@@ -100,35 +93,30 @@ func (r Record) Solves() int {
 // Onyx, from commit 3b45dfc, does not (Joined, Name, Solves and Holds still
 // work there).
 func (r Record) Solved(path string) bool {
-	r.progress()
+	prog := r.progress()
 	if !plain(path) {
 		return false
 	}
-	// progress: [{"room":path,"visits":n,"solved":bool,"flags":[...]},...]
+	// [{"room":path,"visits":n,"solved":bool,"flags":[...]},...]
 	key := `{"room":"` + path + `","visits":`
-	i := index(r.js, key, 0)
-	if i < 0 {
-		return false
-	}
-	return at(r.js, digits(r.js, i+len(key)), `,"solved":true`)
+	i := index(prog, key, 0, 0)
+	return i >= 0 && at(prog, digits(prog, i+len(key)), `,"solved":true`)
 }
 
 // Rooms lists the paths of the rooms the player has solved, in the order
 // they first came to them. It panics where Solved does.
 func (r Record) Rooms() []string {
-	r.progress()
+	prog := r.progress()
 	var out []string
-	const key = `{"room":"`
-	for i := index(r.js, key, 0); i >= 0; i = index(r.js, key, i) {
+	const key, visits = `{"room":"`, `","visits":`
+	for i := index(prog, key, 0, 0); i >= 0; i = index(prog, key, 0, i) {
 		i += len(key)
-		j := index(r.js, `"`, i) // a path needs no escapes
+		j := index(prog, `"`, 0, i) // a path needs no escapes
 		if j < 0 {
 			break
 		}
-		path := r.js[i:j]
-		const visits = `","visits":`
-		if plain(path) && at(r.js, j, visits) && at(r.js, digits(r.js, j+len(visits)), `,"solved":true`) {
-			out = append(out, path)
+		if at(prog, j, visits) && at(prog, digits(prog, j+len(visits)), `,"solved":true`) && plain(prog[i:j]) {
+			out = append(out, prog[i:j])
 		}
 		i = j
 	}
@@ -143,22 +131,25 @@ func (r Record) Holds(issuer, kind string) bool {
 	if issuer != "" && !plain(issuer) || kind != "" && !plain(kind) {
 		return false
 	}
-	// inventory: [{"serial":n,"kind":k,"name":s,"issuer":path,"note":s},...]
+	// [{"serial":n,"kind":k,"name":s,"issuer":path,"note":s},...],"solves":
+	end := index(r.js, `],"solves":`, 0, 0)
+	if end < 0 {
+		return false
+	}
+	inv := r.js[:end]
 	const item, kindKey, issuerKey = `{"serial":`, `,"kind":"`, `","issuer":"`
-	for i := index(r.js, item, 0); i >= 0; i = index(r.js, item, i) {
-		i = digits(r.js, i+len(item))
-		if !at(r.js, i, kindKey) {
-			return false
-		}
-		i += len(kindKey)
-		if kind != "" && !at(r.js, i, kind+`","name":"`) {
+	wantKind, wantIssuer := kind+`","name":"`, issuer+`","note":"`
+	for i := index(inv, item, 0, 0); i >= 0; i = index(inv, item, 0, i) {
+		i = digits(inv, i+len(item)) + len(kindKey)
+		if kind != "" && (i+len(wantKind) > len(inv) || inv[i:i+len(wantKind)] != wantKind) {
 			continue
 		}
-		j := index(r.js, issuerKey, i)
+		j := index(inv, issuerKey, 10, i) // its colon
 		if j < 0 {
 			return false
 		}
-		if issuer == "" || at(r.js, j+len(issuerKey), issuer+`","note":"`) {
+		j += len(issuerKey)
+		if issuer == "" || j+len(wantIssuer) <= len(inv) && inv[j:j+len(wantIssuer)] == wantIssuer {
 			return true
 		}
 		i = j
@@ -166,33 +157,43 @@ func (r Record) Holds(issuer, kind string) bool {
 	return false
 }
 
-// progress panics unless the record lists the player's progress, its last
-// key: a record from the world on Onyx (3b45dfc) ends with "commands":n}.
-func (r Record) progress() {
-	if n := len(r.js); n > 0 && r.js[n-2:] != "]}" {
+// progress returns the record's progress, its last key, and panics if it
+// has none: a record from the world on Onyx (3b45dfc) ends "commands":n}.
+func (r Record) progress() string {
+	if r.js == "" {
+		return ""
+	}
+	const key = `,"progress":[`
+	i := index(r.js, key, len(key)-1, 0) // its bracket
+	if i < 0 || r.js[len(r.js)-2:] != "]}" {
 		panic("passport: this world does not publish its players' progress, so it cannot tell which rooms they solved")
 	}
+	return r.js[i+len(key)-1:]
 }
 
-// index returns the index of the first p in s at or after i, or -1.
+// index returns the index of the first p in s at or after i, or -1. It
+// looks for p[k] first: callers pick the byte of p that is rarest in a
+// record, a brace or a bracket where p has one.
 //
 // A loop over the bytes of a string costs a few thousand gas a byte on
 // gno.land, and strings.Index is such a loop. markdown.MatchCharsetN runs
 // natively for almost nothing a byte; asked whether every byte of s[i:j] is
-// an ASCII byte other than p[0], it answers "no p[0] here" for a whole
-// window in one call (kit.IsWord uses it the same way). The window doubles
-// while it finds nothing and halves when it might have found something,
-// down to 8 bytes, which are looked at one by one. A byte above 127 also
-// stops it, so text in other scripts is read at the slow speed.
-func index(s, p string, i int) int {
+// an ASCII byte other than p[k], it answers "not here" for a whole window
+// in one call (kit.IsWord uses it the same way). The window doubles while
+// nothing is there; when something is, halving it finds the byte. A run of
+// bytes above 127, which MatchCharsetN refuses too, is stepped over one by
+// one, so text in other scripts is read at the slow speed.
+func index(s, p string, k, i int) int {
+	c := p[k]
 	lo, hi := ^uint64(0), ^uint64(0)
-	if c := p[0]; c < 64 {
+	if c < 64 {
 		lo &^= uint64(1) << c
 	} else {
 		hi &^= uint64(1) << (c - 64)
 	}
+	i += k
 	w := 64
-	for i+len(p) <= len(s) {
+	for i-k+len(p) <= len(s) {
 		j := i + w
 		if j > len(s) {
 			j = len(s)
@@ -201,15 +202,20 @@ func index(s, p string, i int) int {
 			i, w = j, w*2
 			continue
 		}
-		if w > 8 {
-			w /= 2
-			continue
-		}
-		for ; i < j; i++ {
-			if s[i] == p[0] && at(s, i, p) {
-				return i
+		for j-i > 1 {
+			m := i + (j-i)/2
+			if markdown.MatchCharsetN(s[i:m], lo, hi, lo, hi, 0, w) {
+				i = m
+			} else {
+				j = m
 			}
 		}
+		if s[i] == c && i-k+len(p) <= len(s) && s[i-k:i-k+len(p)] == p {
+			return i - k
+		}
+		for i++; i < len(s) && s[i] >= 128 && s[i] != c; i++ {
+		}
+		w = 64
 	}
 	return -1
 }

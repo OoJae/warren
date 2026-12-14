@@ -5,9 +5,10 @@ import (
 	"testing"
 )
 
-// index must find exactly what strings.Index finds, whatever the text:
-// quotes, backslashes, braces and bytes above 127 in every window size it
-// steps through (8 to 512 bytes and the end of the string).
+// index must find exactly what strings.Index finds, whatever the text and
+// whichever byte of the pattern it looks for first: quotes, backslashes,
+// braces and bytes above 127, in every window size it steps through and at
+// the end of the string.
 func TestIndex(t *testing.T) {
 	alpha := []string{`"`, `\`, `{`, `,`, `:`, `]`, "a", "z", "0", " ", "é", "星", " ", `","issuer":"`, `{"room":"`}
 	pats := []string{`"`, `{"room":"`, `","issuer":"`, `],"solves":`, `{"serial":`, "é", "a"}
@@ -35,8 +36,9 @@ func TestIndex(t *testing.T) {
 		if want >= 0 {
 			want += from
 		}
-		if got := index(s, p, from); got != want {
-			t.Fatalf("index(%q, %q, %d) = %d, want %d", s, p, from, got, want)
+		k := next(len(p)) // any byte of p may be the one looked for first
+		if got := index(s, p, k, from); got != want {
+			t.Fatalf("index(%q, %q, %d, %d) = %d, want %d", s, p, k, from, got, want)
 		}
 		if want >= 0 {
 			found++
@@ -45,7 +47,7 @@ func TestIndex(t *testing.T) {
 	if found < 50 || found > 250 {
 		t.Errorf("%d of 300 rounds found their pattern: the test checks too little of one side", found)
 	}
-	if index("", `"`, 0) != -1 || index(`"`, `"`, 1) != -1 || index(`ab"`, `"`, 0) != 2 {
+	if index("", `"`, 0, 0) != -1 || index(`"`, `"`, 0, 1) != -1 || index(`ab"`, `"`, 0, 0) != 2 {
 		t.Errorf("index at the edges")
 	}
 }
