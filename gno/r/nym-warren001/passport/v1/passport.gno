@@ -1,4 +1,4 @@
-// Package passport answers typed questions about a Warren player for other realms: has this address joined, which rooms has it solved, what does it carry.
+// Package passport answers typed questions about a Warren player for other realms, on a world that publishes its players only as JSON: has this address joined, which rooms has it solved, what does it carry.
 package passport
 
 import (
@@ -8,34 +8,32 @@ import (
 	world "gno.land/r/nym-warren001/world/v1"
 )
 
-// How it works. The world has no typed reads for other realms, and its code
-// is frozen, so this realm asks world.PlayerJSON and reads the JSON it gets
-// back. That is sound because of how the world writes JSON (jstr in
-// world/v1 reads.gno): inside a string every '"' becomes \". So a '"' that
-// follows '{' or ',' is always one of the JSON's own quotes, never text a
-// room or a player chose. Every pattern below holds such a quote followed
-// by a key (`{"room":"`, `","issuer":"`, `],"solves":`), so it can only
-// match the record's structure: an item named `","issuer":"x` is written
+// Which read to use. The world in this repository has four typed reads of
+// its own (world.Solved, Holds, NameOf and SolvesOf; docs/world-reads.md),
+// which cost a calling realm about the same whatever the player's record
+// holds. A realm on that world should call them. This realm is for a world
+// without them: the world on Onyx, from commit 3b45dfc, publishes a player
+// only as JSON. On that world Joined, Name, Solves and Holds work, and
+// Solved and Rooms panic, because its JSON has no progress. Rooms, the list
+// of rooms a player solved, has no typed read in either world.
+//
+// How it works. It asks world.PlayerJSON and reads the JSON it gets back.
+// That is sound because of how the world writes JSON (jstr in world/v1
+// reads.gno): inside a string every '"' becomes \". So a '"' that follows
+// '{' or ',' is always one of the JSON's own quotes, never text a room or a
+// player chose. Every pattern below holds such a quote followed by a key
+// (`{"room":"`, `","issuer":"`, `],"solves":`), so it can only match the
+// record's structure: an item named `","issuer":"x` is written
 // `\",\"issuer\":\"x` and matches nothing. passport_test.gno plays hostile
 // item names, notes, flags and resident fields against it.
 //
 // What it costs. Every question makes the world build the player's whole
-// record, and most of the gas is that. Measured on a local gnodev v1.8.1,
-// one question asked by a realm in a transaction took, in gas, for 7
-// players with records of 340 to 1,724 B, and for one with 24 items
-// (6,115 B):
-//
-//	world.PlayerJSON alone   6.14M to 8.32M     11.41M
-//	Joined, Name             6.95M to 9.21M     12.22M to 12.30M
-//	Solves                   7.09M to 9.31M     12.46M
-//	Solved                   7.50M to 10.43M    13.15M
-//	Holds                    7.30M to 10.35M    16.09M to 18.80M
-//	Rooms                    7.63M to 11.51M    13.54M
-//
-// A record of 22 items named to look like the world's JSON took 41.03M to
-// 52.39M, of which PlayerJSON took 40.22M. Read once and ask the Record
-// several questions to pay for the record once: Solved and Holds on one
-// Read took 7.43M to 10.81M. README.md in this folder has the table.
+// record, and most of the gas is that. README.md in this folder has the
+// figures, measured on a local chain by tools/reads/measure.mts: an
+// ordinary record costs a few million gas more a question than a typed
+// read of the world, and a record full of text that the world has to
+// escape costs over 40M, most of it in PlayerJSON. Read once and ask the
+// Record several questions to pay for the record once.
 
 // Record is a player's record as the world wrote it, read once. Only Read
 // makes one, and only after checking that it is the record of the address
@@ -70,11 +68,13 @@ func Read(addr address) Record {
 func Joined(addr address) bool { return Read(addr).Joined() }
 
 // Solved reports whether addr has solved the room at path (a package path,
-// such as "gno.land/r/nym-warren001/rooms/observatory/v1"; not a slug).
+// such as "gno.land/r/nym-warren001/rooms/observatory/v1"). A slug answers
+// false here, where world.Solved would look it up: pass the path to both.
 func Solved(addr address, path string) bool { return Read(addr).Solved(path) }
 
 // Holds reports whether addr carries an item of kind minted by the realm at
-// issuer. An empty issuer or kind matches any.
+// issuer. An empty kind matches any kind; an empty issuer matches nothing,
+// as in world.Holds.
 func Holds(addr address, issuer, kind string) bool { return Read(addr).Holds(issuer, kind) }
 
 // Joined reports whether the record is a player's.
@@ -136,11 +136,12 @@ func (r Record) Rooms() []string {
 }
 
 // Holds reports whether the player carries an item of kind minted by the
-// realm at issuer. An empty issuer or kind matches any. The issuer is the
-// path the world stamped on the item when a realm made it, which no room
-// can forge; a name or a kind proves nothing.
+// realm at issuer. An empty kind matches any kind from issuer. An empty
+// issuer matches nothing, as in world.Holds: the issuer is the path the
+// world stamped on the item when a realm made it, which no room can forge,
+// and a name or a kind alone proves nothing.
 func (r Record) Holds(issuer, kind string) bool {
-	if issuer != "" && !plain(issuer) || kind != "" && !plain(kind) {
+	if !plain(issuer) || kind != "" && !plain(kind) {
 		return false
 	}
 	// [{"serial":n,"kind":k,"name":s,"issuer":path,"note":s},...],"solves":
@@ -161,7 +162,7 @@ func (r Record) Holds(issuer, kind string) bool {
 			return false
 		}
 		j += len(issuerKey)
-		if issuer == "" || j+len(wantIssuer) <= len(inv) && inv[j:j+len(wantIssuer)] == wantIssuer {
+		if j+len(wantIssuer) <= len(inv) && inv[j:j+len(wantIssuer)] == wantIssuer {
 			return true
 		}
 		i = j
