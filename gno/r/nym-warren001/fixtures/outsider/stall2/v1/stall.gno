@@ -1,8 +1,8 @@
 // Package stall2 is a test fixture, never deployed: a stand-in for a room
 // that a builder outside the Warren's namespace deployed, at a path outside
 // gno.land/r/nym-warren001 (gno test finds it by the module path in its
-// gnomod.toml, whatever folder it is in). It hands
-// out a token, so that the Keystone Vault's later seals can be tested.
+// gnomod.toml, whatever folder it is in). It hands out a token, so that
+// the Keystone Vault's later seals can be tested.
 package stall2
 
 import (
