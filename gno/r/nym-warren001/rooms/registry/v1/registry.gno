@@ -1,4 +1,4 @@
-// Package registry is the Registry, a room with a ledger that a player signs from their own wallet, so that any realm can then ask in one cheap call which Warren rooms they had solved.
+// Package registry is the Registry, a room with a ledger that a player signs from their own wallet for the rooms they have solved, so that any realm can then check a solve in one cheap call.
 package registry
 
 import (
@@ -22,13 +22,16 @@ import (
 // A page says what the world said when it was signed: a player who leaves
 // the Warren keeps their page until they erase it. passport/v1 asks the
 // world itself, at a higher price.
+//
+// A player signs for one room at a time, so that no signature stores much:
+// a new page is mostly the tree's node (README.md in this folder has the
+// bytes, measured on a local chain), and each room after that is its path.
 
-// MaxRooms is the most rooms a page lists: the first MaxRooms the player
-// solved.
+// MaxRooms is the most rooms a page lists.
 const MaxRooms = 32
 
-// pages maps an address to its page: the block it was signed at, then the
-// paths of the rooms solved.
+// pages maps an address to its page: the block of its last signature, then
+// the paths of the rooms signed for.
 var pages avl.Tree
 
 const testOwner = address("g1h32vs2xsguxu3pr7cayzdsgpwjhuxnhlvh882s")
@@ -41,9 +44,9 @@ func init(cur realm) {
 		Owner: owner(cur),
 		Title: "The Registry",
 		Blurb: "Tall ledgers line the walls, one page to a player. You sign the ledger from your own wallet, outside the world " +
-			"(Sign, on gno.land/r/nym-warren001/rooms/registry/v1): the clerk copies out the rooms the world says you have solved, " +
-			"and any realm on the chain can then check your page in one cheap call. A page costs you a small storage deposit, " +
-			"which Erase gives back. Nothing here runs when you walk in.",
+			"(Sign, on gno.land/r/nym-warren001/rooms/registry/v1, with the path of a room you have solved). The clerk checks with " +
+			"the world and enters the room on your page, and any realm on the chain can then check it in one cheap call. A page " +
+			"costs you a small storage deposit, which Erase gives back. Nothing here runs when you walk in.",
 		Scene: "bg=wood;floor=carpet;prop=bookshelf@0,0;prop=s2:bookshelf@2,0;light=lantern@5,1;prop=table@5,3;prop=book.open@6,3;prop=clock@9,0",
 	}, nil, nil)
 }
@@ -57,11 +60,11 @@ func owner(cur realm) address {
 	return testOwner
 }
 
-// Sign writes the caller's page: the rooms the world says they have solved,
-// at this block. Sign again to bring it up to date. It must come straight
-// from a wallet: a realm cannot sign, so no room can sign for a visitor in
-// the middle of a command.
-func Sign(cur realm) string {
+// Sign enters the room at path (a package path, not a slug) on the
+// caller's page, if the world says they have solved it. It must come
+// straight from a wallet: a realm cannot sign, so no room can sign for a
+// visitor in the middle of a command.
+func Sign(cur realm, path string) string {
 	caller := cur.Previous()
 	if !caller.IsUserCall() {
 		panic("registry: sign from your own wallet")
@@ -70,12 +73,24 @@ func Sign(cur realm) string {
 	if !r.Joined() {
 		panic("registry: join the Warren first")
 	}
-	rooms := r.Rooms()
-	if len(rooms) > MaxRooms {
-		rooms = rooms[:MaxRooms]
+	if !r.Solved(path) {
+		panic("registry: the world does not say you have solved that room")
 	}
-	pages.Set(string(caller.Address()), append([]string{strconv.FormatInt(runtime.ChainHeight(), 10)}, rooms...))
-	return r.Name() + " signed the ledger. Rooms solved: " + strconv.Itoa(len(rooms)) + "."
+	page, _ := pages.Get(string(caller.Address())).([]string)
+	for i := 1; i < len(page); i++ {
+		if page[i] == path {
+			return "That room is on your page already."
+		}
+	}
+	if len(page) > MaxRooms {
+		panic("registry: your page is full")
+	}
+	if page == nil {
+		page = []string{""}
+	}
+	page[0] = strconv.FormatInt(runtime.ChainHeight(), 10)
+	pages.Set(string(caller.Address()), append(page, path))
+	return r.Name() + " signed the ledger for " + path + "."
 }
 
 // Erase removes the caller's page. The chain refunds its deposit to the
@@ -92,7 +107,7 @@ func Erase(cur realm) {
 
 // Solved reports whether addr's page lists the room at path (a package
 // path, not a slug): whether the world said addr had solved it when addr
-// last signed.
+// signed for it.
 func Solved(addr address, path string) bool {
 	page, _ := pages.Get(string(addr)).([]string)
 	for i := 1; i < len(page); i++ {
@@ -103,7 +118,7 @@ func Solved(addr address, path string) bool {
 	return false
 }
 
-// Signed returns the block at which addr last signed, or 0 if addr has no
+// Signed returns the block of addr's last signature, or 0 if addr has no
 // page.
 func Signed(addr address) int64 {
 	page, _ := pages.Get(string(addr)).([]string)
@@ -128,7 +143,7 @@ func Render(path string) string {
 	out := "# The Registry\n\n"
 	if path == "" {
 		return out + "A room of the Warren (gno.land/r/nym-warren001/world/v1). A player signs the ledger from their own wallet " +
-			"(`Sign`); their page lists the rooms the world said they had solved, and any realm can read it with " +
+			"(`Sign(path)`) for a room the world says they have solved, and any realm can then read it with " +
 			"`registry.Solved(address, path)`. `Erase` takes the page back, with its deposit.\n\n" +
 			strconv.Itoa(pages.Size()) + " pages signed. Read one at `:` and the address.\n"
 	}
@@ -136,7 +151,7 @@ func Render(path string) string {
 	if page == nil {
 		return out + "No page for that address.\n"
 	}
-	out += "Page of `" + path + "`, signed at block " + page[0] + ". Rooms solved:\n\n"
+	out += "Page of `" + path + "`, last signed at block " + page[0] + ". Rooms solved:\n\n"
 	for _, p := range page[1:] {
 		out += "- `" + p + "`\n"
 	}

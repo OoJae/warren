@@ -1,6 +1,6 @@
 // The Registry played against the real world: alice walks in and finds
-// nothing to do there, solves the library, signs the ledger from her
-// wallet, solves the tinker's and signs again, then erases her page. The
+// nothing to do there, solves the library and signs for it from her
+// wallet, solves the tinker's and signs for that, then erases her page. The
 // test is a package of its own (registry_test): it digs the Threshold's
 // exits as the world's admin first.
 package registry_test
@@ -100,18 +100,25 @@ func TestRegistry(cur realm, t *testing.T) {
 		t.Fatalf("alice has a page she never signed")
 	}
 
-	// Only a wallet signs, and only for a player.
+	// Only a wallet signs, only for a player, and only for a room the world
+	// says the player has solved.
 	testing.SetRealm(testing.NewCodeRealm("gno.land/r/nym-warren001/fixtures/mimic/v1"))
-	if msg := refusal(func() { registry.Sign(cross(cur)) }); msg != "registry: sign from your own wallet" {
+	if msg := refusal(func() { registry.Sign(cross(cur), library) }); msg != "registry: sign from your own wallet" {
 		t.Errorf("a realm signs: %q", msg)
 	}
 	testing.SetRealm(testing.NewUserRealm(bob))
-	if msg := refusal(func() { registry.Sign(cross(cur)) }); msg != "registry: join the Warren first" {
+	if msg := refusal(func() { registry.Sign(cross(cur), library) }); msg != "registry: join the Warren first" {
 		t.Errorf("a stranger signs: %q", msg)
+	}
+	for _, path := range []string{tinker, "library", library + "x", ""} {
+		testing.SetRealm(testing.NewUserRealm(alice))
+		if msg := refusal(func() { registry.Sign(cross(cur), path) }); msg != "registry: the world does not say you have solved that room" {
+			t.Errorf("Sign(%q) for a room alice has not solved: %q", path, msg)
+		}
 	}
 
 	testing.SetRealm(testing.NewUserRealm(alice))
-	if out := registry.Sign(cross(cur)); out != "alice signed the ledger. Rooms solved: 1." {
+	if out := registry.Sign(cross(cur), library); out != "alice signed the ledger for "+library+"." {
 		t.Errorf("Sign: %q", out)
 	}
 	signed := registry.Signed(alice)
@@ -119,15 +126,19 @@ func TestRegistry(cur realm, t *testing.T) {
 		registry.Solved(alice, "library") || strings.Join(registry.Rooms(alice), " ") != library {
 		t.Errorf("alice's page: %v at %d", registry.Rooms(alice), signed)
 	}
+	testing.SetRealm(testing.NewUserRealm(alice))
+	if out := registry.Sign(cross(cur), library); out != "That room is on your page already." || len(registry.Rooms(alice)) != 1 {
+		t.Errorf("Sign twice: %q, %v", out, registry.Rooms(alice))
+	}
 
-	// The page is what the world said when she signed, until she signs again.
+	// The page lists what she signed for, not what she has solved since.
 	play(cur, t, more)
 	if registry.Solved(alice, tinker) {
 		t.Errorf("the page moved without a signature")
 	}
 	testing.SkipHeights(1)
 	testing.SetRealm(testing.NewUserRealm(alice))
-	registry.Sign(cross(cur))
+	registry.Sign(cross(cur), tinker)
 	if !registry.Solved(alice, tinker) || strings.Join(registry.Rooms(alice), " ") != library+" "+tinker || registry.Signed(alice) <= signed {
 		t.Errorf("alice's page after signing again: %v", registry.Rooms(alice))
 	}

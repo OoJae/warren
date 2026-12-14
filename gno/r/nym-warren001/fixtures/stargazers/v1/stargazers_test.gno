@@ -20,7 +20,10 @@ import (
 	_ "gno.land/r/nym-warren001/rooms/tinker/v1"
 )
 
-const observatory = "gno.land/r/nym-warren001/rooms/observatory/v1"
+const (
+	library     = "gno.land/r/nym-warren001/rooms/library/v1"
+	observatory = "gno.land/r/nym-warren001/rooms/observatory/v1"
+)
 
 const quest = `
 g1h32vs2xsguxu3pr7cayzdsgpwjhuxnhlvh882s> @dig library west threshold
@@ -91,12 +94,12 @@ func TestStargazers(cur realm, t *testing.T) {
 		t.Errorf("bob gets in without a page: %q", no)
 	}
 	testing.SetRealm(testing.NewUserRealm(bob))
-	registry.Sign(cross(cur))
+	registry.Sign(cross(cur), library)
 	if _, no := enter(cur, bob, true); no == "" || stargazers.IsMember(bob) {
 		t.Errorf("bob's page lists the library only, and he gets in")
 	}
 	testing.SetRealm(testing.NewUserRealm(alice))
-	registry.Sign(cross(cur))
+	registry.Sign(cross(cur), observatory)
 	if out, no := enter(cur, alice, true); out != "Welcome." {
 		t.Errorf("alice's signed page is refused: %q", no)
 	}
