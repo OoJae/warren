@@ -81,13 +81,12 @@ test("the testnet builds: the join hint says free, and only the Onyx build names
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Play in the Warren" }).getByText("Play free on the testnet")).toHaveCount(0);
   await page.keyboard.press("Escape");
-  // and on a phone, where the top bar keeps only the network's short name
-  await page.setViewportSize({ width: 390, height: 844 });
+  // and on a small phone, where the top bar keeps only the network's short name, and the Play button its room
+  await page.setViewportSize({ width: 360, height: 740 });
   await expect(page.locator(".net-short")).toBeVisible();
   await expect(page.locator(".net-code")).toBeVisible();
-  const bar = await page.locator(".topbar").boundingBox();
-  const code = await page.locator(".net-code").boundingBox();
-  expect(bar && code && code.x + code.width <= bar.x + bar.width).toBe(true);
+  const play = await page.getByRole("button", { name: "Play", exact: true }).boundingBox();
+  expect(play ? play.x + play.width : Infinity).toBeLessThanOrEqual(360);
 });
 
 test("the Threshold, built into the world, has no code check and reads no package files", async ({ page }) => {
