@@ -8,6 +8,7 @@ import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { TRIAL_ADDRESS, TRIAL_FUND_UGNOT } from "./trial.ts";
 
 export const WORLD = "gno.land/r/nym-warren001/world/v1";
 export const STEWARDS = "gno.land/r/nym-warren001/stewards/v1";
@@ -68,6 +69,17 @@ export async function qeval(rpc: string, expr: string): Promise<string> {
   if (rb.Error) throw new Error(rb.Log.slice(0, 300));
   const j = JSON.parse(Buffer.from(rb.Data ?? "", "base64").toString()) as { results: { V?: { value?: string } }[] };
   return j.results[0]?.V?.value ?? "";
+}
+
+/** An account's ugnot and sequence (auth/accounts); null when the chain has no such account. */
+export async function accountOf(rpc: string, address: string): Promise<{ ugnot: number; sequence: string } | null> {
+  const r = await rpcCall<AbciResult>(rpc, "abci_query", { path: `auth/accounts/${address}`, data: "" });
+  const data = r.response.ResponseBase.Data;
+  if (data === null || data === "") return null;
+  const j = JSON.parse(Buffer.from(data, "base64").toString()) as { BaseAccount?: { coins?: string; sequence?: string } } | null;
+  if (!j?.BaseAccount) return null;
+  const m = /(\d+)ugnot/.exec(j.BaseAccount.coins ?? "");
+  return { ugnot: Number(m?.[1] ?? "0"), sequence: j.BaseAccount.sequence ?? "0" };
 }
 
 /** Wait until the node answers (it has no Warren yet: tools/launch.sh deploys it). */
@@ -262,7 +274,8 @@ export const TEST_ROOMS = ["lab", "hog", "crash", "liar"] as const;
  *       portalhall —east→ lab (—east→ crash, then unlisted: "That way is closed")
  *       portalhall —west→ hog
  *       portalhall —mirror→ liar —back→ portalhall; liar —clear→ lab (an exit named like a client command)
- *   - `names` joined, each with a fresh funded key. They arrive in the spawn.
+ *   - `names` joined, each with a fresh funded key. They arrive in the spawn;
+ *   - the ghost trial's account (e2e/support/trial.ts) funded, never joined.
  *
  * Safe to run again on the same node, except for the players.
  */
@@ -290,6 +303,7 @@ export async function seedWorld(env: ChainEnv, names: readonly string[]): Promis
   await dig("lab", "east", "crash", "west");
   await dig("liar", "clear", "lab", "");
   if ((await roomOf(env, "crash"))?.listed === true) await propose(env, "unlist", "crash", "E2E: an unlisted room.");
+  if (((await accountOf(env.rpc, TRIAL_ADDRESS))?.ugnot ?? 0) < TRIAL_FUND_UGNOT) await sendCoins(env, LAUNCH_KEY, TRIAL_ADDRESS, TRIAL_FUND_UGNOT);
 
   const players: SeedPlayer[] = [];
   for (const name of names) {
