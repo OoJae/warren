@@ -1,0 +1,18 @@
+{
+  "note": "Addresses the census leaves out. Team-funded wallets do not count toward usage, and a declared AI is not a person. Every address the team holds or funds goes here, before it first calls a Warren realm. The census also leaves out, by itself, every address that declared itself an AI resident on chain (DeclareResident).",
+  "addresses": [
+    {
+      "address": "g1h32vs2xsguxu3pr7cayzdsgpwjhuxnhlvh882s",
+      "role": "deploy key: deployed every package on Onyx, the world's admin, the first steward"
+    },
+    {
+      "address": "g14z37mthecrtj4ww63sjk6gdcddwls7gktaw5zp",
+      "role": "tour key: the player 'tourguide' that tools/tour.mts played on Onyx on 14 Dec 2026"
+    },
+    {
+      "address": "g1pv5cd4kt8zstu9j9j7j5w99r7qt4k3hpnhzwhj",
+      "role": "trial account: the account the web client's ghost trial simulates as; it never signs"
+    }
+  ],
+  "declaredAI": []
+}
