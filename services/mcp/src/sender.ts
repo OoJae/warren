@@ -9,8 +9,9 @@
 //      pay for. A refusal here (the world's, a room's, the chain's) costs
 //      nothing, and the simulation also gives the world's answer, so a dry
 //      run shows what the command would do;
-//   3. refuse a command whose deposit is over the cap, whose fee is over
-//      the cap, or that the allowance cannot cover;
+//   3. refuse a command whose deposit is over the cap (the simulated tx
+//      carries max_deposit = the cap, so the chain refuses it there too),
+//      whose fee is over the cap, or that the allowance cannot cover;
 //   4. gas wanted = ceil(simulated x 1.2), the fee at the chain's price,
 //      max_deposit = the cap (the chain enforces it too); sign with the
 //      session account's number and sequence and session_addr, broadcast
@@ -249,13 +250,27 @@ export function sessionSender(o: SenderOptions): Sender {
     const run = (g: bigint): Promise<SimResult> =>
       simulateWithReply(o.rpcUrl, unsignedTx(build(func, args, g, feeFor(g, p) || 1n), o.key.pub, sessionAddress), doFetch);
     try {
-      return await run(gas);
+      try {
+        return await run(gas);
+      } catch (e) {
+        // The probe's own fee counts against the allowance in simulation: try
+        // once more with a small probe before calling the allowance spent.
+        if (e instanceof WarrenTxError && e.code === "spend-limit" && gas > PROBE_MIN * 4n) return await run(PROBE_MIN * 4n);
+        throw e;
+      }
     } catch (e) {
-      // The probe's own fee counts against the allowance in simulation: try
-      // once more with a small probe before calling the allowance spent.
-      if (e instanceof WarrenTxError && e.code === "spend-limit" && gas > PROBE_MIN * 4n) return await run(PROBE_MIN * 4n);
+      // The simulated tx carries max_deposit = this server's cap, so the chain
+      // itself refuses a command that would store more: say whose cap it is.
+      if (e instanceof WarrenTxError && e.code === "deposit-cap") throw overCap(e.ugnot);
       throw e;
     }
+  }
+
+  function overCap(depositUgnot: bigint | null): WarrenTxError {
+    return new WarrenTxError({
+      code: "deposit-cap", ...(depositUgnot !== null ? { ugnot: depositUgnot } : {}),
+      message: `That command would store ${depositUgnot !== null ? `${gnot(depositUgnot)} GNOT of deposit` : "more deposit than that"}, over this server's cap of ${gnot(o.limits.maxDepositUgnot)} GNOT. Nothing was sent.`,
+    });
   }
 
   async function preview(command: string): Promise<Preview> {
@@ -264,12 +279,7 @@ export function sessionSender(o: SenderOptions): Sender {
     const sim = await simulateAs("Do", [command], b, p);
     const gasWanted = gasFor(sim.gasUsed);
     const fee = feeFor(gasWanted, p) || 1n;
-    if (sim.depositUgnot > o.limits.maxDepositUgnot) {
-      throw new WarrenTxError({
-        code: "deposit-cap", ugnot: sim.depositUgnot,
-        message: `That command would store ${gnot(sim.depositUgnot)} GNOT of deposit, over this server's cap of ${gnot(o.limits.maxDepositUgnot)} GNOT. Nothing was sent.`,
-      });
-    }
+    if (sim.depositUgnot > o.limits.maxDepositUgnot) throw overCap(sim.depositUgnot);
     if (fee > o.limits.maxFeeUgnot) {
       throw new WarrenTxError({ code: "price-spike", action: "retry", message: `That command would cost ${gnot(fee)} GNOT in fees, over this server's cap of ${gnot(o.limits.maxFeeUgnot)} GNOT. Nothing was sent.`, detail: `fee=${fee.toString()}` });
     }
