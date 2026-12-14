@@ -108,8 +108,10 @@ func TestTranscript(cur realm, t *testing.T) {
 	testing.SkipHeights(belfry.WeekBlocks - runtime.ChainHeight()%belfry.WeekBlocks)
 	play(cur, t, week1)
 	// One flag, the week of the last rubbing, is all the room remembers
-	// for a player, and the world keeps it.
-	if p := world.PlayerJSON("alice"); !strings.Contains(p, `"room":"gno.land/r/nym-warren001/rooms/belfry/v1","visits":1,"solved":false,"flags":["wk=1"]`) {
+	// for a player, and the world keeps it. (PlayerJSON lists it since
+	// after the release Onyx runs, 3b45dfc; there the check is skipped.)
+	if p := world.PlayerJSON("alice"); strings.Contains(p, `"progress":`) &&
+		!strings.Contains(p, `"room":"gno.land/r/nym-warren001/rooms/belfry/v1","visits":1,"solved":false,"flags":["wk=1"]`) {
 		t.Errorf("alice's record in the Belfry: %s", p)
 	}
 }

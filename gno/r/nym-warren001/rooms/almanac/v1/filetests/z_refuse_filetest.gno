@@ -12,7 +12,6 @@ package zplayer
 
 import (
 	"chain/runtime"
-	"strings"
 	"testing"
 
 	_ "gno.land/r/nym-warren001/fixtures/copyist/v1"
@@ -95,19 +94,11 @@ func main(cur realm) {
 	toWeek(7)
 	do(cur, dave, "present rubbing")
 	do(cur, carol, "i")
-	// What the world keeps for each in the Almanac: carol's one errand, and
-	// nothing for dave, whose refused present changed nothing.
-	println(almanacRecord(world.PlayerJSON("carol")))
-	println(almanacRecord(world.PlayerJSON("dave")))
-}
-
-// almanacRecord is a player's progress entry for the Almanac.
-func almanacRecord(p string) string {
-	i := strings.Index(p, `{"room":"gno.land/r/nym-warren001/rooms/almanac/v1"`)
-	if i < 0 {
-		return "none"
-	}
-	return p[i : i+strings.Index(p[i:], "}")+1]
+	// What the world keeps for each in the Almanac, as the page reads it:
+	// carol's one errand (a streak, now lapsed), and nothing for dave,
+	// whose refused present changed nothing.
+	do(cur, carol, "read almanac")
+	do(cur, dave, "read almanac")
 }
 
 // Output:
@@ -196,8 +187,17 @@ func almanacRecord(p string) string {
 // That is the bell rubbing, week 1. The page wants one from this week, week 7.
 // > i
 // You carry: brass lens (lens, from The Forger's Stall), leaf of week 0, streak 99 (leaf, from The Copyist's Desk), bell rubbing, week 0 (rubbing, from The Copyist's Desk), leaf of week 1, streak 1 (leaf, from The Almanac).
-// {"room":"gno.land/r/nym-warren001/rooms/almanac/v1","visits":4,"solved":true,"flags":["wk=1","streak=1"]}
-// {"room":"gno.land/r/nym-warren001/rooms/almanac/v1","visits":2,"solved":false,"flags":[]}
+// > read almanac
+// The Almanac lies open at week 7. The page asks for a rubbing of the great bell, taken that week.
+// The Belfry is up the stair from here: ring the bell and take a rubbing. A rubbing is good for the week it was taken.
+// Next week's page asks for your star chart from the Observatory and a rubbing of the great bell, taken that week. This one turns in 172300 blocks (about 7 days).
+// Your streak of 1 has lapsed; this page starts a new one.
+// (present rubbing and leaf: the Almanac writes each new week into the leaf you carry)
+// > read almanac
+// The Almanac lies open at week 7. The page asks for a rubbing of the great bell, taken that week.
+// The Belfry is up the stair from here: ring the bell and take a rubbing. A rubbing is good for the week it was taken.
+// Next week's page asks for your star chart from the Observatory and a rubbing of the great bell, taken that week. This one turns in 172300 blocks (about 7 days).
+// (present rubbing)
 
 // Storage:
 // gno.land/r/nym-warren001/fixtures/copyist/v1: 0
