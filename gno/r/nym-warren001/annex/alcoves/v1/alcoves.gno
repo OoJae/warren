@@ -19,11 +19,14 @@ package alcoves
 // gnoweb page), with its writer's address. Each alcove belongs to the
 // account that carved it; only that account or the room's owner, as the
 // world records it, can erase it: "erase <name>" in the room, or Erase
-// from a wallet, which works even when the room is unlisted. The world's
-// text cleaning (kit.Clean) applies to every alcove as to every reply, and
-// the gnoweb page escapes the text, so that it shows as words and never as
-// links, pictures or markup. An alcove is at most MaxText bytes under a
-// name of at most MaxName, and one account may hold MaxEach.
+// from a wallet, which works even when the room is unlisted. Erasing
+// someone else's alcove needs the owner's main key, never a session key.
+// The world's text cleaning (kit.Clean) applies to every alcove as to every
+// reply, characters that show as nothing (zero-width, bidi, soft hyphen)
+// are dropped, and the gnoweb page escapes the text, so that it shows as
+// words and never as links, pictures or markup. An alcove is at most
+// MaxText bytes under a name of at most MaxName, and one account may hold
+// MaxEach.
 //
 // Storage. The hall has Slots alcoves, made at full length when the room
 // is deployed, at the deployer's deposit. Carving or erasing one rewrites
@@ -32,10 +35,18 @@ package alcoves
 // not its letter (nothing stored in the room's own realm on a visitor's
 // command). When every slot is taken, the hall is full until an alcove is
 // erased.
+//
+// The room lint (the Workshop's, which the web client also runs on every
+// deployed room's panel) reports two errors here: visitor-pays, because
+// carve and erase write hall, and owner-can-change, because Erase does. It
+// reads text and cannot tell a rewrite in place from growth, and Erase is
+// the hall's moderation; until the lint can tell, the client shows this
+// room with "Code check: 2 errors".
 
 import (
 	"chain"
 	"chain/markdown"
+	"chain/runtime"
 	"chain/runtime/unsafe"
 	"strconv"
 	"strings"
@@ -96,17 +107,7 @@ func handle(cur realm, ctx kit.Ctx) kit.Reply {
 	kit.Check(ctx, cur)
 	switch {
 	case ctx.Verb == "read" || ctx.Verb == "examine" && ctx.Mentions("index", "book", "alcoves", "hall"):
-		names := ""
-		for _, s := range hall {
-			if n := trim(s[40 : 40+MaxName]); n != "" {
-				names += ", " + n
-			}
-		}
-		if names == "" {
-			return kit.Say("The index is empty: nobody has carved an alcove yet. carve <name> <words> makes the first.")
-		}
-		return kit.Say("The index lists " + strconv.Itoa(carved()) + " of " + strconv.Itoa(Slots) + " alcoves, every one written by a player and read by no steward: " +
-			names[2:] + ". visit <name> to step into one.")
+		return index()
 	case ctx.Verb == "visit":
 		i := find(ctx.Arg(0))
 		if i < 0 {
@@ -121,14 +122,52 @@ func handle(cur realm, ctx kit.Ctx) kit.Reply {
 		if i < 0 {
 			return kit.Say("There is no alcove called that to erase.")
 		}
-		if hall[i][:40] != ctx.Actor.String() && ctx.Actor != world.RoomOwner(ctx.Room) {
+		mine := hall[i][:40] == ctx.Actor.String()
+		if !mine && ctx.Actor != world.RoomOwner(ctx.Room) {
 			return kit.Say("Only its writer, or this hall's owner, can erase the alcove " + ctx.Arg(0) + ".")
+		}
+		if !mine && ctx.Session {
+			// The owner's moderation needs the owner's main key, as the
+			// world's own owner actions do: a session key, which may
+			// play, may not erase other players' words.
+			return kit.Say("A session key cannot erase someone else's alcove: sign with your main key.")
 		}
 		hall[i] = pad("", size)
 		return kit.Say("You erase the alcove " + ctx.Arg(0) + ". Its niche stands bare for someone else.").
 			Echo(ctx.Name + " erases the alcove " + ctx.Arg(0) + ".")
 	}
 	return kit.Unknown(ctx)
+}
+
+// index lists every alcove's name, perLine names to a line. The world cuts
+// a reply line at kit.MaxLineLen (280 bytes), and a full hall's names come
+// to 334 bytes, so they cannot share one line: at most 8 names of MaxName
+// bytes and their commas make 110 bytes, and the reply is at most 5 lines
+// (kit.MaxLines is 8).
+func index() kit.Reply {
+	const perLine = 8
+	lines := []string{"The index lists " + strconv.Itoa(carved()) + " of " + strconv.Itoa(Slots) +
+		" alcoves, every one written by a player and read by no steward:"}
+	line, n := "", 0
+	for _, s := range hall {
+		name := trim(s[40 : 40+MaxName])
+		if name == "" {
+			continue
+		}
+		if n%perLine == 0 {
+			if line != "" {
+				lines = append(lines, line+",")
+			}
+			line = name
+		} else {
+			line += ", " + name
+		}
+		n++
+	}
+	if n == 0 {
+		return kit.Say("The index is empty: nobody has carved an alcove yet. carve <name> <words> makes the first.")
+	}
+	return kit.Say(append(lines, line+".", "visit <name> to step into one.")...)
 }
 
 // carve makes the player an alcove: "carve <name> <words>". The words are
@@ -146,11 +185,12 @@ func carve(ctx kit.Ctx) kit.Reply {
 		}
 		word, rest = rest[:i], rest[i:]
 	}
-	// The world has cleaned Raw already; kit.Clean is kept as a guard. Cut
-	// to MaxText on a rune boundary and trim first, so that Clean finds
-	// clean text and returns it without its byte-by-byte loop (some 27k gas
-	// a byte on chain: 4M for a full alcove).
-	rest = strings.TrimSpace(rest)
+	// The world has cleaned Raw already; kit.Clean is kept as a guard. It
+	// leaves zero-width and other invisible characters, which visible
+	// drops. Cut to MaxText on a rune boundary and trim first, so that Clean
+	// finds clean text and returns it without its byte-by-byte loop (some
+	// 27k gas a byte on chain: 4M for a full alcove).
+	rest = strings.TrimSpace(visible(rest))
 	if len(rest) > MaxText {
 		n := MaxText
 		for n > 0 && rest[n]&0xc0 == 0x80 { // rest[n] is a rune's continuation byte
@@ -187,8 +227,9 @@ func carve(ctx kit.Ctx) kit.Reply {
 }
 
 // Erase empties the alcove called name. Its writer may, and so may the
-// room's owner as the world records it, from a wallet; it works whether or
-// not the room is listed. It emits an Erase event.
+// room's owner as the world records it, from a wallet and signed with the
+// main key (never a session key); it works whether or not the room is
+// listed. It emits an Erase event.
 func Erase(cur realm, name string) {
 	prev := cur.Previous()
 	if !prev.IsUserCall() {
@@ -196,6 +237,9 @@ func Erase(cur realm, name string) {
 	}
 	if len(unsafe.OriginSend()) > 0 {
 		panic("alcoves: Erase takes no coins")
+	}
+	if _, _, _, isSession := runtime.GetSessionInfo(); isSession {
+		panic("alcoves: a session key cannot erase; sign with your main key")
 	}
 	i := find(name)
 	if i < 0 {
@@ -272,6 +316,41 @@ func trim(s string) string {
 	}
 	return s[:n]
 }
+
+// visible drops what shows as nothing yet can hide, join or reorder words:
+// zero-width spaces and joiners, the soft hyphen, bidi marks, isolates and
+// overrides, word joiners and invisible operators, and the byte order mark
+// (the set the world drops on its own pages), and makes the line and
+// paragraph separators spaces. Printable ASCII, nearly all text, skips the
+// loop; other text costs one comparison a rune.
+func visible(s string) string {
+	if s == "" || markdown.MatchCharsetN(s, printLo, printHi, printLo, printHi, 1, len(s)) {
+		return s
+	}
+	out, start := "", 0
+	for i, r := range s {
+		rep := ""
+		switch {
+		case r == 0x2028 || r == 0x2029:
+			rep = " "
+		case r == 0xad || r == 0x061c || r == 0x180e || (r >= 0x200b && r <= 0x200f) ||
+			(r >= 0x202a && r <= 0x202e) || (r >= 0x2060 && r <= 0x2069) || r == 0xfeff:
+			// dropped
+		default:
+			continue
+		}
+		out += s[start:i] + rep
+		start = i + len(string(r)) // r is valid UTF-8 here: none of these is U+FFFD
+	}
+	return out + s[start:]
+}
+
+// Byte classes for markdown.MatchCharsetN (bit i of lo is byte i, bit i of
+// hi is byte 64+i): printable ASCII, space to tilde.
+const (
+	printLo uint64 = 0xffffffff00000000
+	printHi uint64 = 0x7fffffffffffffff
+)
 
 // short shows an address as g1abcd...wxyz.
 func short(a string) string { return a[:6] + "..." + a[len(a)-4:] }
