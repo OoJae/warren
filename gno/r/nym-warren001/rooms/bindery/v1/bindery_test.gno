@@ -126,7 +126,7 @@ carol> bind page
 
 // notebook is what a player who has looked around the Warren knows: an
 // answer to each of the Archivist's twelve questions.
-var notebook = []string{"four", "tools stay", "ninety", "cat", "owl", "leeks", "rabbit", "key", "red", "moss", "stone", "book"}
+var notebook = []string{"two", "tools stay", "ninety", "cat", "owl", "leeks", "rabbit", "key", "red", "moss", "stone", "book"}
 
 func TestArc(cur realm, t *testing.T) {
 	r := strings.NewReplacer(

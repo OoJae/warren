@@ -1,7 +1,7 @@
 // Package mimic is a test fixture, never deployed: a stall that sells
 // look-alikes of the items the Lost Index arc and its gates trust, a "star
-// chart", a "glass shard", a "reader's card" and a "page of starlight" with
-// the right kinds and names, but minted here. The arc's tests buy them to
+// chart", a "brass lens", a "glass shard", a "reader's card" and a "page of
+// starlight" with the right kinds and names, but minted here. The arc's tests buy them to
 // show that each room trusts the issuer the world stamps on an item, never
 // its name.
 package mimic
