@@ -222,6 +222,7 @@ describe("the proxy passes what clients need", () => {
     const r = await http("OPTIONS", "/");
     assert.equal(r.status, 204);
     assert.equal(r.headers["access-control-allow-origin"], "*");
+    assert.equal(r.headers["access-control-expose-headers"], "Retry-After");
     assert.equal((await http("OPTIONS", "/unsafe_flush_mempool")).status, 404);
   });
 
@@ -327,6 +328,8 @@ describe("the faucet's callers", () => {
     const web = await http("POST", "/faucet", JSON.stringify({ address: ALICE }), { origin: "https://web.example" });
     assert.equal(web.status, 200);
     assert.equal(web.headers["access-control-allow-origin"], "https://web.example");
+    // the web client reads a 429's Retry-After across origins
+    assert.equal(web.headers["access-control-expose-headers"], "Retry-After");
     const program = await http("POST", "/faucet", JSON.stringify({ address: ALICE }));
     assert.equal(program.status, 200);
     assert.equal(drips.length, before + 3);

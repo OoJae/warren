@@ -348,8 +348,8 @@ being reset; or, once another chain is up (a new chain id or a later
 `lastReset`), "The sandbox was reset. Reload to play on the new chain."
 Play offers the burner only (Adena would need a custom network whose chain
 id changes nightly), funded by one button that POSTs its address to
-`<rpcUrl>/faucet` and shows the answer (the countdown uses `Retry-After`
-when the sandbox exposes it to the page). The Workshop puts a room under
+`<rpcUrl>/faucet` and shows the answer (the countdown uses `Retry-After`,
+which the sandbox exposes to the page). The Workshop puts a room under
 the signer's own address only (the sandbox's proxy refuses any other
 namespace), says that the sandbox's lister lists a room within seconds when
 the code check finds no errors and that nobody reads it, deploys at once

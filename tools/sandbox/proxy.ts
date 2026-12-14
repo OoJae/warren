@@ -189,6 +189,8 @@ export function createProxy(o: ProxyOptions): Server {
 
   const cors = (res: ServerResponse, origin = o.corsOrigin): void => {
     res.setHeader("Access-Control-Allow-Origin", origin);
+    // a page on another origin can read Retry-After (a 429's or a 503's wait) only if it is exposed
+    res.setHeader("Access-Control-Expose-Headers", "Retry-After");
     res.setHeader("Vary", "Origin");
   };
   const send = (res: ServerResponse, status: number, type: string, body: string, extra: Record<string, string> = {}): void => {
