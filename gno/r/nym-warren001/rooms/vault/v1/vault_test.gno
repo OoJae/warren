@@ -19,7 +19,7 @@ import (
 
 // Under gno test the Threshold gives each builder one exit, so the vault's
 // owner hangs the Star Chart's rooms and the vault off the library (on
-// chain the vault is dug from the commons: README.md in this folder). The
+// chain the vault is dug from the commons: docs/arc.md). The
 // four stalls stand for rooms that a builder outside this namespace
 // deployed, under gno.land/r/outsider/.
 const transcript = `

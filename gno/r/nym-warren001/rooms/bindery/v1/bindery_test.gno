@@ -22,7 +22,7 @@ import (
 // The whole Lost Index, both ways in. Under gno test the Threshold gives
 // each builder one exit, so the rooms' owner hangs everything off the
 // library; on chain the archive is under the library and the Glass Room
-// off the portal hall (README.md in this folder). The outsider's stall
+// off the portal hall (docs/arc.md). The outsider's stall
 // stands for a room another builder deployed outside this namespace.
 const layout = `
 g1h32vs2xsguxu3pr7cayzdsgpwjhuxnhlvh882s> @dig threshold east library west
