@@ -76,18 +76,18 @@ func main(cur realm) {
 // You receive the bell rubbing, week 0.
 // > ring bell
 // You haul on the rope. High above, the great bell booms, and the tower hums with it.
-// You have this week's rubbing already. The rim takes a new one when the week turns, in 172177 blocks.
+// You took this week's rubbing already. The rim takes a new one when the week turns, in 172177 blocks.
 // > ring bell
 // You haul on the rope. High above, the great bell booms, and the tower hums with it.
-// You have this week's rubbing already. The rim takes a new one when the week turns, in 172177 blocks.
+// You took this week's rubbing already. The rim takes a new one when the week turns, in 172177 blocks.
 // > ring bell
 // You haul on the rope. High above, the great bell booms, and the tower hums with it.
-// You have this week's rubbing already. The rim takes a new one when the week turns, in 172177 blocks.
+// You took this week's rubbing already. The rim takes a new one when the week turns, in 172177 blocks.
 // > ring the doorbell
 // You can't ring that here.
 // > toll
 // You haul on the rope. High above, the great bell booms, and the tower hums with it.
-// You have this week's rubbing already. The rim takes a new one when the week turns, in 172177 blocks.
+// You took this week's rubbing already. The rim takes a new one when the week turns, in 172177 blocks.
 // > i
 // You carry: bell rubbing, week 0 (rubbing, from The Belfry).
 // > ring bell
@@ -99,6 +99,6 @@ func main(cur realm) {
 // You receive the bell rubbing, week 1.
 // > ring bell with rubbing
 // You haul on the rope. High above, the great bell booms, and the tower hums with it.
-// You have this week's rubbing already. The rim takes a new one when the week turns, in 172300 blocks.
+// You took this week's rubbing already. The rim takes a new one when the week turns, in 172300 blocks.
 // > i
 // You carry: bell rubbing, week 1 (rubbing, from The Belfry).

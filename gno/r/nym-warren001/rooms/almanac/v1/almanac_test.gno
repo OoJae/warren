@@ -128,7 +128,7 @@ alice> ring bell
   the great bell booms
   You receive the bell rubbing, week 1.
 alice> ring bell
-  You have this week's rubbing already.
+  You took this week's rubbing already.
 alice> d
 alice> present rubbing
   Bring your leaf too: present rubbing and leaf. The Almanac writes each new week into the leaf you carry.
