@@ -112,19 +112,19 @@ For every `MsgEnablePackage`, the indexer gives `pkg_height` (the deploy's block
 
 | | Mainnet | Onyx |
 |---|---|---|
-| Deployed since 8 Dec | 393 | 1,834 |
-| Enabled | 132, all by one approver (`g1yaaa6rcp4ew5yjzdj4yms596wx2dtrj3a86704`, one of the 4 in `pkg_approvers`) | 1,639, all by `g1yaee4f2qt8yyzse54wq7r897ndupnvxcyl6adz` |
-| Wait: min / p10 / median / p90 / max | 60.1 / 60.1 / 60.3 / 122.5 / 301.9 minutes | 0.3 / 0.4 / 0.6 / 1,337.4 / 2,343.1 minutes |
-| Distribution | 112 enabled 1 to 2 h after deploy, 12 at 2 to 3 h, 8 later | 1,301 within the first hour, the rest spread up to 39 h |
+| Deployed since 8 Dec | 399 | 2,040 |
+| Enabled | 132, all by one approver (`g1yaaa6rcp4ew5yjzdj4yms596wx2dtrj3a86704`, one of the 4 in `pkg_approvers`) | 1,772, all by `g1yaee4f2qt8yyzse54wq7r897ndupnvxcyl6adz` |
+| Wait: min / p10 / median / p90 / max | 60.1 / 60.1 / 60.3 / 122.5 / 301.9 minutes | 0.3 / 0.4 / 0.6 / 1,278.8 / 2,343.1 minutes |
+| Distribution | 112 enabled 1 to 2 h after deploy, 12 at 2 to 3 h, 8 later | 1,434 within the first hour; the rest spread up to 39 h |
 | Rejected on chain (`MsgRejectPackage`) | 0 | 0 |
-| Not enabled yet | 257 (median 46.5 h since deploy, max 127.3 h) | 161 (median 103.1 h, max 155.5 h) |
+| Not enabled yet | 263 (median 46.4 h since deploy, max 127.6 h) | 132 (median 72.2 h, max 156.0 h) |
 
-No mainnet package in the window was enabled sooner than 60 minutes after its deploy. We found no delay in the v1.8.1 keeper, so the floor comes from the approver, not the chain. Warren's own Onyx packages waited 168 to 293 minutes. Its later front page (`r/nym-warren001/home`) waited 0.5 minutes. "Not enabled" counts both packages still in review and packages declined without an on-chain reject; the chain cannot tell them apart.
+No mainnet package in the window was enabled sooner than 60 minutes after its deploy. We found no delay in the v1.8.1 keeper, so the floor comes from the approver, not the chain. Warren's 13 launch packages on Onyx waited 168 to 293 minutes on 13 and 14 Dec. Its 14 packages deployed on 14 Dec from 12:12Z waited 0.4 to 0.9 minutes. "Not enabled" counts both packages still in review and packages declined without an on-chain reject; the chain cannot tell them apart.
 
 What this means for a builder: plan at least an hour between a mainnet deploy and the first call. A package can be submitted while its imports are still parked, and Warren's `tools/deploy.sh` does that. On Onyx it sent all 13 launch packages in 21 minutes on 13 Dec. The approver enabled them in three batches, in import order: `kit`, `mapsvg` and `scene` at 22:00; `grammar`, `kittest` and `templates` at 23:01; the world, the stewards and the rooms at 00:06.
 
-- **Measured:** mainnet 14 Dec 2026, 12:36Z to 12:42Z (head 2,279,641) and again 12:42Z to 12:45Z with another window size (head 2,279,754), with identical results apart from the head. Onyx 12:45Z to 12:54Z (head 1,854,857).
-- **Reproduce:** `node tools/census/review-times.mts mainnet --since 2026-12-08` (and `onyx`). Run it again with `--window 25000` to check (note 10).
+- **Measured:** 14 Dec 2026. Mainnet 13:04Z to 13:10Z (head 2,280,123), then 13:10Z to 13:13Z with another window size (head 2,280,217). Onyx 13:12Z to 13:18Z (head 1,855,299), then 13:13Z to 13:21Z with another window size (head 1,855,312). Each pair agreed on every enable. The second Onyx run saw one more deploy, still waiting, made between the two heads. These runs use the corrected walk (note 10). Earlier runs that day, before the fix, lost Onyx enables, while mainnet had too few per window to be affected.
+- **Reproduce:** `node tools/census/review-times.mts mainnet --since 2026-12-08` (and `onyx`). Run it again with `--window 25000` to check.
 
 ## 8. Adena: a session-only request falls back to a fee the chain refuses (read from Adena's source, not run)
 
@@ -152,8 +152,19 @@ The check is in `MemPackage.ValidateBasic` (`tm2/pkg/std/memfile.go:122-131`), r
 - **Measured:** 14 Dec 2026, local chain.
 - **Reproduce:** `docs/field-notes/unsorted-addpkg.sh http://127.0.0.1:26657 /tmp/warren-keys test1`
 
-## 10. Tooling: the tx-indexer can return a short page without an error
+## 10. Tooling: a common cursor shape returns nothing from the tx-indexer
 
-This is a note about the indexer, not the chain. On 14 Dec 2026, one `getTransactions` query on the Onyx indexer, for the range from height 1,778,848 to the head, returned 38 transactions spread over heights 1,784,195 to 1,852,015, where 893 exist. It gave no error and no sign that the page was incomplete. The same query a minute later returned them all. A cursor walk that pages from height 1 skipped transactions the same way: it found none of Warren's 19 enables, which a direct query found. Separately, `getBlocks` queries have a 30-second deadline: one batch spanning 276,000 blocks hit it, while 6,000 blocks answered in 1.3 s.
+This is a note about the indexer, not the chain. A cursor that pages by height and index, `_or: [{block_height: {gt: H}}, {_and: [{block_height: {eq: H}}, {index: {gt: I}}]}]`, answers with no rows when the same `where` also filters on a message (`messages: {typeUrl: {eq: "enable_package"}}`). The query returns no error and no sign that anything is missing. Measured on the Onyx indexer, in window 1,710,001 to 1,720,000, after the first page of 100 enables (the last at height 1,717,344, index 1):
 
-The census (`tools/census/indexer.mts`) now walks the chain in windows of 10,000 blocks and pages each window until a page comes back empty. It reads block times in batches of at most 25 heights within 5,000 blocks. To check a run, run it again with another `--window` and compare. Every figure in note 7 and in [retention.md](retention.md) agreed across two window sizes.
+| `where`, besides `block_height < 1,720,001` | Rows |
+|---|---|
+| that `_or` cursor, `success`, message filter | **0** |
+| that `_or` cursor, message filter only | **0** |
+| that `_or` cursor, `success` only | 100 |
+| an `_or` with only the `gt` branch, `success`, message filter | 9 |
+| `block_height > 1,717,344`, `success`, message filter | 9 |
+
+A walk with that cursor therefore stops at the first 100 matches of whatever range it pages through. Our census did this until 14 Dec 2026. Its first published numbers agreed across two window sizes only because the walk lost the same rows both times. Review times on Onyx did not agree, and that exposed the bug. `tools/census/indexer.mts` now pages by height alone: each page starts again at the last height it saw, rows are kept once by height and index, and a block whose matches fill a page is read on its own. `tools/census/indexer.test.mts` runs the walk against a fake indexer that refuses `_or`. Separately, `getBlocks` queries have a 30-second deadline. One batch spanning 276,000 blocks hit it, while 6,000 blocks answered in 1.3 s, so block times are read in batches of at most 25 heights within 5,000 blocks.
+
+- **Measured:** 14 Dec 2026, 13:05Z and 13:08Z, with the same rows both times.
+- **Reproduce:** `node docs/field-notes/indexer-cursor.mts onyx 1710001 1720000`. To check any census run, run it again with another `--window`: the two must agree.
