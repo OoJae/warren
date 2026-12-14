@@ -42,11 +42,14 @@ export interface Keys {
   readonly admin: string;
   readonly faucet: string;
   readonly gnokey: Gnokey;
+  /** the gnokey home these keys are in, and their password file */
+  readonly home: string;
+  readonly pass: string;
 }
 
 export interface Paths {
+  /** one gnokey home per reset under it */
   readonly keys: string;
-  readonly pass: string;
   readonly examples: string;
   readonly node: string;
   readonly logs: string;
@@ -55,7 +58,6 @@ export interface Paths {
 export function pathsOf(cfg: Config): Paths {
   return {
     keys: join(cfg.stateDir, "keys"),
-    pass: join(cfg.stateDir, "keys", "password"),
     examples: join(cfg.stateDir, "examples"),
     node: join(cfg.stateDir, "node"),
     logs: join(cfg.stateDir, "logs"),
@@ -123,19 +125,34 @@ export async function copyExamples(gnoroot: string, into: string): Promise<strin
   return [...seen].sort();
 }
 
-/** The admin and faucet keys, made on first start; the password file is 0600. */
-export async function ensureKeys(cfg: Config): Promise<Keys> {
+/**
+ * New admin and faucet keys for one run of the chain, in a gnokey home of
+ * their own (keys/<generation>, 0700) with a random password (0600); every
+ * other generation's home is deleted. The keys are new at every reset
+ * because the chain id, the admin's and faucet's account numbers and their
+ * sequence numbers repeat from one reset to the next: with the same keys,
+ * anyone could broadcast yesterday's faucet drips again, from the public
+ * blocks, past the faucet's limits, or replay the admin's transactions to
+ * push its own out of sequence. A new key has no funds on the next chain,
+ * so its old transactions fail.
+ */
+export async function freshKeys(cfg: Config, generation: string): Promise<Keys> {
   const p = pathsOf(cfg);
   await mkdir(p.keys, { recursive: true, mode: 0o700 });
-  if (!(await exists(p.pass))) {
-    await writeFile(p.pass, randomBytes(24).toString("hex"), { mode: 0o600 });
+  await chmod(p.keys, 0o700);
+  for (const old of await readdir(p.keys)) {
+    if (old !== generation) await rm(join(p.keys, old), { recursive: true, force: true });
   }
-  await chmod(p.pass, 0o600);
-  const gnokey = new Gnokey({ bin: cfg.gnokey, home: p.keys, chainId: cfg.chainId, rpc: rpcUrl(cfg), passFile: p.pass });
-  const have = await gnokey.keys();
-  const admin = have.get(ADMIN_KEY) ?? (await gnokey.addKey(ADMIN_KEY));
-  const faucet = have.get(FAUCET_KEY) ?? (await gnokey.addKey(FAUCET_KEY));
-  return { admin, faucet, gnokey };
+  const home = join(p.keys, generation);
+  const pass = join(home, "password");
+  await rm(home, { recursive: true, force: true });
+  await mkdir(home, { recursive: true, mode: 0o700 });
+  await writeFile(pass, randomBytes(24).toString("hex"), { mode: 0o600 });
+  await chmod(pass, 0o600);
+  const gnokey = new Gnokey({ bin: cfg.gnokey, home, chainId: cfg.chainId, rpc: rpcUrl(cfg), passFile: pass });
+  const admin = await gnokey.addKey(ADMIN_KEY);
+  const faucet = await gnokey.addKey(FAUCET_KEY);
+  return { admin, faucet, gnokey, home, pass };
 }
 
 export interface NodeHandle {
@@ -212,16 +229,16 @@ export function misreadSuccess(out: string): boolean {
 }
 
 /** Runs tools/launch.sh as the admin, under the sandbox's chain id (gnokey-chainid.sh); returns how many runs it took. */
-export async function launch(cfg: Config, log: (line: string) => void = () => undefined): Promise<number> {
+export async function launch(cfg: Config, keys: Keys, log: (line: string) => void = () => undefined): Promise<number> {
   const p = pathsOf(cfg);
   const file = await freshLog(p.logs, "launch.log");
   let all = "";
   for (let runs = 1; ; runs++) {
-    const r = await run("bash", [join(cfg.repoRoot, "tools/launch.sh"), "-n", "local", "-k", ADMIN_KEY, "-H", p.keys, "-T"], "", 1_800_000, {
+    const r = await run("bash", [join(cfg.repoRoot, "tools/launch.sh"), "-n", "local", "-k", ADMIN_KEY, "-H", keys.home, "-T"], "", 1_800_000, {
       ...process.env,
       WARREN_RPC: rpcUrl(cfg),
       WARREN_WEB: "http://127.0.0.1:0",
-      WARREN_PASSFILE: p.pass,
+      WARREN_PASSFILE: keys.pass,
       // an addpkg's simulation asks for 2,000,000,000 gas by default, over this chain's block limit
       WARREN_SIM_GAS: cfg.maxTxGas.toString(),
       GNOKEY: join(cfg.repoRoot, "tools/sandbox/gnokey-chainid.sh"),
