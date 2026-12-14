@@ -391,6 +391,17 @@ describe("the watcher", () => {
     return false;
   }
 
+  it("leaves a pass alone that plays the Star Chart: no false alarm from the world's own deposits", async () => {
+    const { key, pass } = await askPass("honest");
+    await play(guestSigner(pass.master, key), FULL);
+    const height = (await rpc.status()).height;
+    for (let i = 0; i < 40 && tp.pool.watchFrom <= height; i++) await sleep(500);
+    expect(tp.pool.watchFrom).toBeGreaterThan(height);
+    expect(tp.pool.slotOf(pass.master)?.status).toBe("leased");
+    expect(tp.logs.filter((l) => l.startsWith("watch:"))).toEqual([]);
+    await tp.pool.release(tp.pool.slotOf(pass.master)?.index ?? 0, "test over");
+  });
+
   it("ends a pass that flags a room, and bans its client", async () => {
     const { key, pass } = await askPass("flagger");
     const ss = guestSigner(pass.master, key);
