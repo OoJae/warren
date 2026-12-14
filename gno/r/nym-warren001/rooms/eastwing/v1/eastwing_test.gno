@@ -60,9 +60,9 @@ alice> read signpost
   The signpost's arms all point at the arches.
   OPEN A PORTAL HERE. This is the Portal Hall's east wing.
   one here, one in the west wing and one in the hall itself.
-  call Dig on gno.land/r/nym-warren001/world/v1 with four words: eastwing,
-  Dig("eastwing", "cellar", "gno.land/r/you/cellar/v1", "out")
-  Undig("eastwing", "cellar")
+  call Dig on gno.land/r/nym-warren001/world/v1 with four words: this wing's path,
+  Dig("gno.land/r/nym-warren001/rooms/eastwing/v1", "cellar", "gno.land/r/you/cellar/v1", "out")
+  Undig("gno.land/r/nym-warren001/rooms/eastwing/v1", "cellar")
   on the signpost in the hall, west of here.
   Below, in chalk: no portal is open in this wing yet. Be the first.
 
@@ -108,7 +108,8 @@ dana> @dig eastwing nook2 nook
   !you already have an exit from eastwing; an open room gives each builder one
 dana> @dig hall nook nook
 dana> @dig westwing nook nook
-erin> @dig eastwing attic attic out
+# As the signpost says, by the wing's path.
+erin> @dig gno.land/r/nym-warren001/rooms/eastwing/v1 attic attic out
 alice> read signpost
   Below, in chalk: two portals are open in this wing.
 alice> attic
