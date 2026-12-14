@@ -13,7 +13,6 @@ transaction runs and nothing is stored.
 
 ```go
 package mypage
-
 import (
 	"gno.land/p/nym-warren001/window/v1"
 	world "gno.land/r/nym-warren001/world/v1"
@@ -27,7 +26,8 @@ func Render(_ string) string {
 
 Swap `commons` for any room's slug (the last part of its path before `/vN`).
 The link walks the reader into that room as a ghost. For the map, use
-`world.MapSVG()` and link to `/r/nym-warren001/world/v1:map`.
+`world.MapSVG()` and link to the world's home page, `/r/nym-warren001/world/v1`,
+which shows it.
 
 ## API
 
@@ -45,8 +45,7 @@ func Link(alt, svg, href string) string  // Image as a link to href: "/..." on t
   returned without a link.
 - The SVG is percent-encoded with the natives `markdown.MatchCharsetN` and
   `markdown.PercentEncodeURL`, the same encoder the world uses for its own
-  pages (`svgURI` in `world/v1/render.gno`, which is not exported). Base64
-  would be an interpreted loop costing some 3k gas a byte.
+  pages (`svgURI` in `world/v1/render.gno`, which is not exported).
 
 ## Does gnoweb show it?
 
@@ -55,29 +54,29 @@ with no size cap of its own (gnoweb v1.8.1 source, recorded in
 `docs/spikes.md` (e)). The limits are `vm/qrender`'s 1 MiB of output and the
 query's gas.
 
-Checked on 14 December 2026, read-only:
+Checked on 14 December 2026:
 
-- **A local gnoweb (gnodev v1.8.1)** serving the test realm
-  `r/nym-warren001/fixtures/window/v1` showed the Commons through this
-  package as `<img src="data:image/svg+xml;charset=utf-8,...">` inside a link
-  to its ghost page.
-- **Production gnoweb on Onyx** (`onyx.testnets.gno.land`) serves
+- **A local gnoweb (gnodev v1.8.1)** with the Warren launched served the test
+  realm `r/nym-warren001/fixtures/window/v1`, and the snippet above deployed
+  as a realm of its own, each as `<a href="/r/nym-warren001/world/v1:ghost/commons"><img
+  src="data:image/svg+xml;charset=utf-8,%3Csvg...">`.
+- **Production gnoweb on Onyx** (`onyx.testnets.gno.land`, read-only) serves
   `<img src="data:image/svg+xml...">` for realms other than the Warren's
   world: `r/g1cyfg3df96qdu6rhqm9gxwy830aggqvqhkn5pev/pixelpub` (`;utf8,`),
   `r/nym-headcount001/headcount/badge` and
   `r/g16rrpy3jkzf0c52pmxjue93ed7dtcjzlwemdaa3/bigsvg` (both `;base64,`), and
-  the world's own ghost pages with this package's exact form
-  (`;charset=utf-8,`).
+  the world's own ghost pages in this package's form (`;charset=utf-8,`).
+  This package is not deployed there.
 - **Production gnoweb on gno.land (mainnet)** was not checked: no page there
-  with an SVG data image was found to read, and this package is not deployed
-  there.
+  with an SVG data image was found to read.
 
 ## Cost
 
-Measured on a local gnodev v1.8.1 with the Warren launched (see the
-stream's report for the figures and the commands). `vm/qrender` of the test
-realm's page for the Commons returned some 21 KB; the world's `SceneSVG` is
-15 to 18 KB for the launch rooms.
+Measured on the local gnodev above. Deploying this package: 8,962,777 gas
+and 4,482 bytes of storage (0.448 GNOT of deposit); this README added no
+deposit (the same files without it, at a longer path, took 4,581 bytes).
+`world.SceneSVG` returned 10.9 to 18.5 KB for the ten launch and new rooms,
+and `vm/qrender` of the test realm's page for the Commons 24.9 KB.
 
 ## Tests
 
