@@ -14,7 +14,10 @@
 //     launch key made here instead of gnodev's public test1, and test1's
 //     premine cut to 1 ugnot (-add-account test1=1ugnot); the admin and the
 //     faucet are the only funded accounts.
-//   - -max-gas 3,000,000,000, the block limit of Onyx and gnoland-1.
+//   - -max-gas maxTxGas (default 500,000,000; Onyx and gnoland-1 allow
+//     3,000,000,000 a block), so that the chain itself refuses a bigger
+//     transaction, and gnokey, which simulates at the block limit it reads
+//     from consensus_params, stays under the proxy's cap.
 //
 // All state is in memory: stopping the node is the reset.
 
@@ -150,7 +153,7 @@ export function gnodevArgs(cfg: Config, keys: { admin: string; faucet: string },
     "-no-examples", "-extra-root", p.examples,
     "-no-watch", "-no-web",
     "-chain-id", cfg.chainId,
-    "-max-gas", "3000000000",
+    "-max-gas", cfg.maxTxGas.toString(),
     // an empty key home: gnodev premines every key it finds there
     "-home", join(p.node, "gnohome"),
     "-node-rpc-listener", `127.0.0.1:${String(cfg.rpcPort)}`,
@@ -219,6 +222,8 @@ export async function launch(cfg: Config, log: (line: string) => void = () => un
       WARREN_RPC: rpcUrl(cfg),
       WARREN_WEB: "http://127.0.0.1:0",
       WARREN_PASSFILE: p.pass,
+      // an addpkg's simulation asks for 2,000,000,000 gas by default, over this chain's block limit
+      WARREN_SIM_GAS: cfg.maxTxGas.toString(),
       GNOKEY: join(cfg.repoRoot, "tools/sandbox/gnokey-chainid.sh"),
       SANDBOX_GNOKEY: cfg.gnokey,
       SANDBOX_CHAIN_ID: cfg.chainId,

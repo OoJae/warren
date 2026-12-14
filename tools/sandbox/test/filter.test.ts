@@ -96,7 +96,7 @@ describe("filterBody", () => {
   it("refuses every unsafe route and every method it does not name", () => {
     for (const m of [
       "unsafe_flush_mempool", "unsafe_start_cpu_profiler", "unsafe_stop_cpu_profiler", "unsafe_write_heap_profile",
-      "genesis", "net_info", "blockchain", "commit", "validators", "dump_consensus_state", "consensus_state", "consensus_params",
+      "genesis", "net_info", "blockchain", "commit", "validators", "dump_consensus_state", "consensus_state",
       "unconfirmed_txs", "num_unconfirmed_txs", "broadcast_tx_async", "abci_info", "subscribe", "tx_search",
       "Status", "status ", "__proto__", "constructor", "toString", "hasOwnProperty",
     ]) {
