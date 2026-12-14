@@ -6,7 +6,8 @@
 //
 // Settings come from the environment (config.ts). Stop it with SIGTERM or
 // Ctrl+C: the node stops with it, and with it every bit of the chain's
-// state, which lives only in memory.
+// state, which lives only in memory. SIGHUP wipes and relaunches the chain
+// at once, as the nightly reset does.
 
 import { appendFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -17,7 +18,7 @@ import { Lister } from "./lister.ts";
 import { ADMIN_KEY, FAUCET_KEY, type Keys, type NodeHandle, freshKeys, launch, pathsOf, rpcUrl, startNode, stopNode } from "./node.ts";
 import { renderPage } from "./page.ts";
 import { DEFAULT_LIMITS, type Phase, createProxy } from "./proxy.ts";
-import { ALLOWED_METHODS } from "./rpcfilter.ts";
+import { ALLOWED_METHODS, DEFAULT_FILTER } from "./rpcfilter.ts";
 import { seedTemplates } from "./seed.ts";
 import { loadRoomLint } from "./weblint.ts";
 
@@ -69,6 +70,7 @@ async function main(cfg: Config): Promise<void> {
       dripsPerAddress: cfg.dripsPerAddress,
       dripsPerClient: cfg.dripsPerClient,
       dripGapSec: cfg.dripGapSec,
+      dripsPerHour: cfg.dripsPerHour,
       reserved: new Set([keys.admin, keys.faucet, TEST1]),
       balanceOf: (a) => balance(rpc, a),
       send: async (to, ugnot) => {
@@ -112,9 +114,13 @@ async function main(cfg: Config): Promise<void> {
     }
   };
 
+  // the retry after a failed reset, cleared by any reset that starts before it
+  let retry: NodeJS.Timeout | null = null;
   const reset = async (why: string): Promise<void> => {
     if (resetting || stopping) return;
     resetting = true;
+    if (retry !== null) clearTimeout(retry);
+    retry = null;
     log(`reset: ${why}`);
     phase = node === null ? "starting" : "resetting";
     const old = current();
@@ -148,7 +154,8 @@ async function main(cfg: Config): Promise<void> {
         }
         break;
       } catch (e) {
-        detail = String(e).slice(0, 300);
+        // the page shows only this; the error, with the state directory's paths and the launch's output, goes to the log
+        detail = `the reset failed ${String(attempt)} time${attempt === 1 ? "" : "s"}; it is tried again in ${attempt >= 3 ? "15 minutes" : "a minute or two"}.`;
         log(`reset: attempt ${String(attempt)} failed: ${String(e).slice(0, 2000)}`);
         if (node !== null) await stopNode(node);
         node = null;
@@ -156,7 +163,10 @@ async function main(cfg: Config): Promise<void> {
           phase = "failed";
           resetting = false;
           // try again in a quarter of an hour, not only at the next nightly reset
-          if (!isStopping()) setTimeout(() => void reset("retry after a failed reset"), 15 * 60_000).unref();
+          if (!isStopping()) {
+            retry = setTimeout(() => void reset("retry after a failed reset"), 15 * 60_000);
+            retry.unref();
+          }
           return;
         }
         await sleep(30_000 * attempt);
@@ -180,16 +190,17 @@ async function main(cfg: Config): Promise<void> {
 
   const server = createProxy({
     upstreamPort: cfg.rpcPort,
-    filter: { maxBatch: 10, maxTxGas: cfg.maxTxGas, maxMsgs: 10 },
+    filter: { ...DEFAULT_FILTER, maxTxGas: cfg.maxTxGas },
     limits: DEFAULT_LIMITS,
     maxBodyBytes: cfg.maxBodyBytes,
     trustProxy: cfg.trustProxy,
     corsOrigin: cfg.corsOrigin,
+    faucetOrigins: cfg.faucetOrigins,
     phase: () => phase,
     page: async (publicUrl, notice) => renderPage({
       chainId: cfg.chainId, publicUrl, phase, detail, height: phase === "up" ? await height() : null,
       resetAt: cfg.resetAt, nextReset: next, lastReset,
-      dripUgnot: cfg.dripUgnot, dripsPerClient: cfg.dripsPerClient, dripGapSec: cfg.dripGapSec, floatLeft: await floatLeft(),
+      dripUgnot: cfg.dripUgnot, dripsPerClient: cfg.dripsPerClient, dripGapSec: cfg.dripGapSec, dripsPerHour: cfg.dripsPerHour, floatLeft: await floatLeft(),
       rooms: current()?.lister.rooms ?? [], decisions: current()?.lister.decisions ?? new Map(), methods: ALLOWED_METHODS, maxTxGas: cfg.maxTxGas,
       admin: current()?.keys.admin ?? "",
       ...(notice ? { notice } : {}),
@@ -221,6 +232,11 @@ async function main(cfg: Config): Promise<void> {
   };
   process.on("SIGINT", () => void shutdown("SIGINT"));
   process.on("SIGTERM", () => void shutdown("SIGTERM"));
+  // an operator's "wipe it now"; the nightly schedule is unchanged
+  process.on("SIGHUP", () => {
+    if (resetting) log("sandbox: SIGHUP during a reset; ignored");
+    else void reset("SIGHUP");
+  });
 
   await reset("start");
   schedule();

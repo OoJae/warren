@@ -16,8 +16,10 @@ export interface Config {
   readonly listenPort: number;
   /** read X-Forwarded-For from a proxy on this host */
   readonly trustProxy: boolean;
-  /** Access-Control-Allow-Origin for the RPC and the faucet */
+  /** Access-Control-Allow-Origin for the RPC */
   readonly corsOrigin: string;
+  /** origins other than the sandbox's own page whose pages may ask the faucet for a drip (the web client's) */
+  readonly faucetOrigins: readonly string[];
   /** the nightly reset, UTC "HH:MM" */
   readonly resetAt: string;
   readonly dripUgnot: bigint;
@@ -28,6 +30,8 @@ export interface Config {
   readonly dripsPerClient: number;
   /** seconds a client waits between two drips */
   readonly dripGapSec: number;
+  /** drips an hour for everyone together */
+  readonly dripsPerHour: number;
   /** rooms the lister lists for one owner between two resets */
   readonly listsPerOwner: number;
   readonly maxTxGas: bigint;
@@ -63,6 +67,16 @@ function int(env: NodeJS.ProcessEnv, key: string, dflt: number, min: number, max
   return n;
 }
 
+/** A comma-separated list of origins (scheme://host[:port], no path). */
+function origins(env: NodeJS.ProcessEnv, key: string): string[] {
+  const raw = env[key] ?? "";
+  const out = raw.split(",").map((s) => s.trim()).filter((s) => s !== "");
+  for (const o of out) {
+    if (!/^https?:\/\/[A-Za-z0-9.-]+(?::\d{1,5})?$/u.test(o)) throw new Error(`${key}: ${o} is not an origin (scheme://host[:port])`);
+  }
+  return out;
+}
+
 function ugnot(env: NodeJS.ProcessEnv, key: string, dflt: bigint): bigint {
   const raw = env[key];
   if (raw === undefined || raw === "") return dflt;
@@ -89,6 +103,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     listenPort: Number(lm[2]),
     trustProxy: env["SANDBOX_TRUST_PROXY"] === "1",
     corsOrigin: env["SANDBOX_CORS_ORIGIN"] ?? "*",
+    faucetOrigins: origins(env, "SANDBOX_FAUCET_ORIGINS"),
     resetAt,
     dripUgnot: ugnot(env, "SANDBOX_DRIP_UGNOT", 5_000_000n),
     floatUgnot: ugnot(env, "SANDBOX_FLOAT_UGNOT", 2_000_000_000n),
@@ -96,6 +111,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     dripsPerAddress: int(env, "SANDBOX_DRIPS_PER_ADDRESS", 1, 1, 100),
     dripsPerClient: int(env, "SANDBOX_DRIPS_PER_CLIENT", 3, 1, 1000),
     dripGapSec: int(env, "SANDBOX_DRIP_GAP_SEC", 60, 0, 86_400),
+    dripsPerHour: int(env, "SANDBOX_DRIPS_PER_HOUR", 20, 1, 100_000),
     listsPerOwner: int(env, "SANDBOX_LISTS_PER_OWNER", 5, 0, 1000),
     maxTxGas: BigInt(int(env, "SANDBOX_MAX_TX_GAS", 500_000_000, 1_000_000, 3_000_000_000)),
     maxBodyBytes: int(env, "SANDBOX_MAX_BODY_BYTES", 512 * 1024, 1024, 2_000_000),
