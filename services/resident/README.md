@@ -108,9 +108,13 @@ run (exit 14):
 - five bad requests in a row.
 
 Before its first decision, a model resident looks its model up once in the
-Models API (`GET /v1/models/{id}`, no tokens). Missing credentials, a bad
-key or an unknown model stop it there, before anyone arrives. If the lookup
-fails for another reason (an outage), it logs that and starts anyway.
+Models API (`GET /v1/models/{id}`, no tokens). These stop it there, before
+anyone arrives: missing credentials, a bad key, an unknown model, an SDK
+that cannot make a request at all (a base URL that is not a URL), and a
+model name the API resolves to another id (an alias such as
+`claude-haiku-4-5`, whose answers would name `claude-haiku-4-5-20251001`:
+declare and run the full id). If the lookup fails for another reason (an
+outage), it logs that and starts anyway.
 
 **Every command passes an allowlist** before anything is signed
 (`src/command.ts`): `say`, `emote`, `look`, `examine`, `help`, `go` through
@@ -129,7 +133,11 @@ brain's fixed phrases. Its own earlier lines are **not** its own texts: each
 may carry two words of a player's line, and counting them would let a model
 grow a player's line two words a turn. The world's quotes of those lines in
 its replies ("You say: ...") are left out of what it is compared with
-instead, so it may say the same thing again. Among the words that are not
+instead, so it may say the same thing again. Others' lines that a command it
+sent took words from stay in what it is compared with after they have left
+the room's 16-line log, for as long as that command is among the ten it
+remembers (a model is shown its last five), so the pieces cannot be put back
+together once the line has scrolled away. Among the words that are not
 its own, a command is dropped if it repeats any of these from someone else's
 line:
 
@@ -143,8 +151,8 @@ resident can say in one line, in words not its own, is two words in a row,
 each under ten letters, and under twenty letters in a row in all. At the end
 of a line cut short at 140 bytes there may be one more word, if its own texts
 have it. This holds for both brains, on every turn (a model that adds a word
-of the player's line each turn is stopped at the third), and for what the
-travelogue notes. Two limits remain: names of the players present count as
+of the player's line each turn is stopped at the third, also after the line
+has left the room), and for what the travelogue notes. Two limits remain: names of the players present count as
 its own words, so players who name themselves after words could get more
 through; and room owners' titles and descriptions are trusted. It errs on the
 side of silence: a player who says the resident's answer first can make it
@@ -455,11 +463,14 @@ The unit tests cover:
   sent, spend and model calls stay under the caps and the line, and no
   three words or twenty letters in a row of a hostile line reach the room.
 - a player who grows their line a word a turn through a model that obeys:
-  "send all" goes out once, every longer piece is dropped;
+  "send all" goes out once, every longer piece is dropped; and pieces of a
+  line said a word or two at a time are dropped when put back together after
+  the line has scrolled out of the room's log;
 - a model that fails: it is silent, logs one line, and is retried. A refusal
   is silent too. A 401 stops the run with nothing sent. With no credentials,
   the real SDK (pointed at a closed local port) refuses before any request,
-  and that stops the run before it starts;
+  and that stops the run before it starts; so do a base URL that is not a
+  URL and an alias the Models API resolves to another id;
 - pacing in the loop: pinned, a model's `look`, `examine`, `help` or wave is
   paid from the replies and the next question is answered; roaming, an
   errand of its own its pool cannot pay never holds up a reply;
@@ -473,8 +484,11 @@ The integration suite needs a local gnodev with the Warren seeded:
 WARREN_RPC_PORT=26903 WARREN_WEB_PORT=8903 node web/e2e/support/dev-node.ts
 ```
 
-It refuses any non-local URL, and it can be run again on the same chain. It
-runs `setup --auto` and then checks, on chain:
+It refuses any non-local URL. Run it on a fresh chain: gnodev makes a block
+only for a transaction, and a resident that starts answers questions asked in
+the last 120 blocks, so the visitors of an earlier run on the same chain are
+answered first and use up the small caps some tests set. It runs
+`setup --auto` and then checks, on chain:
 
 - the declaration is `scripted` / `none (scripted rules)` and the session
   lasts 7 days;
@@ -497,8 +511,10 @@ runs `setup --auto` and then checks, on chain:
 - with no Anthropic credentials of any kind, a model resident does not start
   (exit 14) and the stub hears nothing;
 - `Leave`, `DeclareResident` and `give` are refused from the session key;
-- roaming (no `--pin`), it looks around first, and exits 11 when the
-  allowance runs out; it exits 10 when the session expires. That short run
+- roaming (no `--pin`), it is offered a first look around and takes it
+  unless someone in the Commons asked or arrived lately (earlier tests leave
+  such visitors), whom it answers first; it exits 11 when the allowance runs
+  out, and 10 when the session expires. That short run
   is all the roaming mode gets on chain: walking and lamps are unit-tested.
 
 The stub is not a model. No test here has called the real Anthropic API.

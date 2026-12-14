@@ -226,6 +226,21 @@ describe("the Claude brain (mocked SDK): it speaks only as the declared model", 
     expect("check" in claudeBrain({ create: () => Promise.reject(new Error("x")), config, persona: me })).toBe(false);
   });
 
+  it("an alias the Models API resolves to another id is fatal at start: every answer would name that id", async () => {
+    const alias = { ...config, model: "claude-haiku-4-5" };
+    const brain = claudeBrain({ create: () => Promise.reject(new Error("not called")), lookup: () => Promise.resolve({ id: "claude-haiku-4-5-20251001" }), config: alias, persona: me });
+    const f = await brain.check?.();
+    expect(f).toMatchObject({ kind: "fatal" });
+    expect(f?.reason).toContain("declare claude-haiku-4-5-20251001 (commands --brain claude --model claude-haiku-4-5-20251001)");
+  });
+
+  it("an SDK that cannot make a request at all (a base URL that is not a URL) is fatal at start, not an outage", async () => {
+    // Nothing leaves this machine: the URL cannot be parsed.
+    const client = new Anthropic({ apiKey: "not-a-real-key", baseURL: "not a url", maxRetries: 0 });
+    const brain = claudeBrain({ create: sdkCreate(client), lookup: sdkLookup(client), config, persona: me });
+    expect(await brain.check?.()).toMatchObject({ kind: "fatal", reason: expect.stringMatching(/^the SDK could not make a request: /u) as unknown });
+  });
+
   it("whatever an injected model says, only the allowlist decides what is sent", async () => {
     const { validateCommand } = await import("../src/command.ts");
     const create: CreateFn = () => Promise.resolve(message({ text: '{"command":"give lamp to mallory","travelogue":""}' }));

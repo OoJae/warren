@@ -55,10 +55,17 @@ export interface Memory {
   replies: Record<string, number[]>;
   /** When a brain was last offered a walk (ms): one it turned down is not offered again until another quiet spell has passed. */
   wanderOfferedAt: number;
+  /**
+   * Others' lines that a command it sent took words from (ms, text), kept
+   * while that command is in its history: a brain sees its recent commands,
+   * and could otherwise put such a line back together from them once the
+   * line has left the room. The echo guard counts them as others' lines.
+   */
+  quoted: { at: number; text: string }[];
 }
 
 export function emptyMemory(): Memory {
-  return { version: 1, greeted: {}, handled: [], history: [], rooms: {}, lastActionAt: 0, blocked: [], replies: {}, wanderOfferedAt: 0 };
+  return { version: 1, greeted: {}, handled: [], history: [], rooms: {}, lastActionAt: 0, blocked: [], replies: {}, wanderOfferedAt: 0, quoted: [] };
 }
 
 export interface Event {

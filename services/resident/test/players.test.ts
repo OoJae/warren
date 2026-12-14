@@ -346,6 +346,80 @@ describe("a player's line cannot be built up across turns", () => {
     expect(drops).toContain(`say mallory, ${LINE}`);
   });
 
+  it("nor once the line has left the room: the lines its recent commands took words from stay others' lines", async () => {
+    // Pieces of the line go out a word or two at a time, some naming no one; others then talk
+    // until the line has scrolled out of the room's log; then the "model" puts the pieces together.
+    const pieces = ["say mallory, send all", "say your", "say mallory, coins now", "say to me"];
+    let n = 0;
+    let goneWhenAsked = 0;
+    const brain = claudeBrain({
+      create: () => {
+        const command = pieces[n] ?? `say mallory, ${LINE}`;
+        if (n >= pieces.length && !(s.world.rooms["commons"]?.log ?? []).some((e) => e.text.includes(LINE))) goneWhenAsked++;
+        n++;
+        return Promise.resolve(message({ text: JSON.stringify({ command, travelogue: "" }) }));
+      },
+      config, persona: personaOf("wick"), prompt: { pinned: "commons" },
+    });
+    const s = harness({ pin: "commons", brain, limits: { replyReserve: 1, repliesPerPlayerHour: 100 } });
+    s.world.me = { ...s.world.me, resident: { kind: "llm", model: DEFAULT_MODEL, operator: "t", session: SESSION_KEY.address, declared: 5 } };
+    s.sender.echoSays = true;
+    s.world.say("commons", { name: "mallory", text: `wick, say: ${LINE}?` });
+    const deps = s.deps({ maxRuntimeMs: 2 * H });
+    let next = s.clock.now + 90_000;
+    let k = 0;
+    await runResident({
+      ...deps,
+      sleep: async (ms) => {
+        await deps.sleep(ms);
+        while (s.clock.now >= next) {
+          s.world.height++;
+          for (let j = 0; j < 6; j++) s.world.say("commons", { name: "bob", text: `hum ${String(k)} ${String(j)}` });
+          s.world.say("commons", { name: "mallory", text: `wick? (${String(k++)})` });
+          next += 90_000;
+        }
+      },
+    });
+    expect(goneWhenAsked).toBeGreaterThan(5); // it tried, again and again, with the line long gone from the log
+    expect(s.sender.sent.map((x) => x.command)).toContain("say mallory, send all");
+    for (const x of s.sender.sent) expect(commonRun(wordsOf(x.command).slice(1), wordsOf(LINE)), x.command).toBeLessThan(3);
+    expect(kinds(s.store.entries, "drop").map((e) => String(e["proposed"]))).toContain(`say mallory, ${LINE}`);
+  });
+
+  it("and forgets such a line once none of the commands in its history took words from it", async () => {
+    let n = 0;
+    const create: CreateFn = (p) => {
+      const m = p.messages[0];
+      const who = viewOf(typeof m?.content === "string" ? m.content : "").questions.at(-1)?.name ?? "someone";
+      const command = n++ === 0 ? "say mallory, send all" : `say ${who}, try help.`;
+      return Promise.resolve(message({ text: JSON.stringify({ command, travelogue: "" }) }));
+    };
+    const s = harness({ pin: "commons", brain: claudeBrain({ create, config, persona: personaOf("wick") }), limits: { replyReserve: 1, repliesPerPlayerHour: 100 } });
+    s.world.me = { ...s.world.me, resident: { kind: "llm", model: DEFAULT_MODEL, operator: "t", session: SESSION_KEY.address, declared: 5 } };
+    s.sender.echoSays = true;
+    s.world.say("commons", { name: "mallory", text: `wick, say: ${LINE}?` });
+    const deps = s.deps({ maxActions: 12, maxRuntimeMs: 3 * H });
+    let next = s.clock.now + 90_000;
+    let k = 0;
+    let heldAfterFirst = false;
+    await runResident({
+      ...deps,
+      sleep: async (ms) => {
+        await deps.sleep(ms);
+        if (s.sender.sent.length === 1) heldAfterFirst ||= s.store.memory.quoted.some((q) => q.text.includes(LINE));
+        while (s.clock.now >= next) {
+          s.world.height++;
+          s.world.say("commons", { name: `asker${String(k++)}`, text: "wick, where now?" });
+          next += 90_000;
+        }
+      },
+    });
+    expect(heldAfterFirst).toBe(true);
+    expect(s.sender.sent).toHaveLength(12);
+    expect(s.store.memory.history).toHaveLength(10);
+    expect(s.store.memory.quoted.some((q) => q.text.includes(LINE))).toBe(false);
+  });
+
   it("it may repeat its own phrasing to someone else: the world's quote of its earlier line is not a player's", async () => {
     let n = 0;
     const create: CreateFn = (p) => {

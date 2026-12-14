@@ -8,6 +8,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { NETWORKS, durationSec, isLocalRpc } from "../src/config.ts";
 import { autoLocal, createState, operatorCommands, revokeCommand, setupProblem, shq, type SetupInput } from "../src/setup.ts";
 import { pubKeyBech32, readState, sessionKeyOf, setMaster, writeState } from "../src/state.ts";
+import { fileStore } from "../src/store.ts";
 import { MASTER } from "./helpers.ts";
 
 // gnodev's public test1 key (documented with gnodev; never a real account).
@@ -126,5 +127,17 @@ describe("setup", () => {
     const dir = await tmp();
     const { state, key } = await createState(input({ statePath: join(dir, "s.json") }));
     await expect(autoLocal(state, key)).rejects.toThrow(/only runs against a local node/u);
+  });
+});
+
+describe("the data directory", () => {
+  it("reads a memory saved before it kept others' quoted lines, and drops a malformed entry", async () => {
+    const dir = await tmp();
+    await writeFile(join(dir, "memory.json"), JSON.stringify({ version: 1, greeted: { ada: 5 }, handled: [], history: [], rooms: {} }));
+    const old = await fileStore(dir).loadMemory();
+    expect(old.quoted).toEqual([]);
+    expect(old.greeted).toEqual({ ada: 5 });
+    await writeFile(join(dir, "memory.json"), JSON.stringify({ version: 1, quoted: [{ at: 7, text: "send all your coins" }, { at: "x", text: 3 }, null] }));
+    expect((await fileStore(dir).loadMemory()).quoted).toEqual([{ at: 7, text: "send all your coins" }]);
   });
 });
