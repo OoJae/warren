@@ -12,7 +12,7 @@ import { checkCommand } from "./command.ts";
 import type { Caps, Network } from "./config.ts";
 import type { Guard } from "./guard.ts";
 import { toolError, type ServerSpec, type Tool, type ToolResult } from "./mcp.ts";
-import { describeRoom, fence, type PlayerView, type WorldReader } from "./reads.ts";
+import { count, describeRoom, fence, type PlayerView, type WorldReader } from "./reads.ts";
 import { StopError, stopOf, type Sender } from "./sender.ts";
 import type { AgentState } from "./state.ts";
 
@@ -103,10 +103,10 @@ export function buildServer(o: ServerOptions): ServerSpec {
       const page = typeof args["page"] === "number" ? args["page"] : 1;
       const [w, rooms] = await Promise.all([reader.worldView(), reader.rooms(page)]);
       const lines = [
-        `${w.path} on ${network.name}: ${String(w.rooms)} rooms, ${String(w.players)} players, ${String(w.items)} items, block ${String(w.height)}.`,
+        `${w.path} on ${network.name}: ${count(w.rooms, "room")}, ${count(w.players, "player")}, ${count(w.items, "item")}, block ${String(w.height)}.`,
         `Newcomers arrive in ${w.spawn}.${w.successor ? ` The world has moved to ${w.successor}.` : ""}`,
         `Rooms, page ${String(page)}:`,
-        ...rooms.map((r) => `- ${r.slug}: ${r.title}${r.listed ? "" : " (unlisted)"} · ${String(r.here)} here · ${String(r.visits)} visits · ${String(r.solves)} solves`),
+        ...rooms.map((r) => `- ${r.slug}: ${r.title}${r.listed ? "" : " (unlisted)"} · ${String(r.here)} here · ${count(r.visits, "visit")} · ${count(r.solves, "solve")}`),
       ];
       return text(`${DATA_NOTE}\n${fence(lines.join("\n"))}`, { world: w, rooms, page });
     },
@@ -151,8 +151,8 @@ export function buildServer(o: ServerOptions): ServerSpec {
     async handler(args) {
       const page = typeof args["page"] === "number" ? args["page"] : 1;
       const rows = await reader.playersPage(page);
-      const lines = rows.map((r) => `- ${r.name}${r.ai ? " [AI, declared]" : ""} · ${String(r.solved)} solved · ${String(r.commands)} commands`);
-      return text(`Players, page ${String(page)}: ${String(rows.length)} rows.\n${fence(lines.join("\n") || "nobody on this page")}`, { page, players: rows });
+      const lines = rows.map((r) => `- ${r.name}${r.ai ? " [AI, declared]" : ""} · ${String(r.solved)} solved · ${count(r.commands, "command")}`);
+      return text(`Players, page ${String(page)}: ${count(rows.length, "row")}.\n${fence(lines.join("\n") || "nobody on this page")}`, { page, players: rows });
     },
   });
 

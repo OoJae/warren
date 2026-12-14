@@ -276,6 +276,9 @@ export function worldReader(rpc: Rpc, world: string): WorldReader {
   };
 }
 
+/** "1 visit", "3 visits". */
+export const count = (n: number, word: string): string => `${String(n)} ${word}${n === 1 ? "" : "s"}`;
+
 /**
  * World text for a model: wrapped in one fence, with &, < and > escaped so
  * that nothing a player writes can close it. Whatever is inside is data.
@@ -299,6 +302,6 @@ export function describeRoom(r: RoomView): string {
       lines.push(`  [${String(e.h)}] ${who}${e.kind === "emote" ? " " : e.kind === "solved" ? " solved this room" : ": "}${e.kind === "solved" ? "" : e.text}`);
     }
   }
-  lines.push(`${r.listed ? "Listed" : "Unlisted"}; ${r.handler ? "runs its own code" : "no code of its own"}; ${String(r.visits)} visits, ${String(r.solves)} solves.`);
+  lines.push(`${r.listed ? "Listed" : "Unlisted"}; ${r.handler ? "runs its own code" : "no code of its own"}; ${count(r.visits, "visit")}, ${count(r.solves, "solve")}.`);
   return lines.filter((l) => l !== "").join("\n");
 }
