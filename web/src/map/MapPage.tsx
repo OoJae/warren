@@ -18,6 +18,7 @@ import { describeEntry, roomNames } from "./journal.ts";
 import { roomRoute } from "../world/links.ts";
 import { isSlug } from "../world/validate.ts";
 import { Panel } from "../ui/Frame.tsx";
+import { NotOpen, notOpen } from "../shell/Home.tsx";
 
 type Sort = "visits" | "solves" | "title" | "here";
 
@@ -82,7 +83,8 @@ function Journal(props: { rooms: readonly RoomSummary[] | undefined; spawnPath: 
 }
 
 export function MapPage(): ReactNode {
-  const world = useWorld().data ?? null;
+  const worldQ = useWorld();
+  const world = worldQ.data ?? null;
   const svgQ = useMapSvg(true);
   const dir = useDirectory(true);
   const reduce = useReducedMotion();
@@ -99,6 +101,7 @@ export function MapPage(): ReactNode {
   const overlay = geo && vb && geo.w === vb.w && geo.h === vb.h ? geo : null;
   const src = useMemo(() => (svgText ? svgDataUri(reduce ? still(svgText) : svgText) : null), [svgText, reduce]);
 
+  if (notOpen(worldQ.error, svgQ.error, dir.error)) return <NotOpen />;
   return (
     <div className="page map-page">
       <div className="map-col" ref={box}>
@@ -127,7 +130,7 @@ export function MapPage(): ReactNode {
       </div>
       <div className="map-side">
         <Panel title="Rooms" count={dir.data?.length ?? null} id="directory">
-          {dir.data ? <Directory rooms={dir.data} spawnPath={world?.spawn ?? null} /> : <p className="muted">Loading the directory…</p>}
+          {dir.data ? <Directory rooms={dir.data} spawnPath={world?.spawn ?? null} /> : <p className="muted">{dir.isError ? `Can't reach ${network.label}.` : "Loading the directory…"}</p>}
         </Panel>
         <Journal rooms={dir.data} spawnPath={world?.spawn ?? null} />
       </div>

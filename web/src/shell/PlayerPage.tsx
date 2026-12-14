@@ -13,6 +13,7 @@ import { Avatar } from "../panels/Avatar.tsx";
 import { Badge } from "../ui/Badge.tsx";
 import { Panel } from "../ui/Frame.tsx";
 import { NotFound } from "./NotFound.tsx";
+import { NotOpen, notOpen } from "./Home.tsx";
 
 export function PlayerPage(props: { name: string }): ReactNode {
   const ok = isName(props.name);
@@ -20,6 +21,10 @@ export function PlayerPage(props: { name: string }): ReactNode {
   const dir = useDirectory().data ?? null;
   if (!ok) return <NotFound title="That is not a player's name" />;
   if (q.isLoading) return <div className="page page-narrow"><p className="muted">Looking for {props.name}…</p></div>;
+  if (q.isError && !q.data) {
+    if (notOpen(q.error)) return <NotOpen />;
+    return <NotFound title={`Can't reach ${network.label}`} detail="The node did not answer. Players live on-chain, so nothing is lost: try again in a moment." />;
+  }
   const p = q.data ?? null;
   if (!p) return <NotFound title={`Nobody called ${props.name} lives here`} detail="Names are free once their player leaves the Warren." />;
   const roomOf = (path: string) => dir?.find((r) => r.path === path) ?? null;

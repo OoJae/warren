@@ -22,6 +22,7 @@ import { accountUrl, ghostPageUrl, roomRoute, sourceUrl } from "../world/links.t
 import { isSlug } from "../world/validate.ts";
 import { DecodeError } from "../world/decode.ts";
 import { NotFound } from "./NotFound.tsx";
+import { NotOpen, notOpen } from "./Home.tsx";
 import { useMedia, useVisualViewportHeight } from "./useMedia.ts";
 
 function ExitBar(props: { room: Room; directory: readonly RoomSummary[] | null; spawnPath: string | null }): ReactNode {
@@ -204,7 +205,8 @@ function Loading(): ReactNode {
 export function RoomPage(props: { slug: string }): ReactNode {
   const { slug } = props;
   const q = useRoom(isSlug(slug) ? slug : null);
-  const world = useWorld().data ?? null;
+  const worldQ = useWorld();
+  const world = worldQ.data ?? null;
   const directory = useDirectory().data ?? null;
   const mobile = useMedia("(max-width: 767px)");
   useVisualViewportHeight(mobile);
@@ -215,6 +217,7 @@ export function RoomPage(props: { slug: string }): ReactNode {
   }, [room, world?.spawn]);
 
   if (!isSlug(slug)) return <NotFound />;
+  if (!room && notOpen(q.error, worldQ.error)) return <NotOpen />;
   if (q.isError && !room) {
     if (q.error instanceof DecodeError) return <NotFound title="This room's data didn't make sense to us" detail={q.error.message} />;
     const page = ghostPageUrl(network, slug);
