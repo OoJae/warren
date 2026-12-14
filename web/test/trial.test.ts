@@ -9,11 +9,12 @@ import { type AdenaMessage, type ChainEvent, type Rpc, type Simulation, WarrenTx
 import { describe, expect, it, vi } from "vitest";
 import { GHOST_NUDGE, nudge } from "../src/command/ghost.ts";
 import { parse } from "../src/command/grammar.ts";
-import { LOCAL, type Network } from "../src/config/networks.ts";
+import { LOCAL, type Network, trialAddressOf } from "../src/config/networks.ts";
 import {
   TRIAL_FEE_UGNOT, TRIAL_GAS, TRIAL_MAX_COMMANDS, type TrialRoom, TrialUnavailable, createTrial, openTrial,
 } from "../src/play/trial.ts";
-import { TRIAL_LABEL, TRIAL_TAG, blockedLines, isNudge, keptLine, refusedLines, trialReceipt, trialRefusal } from "../src/terminal/trial.ts";
+import { TRIAL_LABEL, TRIAL_TAG, isNudge, trialState, wantsTrial } from "../src/terminal/trial.ts";
+import { blockedLines, keptLine, limitLine, refusedLines, trialReceipt, trialRefusal } from "../src/terminal/trialRun.ts";
 
 const W = "gno.land/r/nym-warren001/world/v1";
 const P = (slug: string): string => `gno.land/r/nym-warren001/rooms/${slug}/v1`;
@@ -198,6 +199,20 @@ describe("the replay", () => {
     expect(t.name).not.toBe(name);
   });
 
+  it("fails closed when the guest's walk itself fails, and starts over when a walk that replayed before no longer does", async () => {
+    // a room's panic on the way: not this room's answer to the command
+    const onTheWay = world({ fail: (cmd, i) => (cmd === "go east" ? roomPanic(i) : null) });
+    const t = trialOver(onTheWay);
+    expect(await t.run("answer star", P("library"))).toMatchObject({ ok: false, why: "down", used: 0 });
+    expect(t.roomPath).toBe(P("commons"));
+    // the walk replayed in the first simulation, then failed in the second: the world moved
+    let walks = 0;
+    const flaky = world({ fail: (cmd, i) => (cmd === "go east" && ++walks === 2 ? roomPanic(i) : null) });
+    const u = trialOver(flaky);
+    expect(await u.run("answer star", P("library"))).toMatchObject({ ok: false, why: "reset" });
+    expect(u.used).toBe(0);
+  });
+
   it("fails closed on anything that is not the room's answer", async () => {
     const cases: [string, WarrenTxError | Error][] = [
       ["network", new WarrenTxError({ code: "network", message: "Can't reach the network." })],
@@ -288,6 +303,35 @@ describe("opening the trial", () => {
 });
 
 describe("the terminal's side", () => {
+  it("takes what the ghost is nudged for, and a look or an examine where the guest stands, until the trial is used up", () => {
+    const look = [{ lane: "world", kind: "title", text: "The Commons" }] as const;
+    try {
+      expect(wantsTrial(parse("talk to warden"), [nudge()], P("commons"))).toBe(true);
+      expect(wantsTrial(parse("look"), look, P("commons"))).toBe(false);
+      trialState.at = P("commons");
+      expect(wantsTrial(parse("look"), look, P("commons"))).toBe(true);
+      expect(wantsTrial(parse("examine fountain"), look, P("commons"))).toBe(true);
+      expect(wantsTrial(parse("who"), look, P("commons"))).toBe(false);
+      // the guest stands elsewhere: the ghost looks for itself
+      expect(wantsTrial(parse("look"), look, P("library"))).toBe(false);
+      trialState.over = true;
+      expect(wantsTrial(parse("talk to warden"), [nudge()], P("commons"))).toBe(false);
+      expect(wantsTrial(parse("look"), look, P("commons"))).toBe(false);
+    } finally {
+      trialState.at = null;
+      trialState.over = false;
+    }
+  });
+
+  it("is on only with a well-formed address", () => {
+    expect(trialAddressOf(TRIAL.address)).toBe(TRIAL.address);
+    expect(trialAddressOf(undefined)).toBeNull();
+    expect(trialAddressOf("")).toBeNull();
+    expect(trialAddressOf(`${TRIAL.address} `)).toBeNull();
+    expect(trialAddressOf(TRIAL.address.toUpperCase())).toBeNull();
+    expect(LOCAL.trialAddress).toBeNull();
+  });
+
   it("knows the nudge it replaces", () => {
     expect(isNudge([nudge()])).toBe(true);
     expect(isNudge([{ lane: "client", kind: "hint", text: "A ghost can only look closely at what lies on the floor." }, nudge()])).toBe(true);
@@ -326,5 +370,6 @@ describe("the terminal's side", () => {
       ["client", "This room's code failed, so nothing happened. It said:"], ["world", "boom"],
     ]);
     expect(keptLine([], false)).toBeNull();
+    expect(limitLine(20).text).toBe("That was the trial: 20 commands, none of them saved.");
   });
 });
