@@ -89,10 +89,18 @@ export function revokeMessage(master: string, sessionPub: Uint8Array): AdenaMess
   return { type: "/auth.m_revoke_session", value: { creator: master, session_key: adenaKey(sessionPub) } };
 }
 
+/** Go's string order (by byte). File names are ASCII (FILE_NAME), where UTF-16 order is the same. */
+const byName = (a: MemFileValue, b: MemFileValue): number => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+
 /**
  * `/vm.m_addpkg`: deploy a package as `creator`. Throws RangeError on what the
  * chain would refuse, or on a body whose sign bytes JS and Go would write
  * differently. `send` is always "" (a parked package may not carry coins).
+ *
+ * The files go out sorted by name, whatever order they came in: the chain
+ * refuses a package whose files are not (tm2 std.MemPackage.ValidateBasic),
+ * gnokey sorts them itself, and Adena signs them as given. The caller's list
+ * is not touched.
  */
 export function addPackageMessage(
   creator: string, path: string, name: string, files: readonly MemFileValue[], maxDeposit: string,
@@ -101,7 +109,7 @@ export function addPackageMessage(
     type: "/vm.m_addpkg",
     value: {
       creator, send: "", max_deposit: maxDeposit,
-      package: { name, path, files: files.map((f) => ({ name: f.name, body: f.body })) },
+      package: { name, path, files: files.map((f) => ({ name: f.name, body: f.body })).sort(byName) },
     },
   };
   checkAddPackage(m);
@@ -136,10 +144,14 @@ function checkAddPackage(m: Extract<AdenaMessage, { type: "/vm.m_addpkg" }>): vo
   if (!PKG_NAME.test(p.name)) throw new RangeError("package name is not a lower-case identifier");
   if (p.files.length === 0) throw new RangeError("a package needs files");
   const seen = new Set<string>();
+  let last: string | null = null;
   for (const f of p.files) {
     if (!FILE_NAME.test(f.name) || f.name.length > 256) throw new RangeError(`bad file name ${JSON.stringify(f.name)}`);
     if (seen.has(f.name)) throw new RangeError(`two files named ${f.name}`);
     seen.add(f.name);
+    // A message built by hand (not by addPackageMessage) is refused here, before any signer or wallet sees it.
+    if (last !== null && f.name < last) throw new RangeError(`package files must be sorted by name: ${f.name} comes after ${last}`);
+    last = f.name;
     if (hasControl(f.body)) throw new RangeError(`${f.name} holds a control character`);
   }
 }

@@ -12,7 +12,7 @@
 
 import { WarrenTxError, mapAdenaFailure } from "./errors.ts";
 import { isAddress } from "./keys.ts";
-import { signerOf } from "./messages.ts";
+import { encodeMessage, signerOf } from "./messages.ts";
 import type { Rpc } from "./rpc.ts";
 import { simulateUnsigned, unconfirmed, waitForTx, type BroadcastOptions, type MasterSigner } from "./sign.ts";
 import type { AdenaMessage, Simulation, TxOutcome } from "./types.ts";
@@ -66,6 +66,10 @@ export function adenaSigner(adena: AdenaLike, o: AdenaSignerOptions): MasterSign
   async function send(msgs: readonly AdenaMessage[], memo: string): Promise<TxOutcome> {
     if (msgs.length === 0) throw new RangeError("no messages");
     for (const m of msgs) if (signerOf(m) !== address) throw new RangeError("a message's signer is not the connected account");
+    // The checks the local signers run when they encode a message. Adena
+    // signs what it is given (it neither sorts nor checks a package's files),
+    // so what the chain would refuse stops here, before the approval window.
+    for (const m of msgs) encodeMessage(m);
     let resp: AdenaResponse;
     try {
       resp = await adena.DoContract(
