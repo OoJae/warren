@@ -7,6 +7,7 @@ import { cleanName, cleanTitle } from "../text/sanitize.ts";
 import { shortAddr } from "../text/format.ts";
 import { Badge } from "../ui/Badge.tsx";
 import { Panel } from "../ui/Frame.tsx";
+import { retrying } from "../ui/chunks.ts";
 import { Link } from "wouter";
 import { usePlay } from "../session/store.ts";
 import { useCommands } from "../terminal/controller.tsx";
@@ -27,7 +28,7 @@ function CodeCheck(props: { room: Room }): ReactNode {
   const { path, owner } = props.room;
   const q = useQuery({
     queryKey: [network.key, "code-check", path],
-    queryFn: async () => (await import("../build/check.ts")).checkRoom(rpc, path, owner),
+    queryFn: async () => (await retrying(() => import("../build/check.ts"))).checkRoom(rpc, path, owner),
     staleTime: Infinity,
     retry: 1,
   });

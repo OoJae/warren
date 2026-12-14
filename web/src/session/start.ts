@@ -14,6 +14,7 @@ import { cleanName } from "../text/sanitize.ts";
 import { reads } from "../world/client.ts";
 import { roomRoute } from "../world/links.ts";
 import { keys } from "../world/queries.ts";
+import { retrying } from "../ui/chunks.ts";
 import type { Player } from "../world/types.ts";
 import { type PlayDialogId, usePlay } from "./store.ts";
 import { clearBurner, markBurner } from "./burnerHint.ts";
@@ -29,7 +30,11 @@ function topLevelOnly(): void {
 }
 
 export function engine(): Promise<Engine> {
-  engineP ??= import("../play/engine.ts");
+  // retried (ui/chunks.ts); a failure is not kept, so the next command asks again
+  engineP ??= retrying(() => import("../play/engine.ts")).catch((e: unknown) => {
+    engineP = null;
+    throw e;
+  });
   return engineP;
 }
 

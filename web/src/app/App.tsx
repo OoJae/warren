@@ -21,19 +21,28 @@ import { COMMAND_INPUT_ID } from "../terminal/Prompt.tsx";
 
 import { isMarketing } from "../marketing/routes.ts";
 import { aroundNav } from "../ui/transition.ts";
+import { ChunkBoundary } from "../ui/ChunkBoundary.tsx";
+import { orReload, retrying } from "../ui/chunks.ts";
 import { queryClient } from "./queryClient.ts";
 
 // The brand's pages (the front page, how it works, building, agents, the brand) are a chunk of their own, outside the game's shell.
-const Marketing = lazy(() => import("../marketing/Marketing.tsx"));
+// Each page's chunk is loaded with retries (ui/chunks.ts), then one reload of the page, then ChunkBoundary's message.
+const Marketing = lazy(() => retrying(() => import("../marketing/Marketing.tsx")).catch(orReload<typeof import("../marketing/Marketing.tsx")>));
 
 // The Workshop (its templates, lint and editor) is a chunk of its own: most visitors never build.
-const BuildPage = lazy(() => import("../shell/BuildPage.tsx").then((m) => ({ default: m.BuildPage })));
+const BuildPage = lazy(() =>
+  retrying(() => import("../shell/BuildPage.tsx"))
+    .catch(orReload<typeof import("../shell/BuildPage.tsx")>)
+    .then((m) => ({ default: m.BuildPage })),
+);
 
 function Building(): ReactNode {
   return (
-    <Suspense fallback={<div className="page page-narrow"><p className="muted" role="status">Opening the Workshop…</p></div>}>
-      <BuildPage />
-    </Suspense>
+    <ChunkBoundary>
+      <Suspense fallback={<div className="page page-narrow"><p className="muted" role="status">Opening the Workshop…</p></div>}>
+        <BuildPage />
+      </Suspense>
+    </ChunkBoundary>
   );
 }
 
@@ -73,9 +82,11 @@ function Shells(): ReactNode {
   if (isMarketing(loc)) {
     return (
       <QueryClientProvider client={queryClient}>
-        <Suspense fallback={<div className="mk-boot" aria-busy="true" />}>
-          <Marketing />
-        </Suspense>
+        <ChunkBoundary>
+          <Suspense fallback={<div className="mk-boot" aria-busy="true" />}>
+            <Marketing />
+          </Suspense>
+        </ChunkBoundary>
       </QueryClientProvider>
     );
   }

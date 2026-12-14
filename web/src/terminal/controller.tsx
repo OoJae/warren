@@ -31,6 +31,7 @@ import { secretProblem } from "./secrets.ts";
 import { useTerminal } from "./store.ts";
 import { wantsTrial } from "./trial.ts";
 import { ask } from "../ui/ask.tsx";
+import { retrying } from "../ui/chunks.ts";
 import type { Act, LineInit } from "./types.ts";
 
 export interface CommandApi {
@@ -340,7 +341,7 @@ export function CommandProvider(props: { slug: string; children: ReactNode }): R
       append(fresh(today));
       return;
     }
-    void import("./trialRun.ts").then((m) => m.runTrial({
+    void retrying(() => import("./trialRun.ts")).then((m) => m.runTrial({
       line, cmd, echoId, today, here, spawnPath, append, update, fresh, fx, room: roomOf,
       queue: queue.current, heard: heardShown.current,
       current: () => roomRef.current,

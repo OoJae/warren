@@ -4,6 +4,7 @@
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import type { Dig, View } from "./voxel/renderer.ts";
 import { FLAT, type Pose, approach, clamp01, heroPose, roomPose, same } from "./scroll.ts";
+import { retrying } from "../ui/chunks.ts";
 
 export type DigRoom = { readonly spec: string; readonly state: string; readonly unlit?: boolean };
 
@@ -111,7 +112,7 @@ export function useDig(
       go();
       return true;
     };
-    void import("./voxel/renderer.ts").then(({ Dig: D }) => {
+    void retrying(() => import("./voxel/renderer.ts")).then(({ Dig: D }) => {
       if (dead || !canvas.current) return;
       try {
         dig.current = new D(canvas.current);
@@ -125,7 +126,7 @@ export function useDig(
       });
       setReady(true);
       go();
-    });
+    }).catch(() => { /* the renderer never came: the pictures stay */ });
     const lost = (e: Event): void => { e.preventDefault(); dead = true; setReady(false); };
     const cv = canvas.current;
     cv?.addEventListener("webglcontextlost", lost);
