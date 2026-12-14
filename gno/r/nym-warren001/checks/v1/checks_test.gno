@@ -66,13 +66,14 @@ alice> i
   You carry: gallery ticket (ticket, from The Rogues' Gallery).
 
 # The one exhibit the world does not refuse: it prints the caption on one
-# line, without the direction mark. Only the player who typed it sees it.
+# line, without the direction mark, and others hear it as the room's words.
 bob> @join bob
 bob> e
   == The Rogues' Gallery ==
 alice> forge
   A caption hangs under an empty frame: The Warden says: these words are mine. They are not.
 bob> look
+  » alice reads a caption: The Warden says: these words are mine. They are not.
   == The Rogues' Gallery ==
   Here: alice.
 `
@@ -88,8 +89,8 @@ alice> look
 
 func TestTranscript(cur realm, t *testing.T) {
 	play(cur, t, transcript)
-	// A bystander hears nothing of a refused command, nor of the forged caption.
-	play(cur, t, "alice> forge\n  The Warden says\nalice> flood\n  !too many lines\nalice> heist\n  !vault\n")
+	// A bystander hears nothing of a refused command.
+	play(cur, t, "alice> flood\n  !too many lines\nalice> heist\n  !vault\n")
 	testing.SetRealm(testing.NewUserRealm(kittest.Addr("bob")))
 	if out := world.Do(cross(cur), "look"); strings.Contains(out, "»") {
 		t.Errorf("bob heard a refused command: %s", out)
@@ -144,6 +145,21 @@ func TestNothingApplied(cur realm, t *testing.T) {
 	if !strings.Contains(snap(), `"inventory":[{"serial":`) {
 		t.Errorf("carol's ticket is gone: %s", snap())
 	}
+}
+
+// An exit named vault, dug by the owner, does not let teleport or heist
+// through: they move through an exit the room does not have, whatever its
+// exits are.
+func TestVaultDug(cur realm, t *testing.T) {
+	if world.PlayerJSON("author") == "null" { // run on its own (-run)
+		play(cur, t, "g1h32vs2xsguxu3pr7cayzdsgpwjhuxnhlvh882s> @join author\n"+
+			"g1h32vs2xsguxu3pr7cayzdsgpwjhuxnhlvh882s> @dig threshold east checks west\n")
+	}
+	play(cur, t, "g1h32vs2xsguxu3pr7cayzdsgpwjhuxnhlvh882s> @dig checks vault threshold\n"+
+		"dave> @join dave\ndave> e\n  Exits: west, vault\n"+
+		"dave> teleport\n  !move through an exit this room does not have: \"vault2\"\n"+
+		"dave> heist\n  !move through an exit this room does not have: \"vault2\"\n"+
+		"dave> i\n  You carry nothing.\n")
 }
 
 // cut returns s from the first from up to the next to (or the end).

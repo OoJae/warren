@@ -1,4 +1,4 @@
-// Package checks is the Rogues' Gallery, a demonstration of the world's checks: each exhibit makes this room's code send the world a reply that breaks the room contract, and the world refuses it before applying any of it.
+// Package checks is the Rogues' Gallery, a demonstration of the world's checks: every exhibit but one makes this room's code send the world a reply that breaks the room contract, and the world refuses it before applying any of it.
 //
 // A visitor types an exhibit's verb and reads the world's own refusal. The
 // refusals are the world's, not this room's: kit.Validate and
@@ -13,11 +13,16 @@
 // pays only its own gas fee. The web client tries every command first, so
 // there a refusal costs nothing. The one thing an exhibit reaches for is a
 // gallery ticket, which this room gives away (take ticket). One exhibit is
-// not refused: forge, which the world prints on one line instead, to the
-// player who typed it alone. This realm stores nothing.
+// not refused: forge, a caption posing as another's words, which the world
+// prints on one line without its direction mark, and which the others in
+// the room hear marked as the room's own words. Its echo is a line of the
+// room's log, which the world stores, as for any room. This realm stores
+// nothing.
 package checks
 
 import (
+	"strconv"
+
 	"gno.land/p/nym-warren001/kit/v1"
 	world "gno.land/r/nym-warren001/world/v1"
 )
@@ -34,7 +39,7 @@ const (
 	p3 = "paint door <colour>: a scene state the door's picture cannot show. flood: nine lines where eight are allowed. " +
 		"heist: a gift, a flag and an open chest, all allowed, in one reply with a move that is not; none of it happens."
 	p4 = "reenter: this room calling back into the world while its own code runs. forge: a caption with a line break and a hidden " +
-		"direction mark, to pass as someone else's words. The world does not refuse that one: it prints it on one line, without the mark."
+		"direction mark, posing as the Warden's words. Not refused: the world prints it on one line without the mark, and others hear it marked »."
 	p5 = "The refusals are the world's: kit.Validate and scene.ValidState in its callRoom, and its lock. Each exhibit is a row of " +
 		"the authority table in the Warren's README. @source shows this room's code."
 	p6 = "Here, the web client tries every command first, so a refusal costs nothing. Sent from gnoweb's forms or with gnokey, " +
@@ -51,7 +56,7 @@ func init(cur realm) {
 	world.RegisterRoom(cross(cur), kit.Spec{
 		Owner: owner(cur),
 		Title: "The Rogues' Gallery",
-		Blurb: "A long gallery of framed mischief: a demonstration of the world's checks. Each exhibit makes this room's own code " +
+		Blurb: "A long gallery of framed mischief: a demonstration of the world's checks. Every exhibit but one makes this room's own code " +
 			"send the world a reply that breaks the room contract, and the world refuses it before applying any of it. " +
 			"Read the plaque first. Play it in the web client, which tries each command first and charges nothing for a refusal; " +
 			"from gnoweb's forms or gnokey, each refusal is a failed transaction that still pays its fee.",
@@ -92,7 +97,7 @@ func handle(cur realm, ctx kit.Ctx) kit.Reply {
 				Give("ticket", "gallery ticket", "Admit one, to the Rogues' Gallery.").Set("ticket", "1")
 		}
 	case "teleport":
-		return kit.Say("The floor opens under you!").Go("vault")
+		return kit.Say("The floor opens under you!").Go(away(ctx))
 	case "steal":
 		// Reach only for a gallery ticket the command did not name. A
 		// named item is never touched: the world would let a room take it.
@@ -113,7 +118,9 @@ func handle(cur realm, ctx kit.Ctx) kit.Reply {
 	case "paint":
 		// The colour is the player's word, and a word the door's picture
 		// cannot show. Open and closed are states it can show, so the room
-		// does not send those.
+		// does not send those. The scene's door prop must stay a door, whose
+		// only states are open and closed: an UpdateRoom that gave "door"
+		// more states would let paint store one.
 		colour := ""
 		for _, a := range ctx.Args {
 			if a != "door" {
@@ -128,20 +135,32 @@ func handle(cur realm, ctx kit.Ctx) kit.Reply {
 		}
 		return kit.Say("You paint the door "+colour+".").Show("door", colour)
 	case "forge":
-		// Only the player who typed it sees it: the room tells no one else.
-		return kit.Say("A caption hangs under an empty frame:" + forged)
+		// The others in the room hear it too, as the room's words.
+		return kit.Say("A caption hangs under an empty frame:" + forged).Echo(ctx.Name + " reads a caption:" + forged)
 	case "flood":
 		return kit.Say("1", "2", "3", "4", "5", "6", "7", "8", "9")
 	case "heist":
 		// A legal gift, flag and scene change, with a move through an exit
 		// this room does not have: the world applies none of it.
 		return kit.Say("You pocket a gold frame, open the chest and drop through the floor.").
-			Give("frame", "gold frame", "").Set("heist", "1").Show("chest", "open").Go("vault")
+			Give("frame", "gold frame", "").Set("heist", "1").Show("chest", "open").Go(away(ctx))
 	case "reenter":
 		world.UpdateRoom(cross(cur), kit.Spec{Title: "Renamed from inside"})
 		return kit.Say("The sign over the door changes.")
 	}
 	return kit.Unknown(ctx)
+}
+
+// away is an exit name this room does not have: "vault", or "vault2",
+// "vault3"... if an owner has dug one by that name. A move through it is
+// refused however the room's exits change; heist, whose other parts are
+// all legal, depends on that.
+func away(ctx kit.Ctx) string {
+	name := "vault"
+	for i := 2; ctx.HasExit(name); i++ {
+		name = "vault" + strconv.Itoa(i)
+	}
+	return name
 }
 
 // named reports whether the command named the item with this serial.

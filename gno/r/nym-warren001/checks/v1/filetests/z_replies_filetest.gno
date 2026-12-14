@@ -3,9 +3,10 @@
 // The Rogues' Gallery: the three answers that are not refusals. Steal and
 // paint decline in the room's own words when the player names something;
 // forge is the one exhibit the world lets through, with its newline turned
-// into a space and its right-to-left override dropped, shown to its player
-// alone. The storage golden matches z_baseline_filetest.gno: none of the
-// three stores anything.
+// into a space and its right-to-left override dropped. Against
+// z_baseline_filetest.gno, the world's storage grows by forge's echo alone
+// (124 bytes: one line of the room's log, paid by the player who typed it);
+// the gallery's realm stores nothing.
 package zplayer
 
 import (
@@ -54,5 +55,5 @@ func main(cur realm) {
 
 // Storage:
 // gno.land/r/nym-warren001/checks/v1: 0
-// gno.land/r/nym-warren001/world/v1: 12549
+// gno.land/r/nym-warren001/world/v1: 12673
 // gno.land/r/nym-warren001/zplayer: 0
