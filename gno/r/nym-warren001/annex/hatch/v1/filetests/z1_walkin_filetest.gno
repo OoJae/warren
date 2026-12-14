@@ -22,7 +22,7 @@ func main(cur realm) {
 	world.Dig(cross(cur), "threshold", "north", "hatch", "south")
 	world.Dig(cross(cur), "hatch", "down", "threshold", "")
 	testing.SetRealm(testing.NewUserRealm(alice))
-	undercroft.Enter(cross(cur), "alice")
+	undercroft.Enter(cross(cur))
 	world.Join(cross(cur), "alice")
 	world.Do(cross(cur), "n")
 	println("done")
@@ -32,10 +32,10 @@ func main(cur realm) {
 // done
 
 // Gas:
-// 4071241
+// 4126567
 
 // Storage:
-// gno.land/r/g1qxrget3ve4rcvg89m4cl39r5h6waxr5xy624ee/undercroft: 1555
+// gno.land/r/g1qxrget3ve4rcvg89m4cl39r5h6waxr5xy624ee/undercroft: 1679
 // gno.land/r/nym-warren001/annex/hatch/v1: 0
 // gno.land/r/nym-warren001/world/v1: 8660
 // gno.land/r/nym-warren001/zplayer: 0

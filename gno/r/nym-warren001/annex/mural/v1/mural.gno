@@ -4,25 +4,39 @@ package mural
 // Before listing. The picture lives in this realm: one [224]byte array,
 // filled when the room is deployed. A paint writes one byte of it in place,
 // so the array is as long after as before and the realm stores no more
-// bytes: the painter pays it no storage deposit. That meets the purpose of
-// the stewards' rule 2 (visitors pay for nothing) but not its letter (the
-// handler stores nothing in its own realm on a visitor's command), and a
-// steward who lists the room should say so in the listing reason, e.g.
+// bytes: the painter pays this realm no storage deposit. That meets the
+// purpose of the stewards' rule 2 (visitors pay for nothing) but not its
+// letter (the handler stores nothing in its own realm on a visitor's
+// command), and a steward who lists the room should say so in the listing
+// reason, e.g. (194 bytes, under the stewards' 200)
 //
-//	Read it. Writes one byte of a fixed [224]byte in its own realm per paint: zero net bytes, no deposit for painters. Meets rule 2's purpose, not its letter. Owner may Repaint (moderation).
+//	A paint rewrites 1 byte of a fixed [224]byte in its realm: 0 net bytes there; painters pay only the world's cooldown flag (937 B, then 44 B). Rule 2's purpose, not its letter. Owner may Repaint.
 //
 // What a painter does pay for is the world's flag "last" (the block of
 // their last paint, for the cooldown), stored in the world like any room's
-// flag: a few hundred bytes the first time, nothing after the second.
+// flag: measured on a local chain, 937 bytes on a player's first paint
+// (0.0937 GNOT of deposit), 44 on the second, none after.
 //
 // Two more things the listing should weigh. Rule 3: 32 by 7 tiles can
-// spell a short word, and the cooldown slows one account, not many. Rule 4:
-// the room's owner can repaint any tiles at any time (Repaint). That is the
-// wall's only moderation, and every use of it is an event on chain.
+// spell a short word. The cooldown slows one account, not many, and not
+// even one for long: the flag is the player's, and Leave deletes a
+// player's flags, so an account that leaves and joins again (two
+// transactions) can paint at once. Rule 4: the room's owner can repaint any
+// tiles at any time (Repaint), from a wallet and with the main key, never a
+// session key. That is the wall's only moderation, and every use of it is
+// an event on chain.
+//
+// The room lint (the Workshop's, which the web client also runs on every
+// deployed room's panel) reports two errors here: visitor-pays, because a
+// paint writes canvas, and owner-can-change, because Repaint does. It reads
+// text and cannot tell a write in place from growth, and Repaint is the
+// moderation; until the lint can tell, the client shows this room with
+// "Code check: 2 errors".
 
 import (
 	"chain"
 	"chain/markdown"
+	"chain/runtime"
 	"chain/runtime/unsafe"
 	"strconv"
 
@@ -123,8 +137,9 @@ func handle(cur realm, ctx kit.Ctx) kit.Reply {
 
 // Repaint paints colours (one palette letter a tile) into row y, from
 // column x rightwards. Only the room's owner, as the world records it, may
-// call it, from a wallet: it is how a word nobody should see comes off the
-// wall. It writes in place, like a paint, and emits a Repaint event.
+// call it, from a wallet and with the main key (never a session key): it is
+// how a word nobody should see comes off the wall. It writes in place,
+// like a paint, and emits a Repaint event.
 func Repaint(cur realm, x, y int, colours string) {
 	prev := cur.Previous()
 	if !prev.IsUserCall() {
@@ -132,6 +147,9 @@ func Repaint(cur realm, x, y int, colours string) {
 	}
 	if len(unsafe.OriginSend()) > 0 {
 		panic("mural: Repaint takes no coins")
+	}
+	if _, _, _, isSession := runtime.GetSessionInfo(); isSession {
+		panic("mural: a session key cannot repaint; sign with your main key")
 	}
 	if prev.Address() != world.RoomOwner(cur.PkgPath()) {
 		panic("mural: only the room's owner can repaint")

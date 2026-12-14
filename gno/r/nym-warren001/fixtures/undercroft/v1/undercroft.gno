@@ -4,10 +4,18 @@ package undercroft
 // The real Undercroft is gno.land/r/g1qxrget3ve4rcvg89m4cl39r5h6waxr5xy624ee/undercroft,
 // on Onyx and on mainnet. Its code is under the MIT licence, so it could be
 // copied here with its notice; none of it is. This stand-in is written from
-// scratch and has only what the hatch's tests need: a way in (Enter), a way
-// to grow a record (Walk), and PlayerJSON, which answers in the same shape as
-// the real one ("null", or one JSON object with the keys address, handle,
-// at, steps, joined, inventory, seen, journal and scene, in that order).
+// scratch and has only what the hatch's tests need, under the real
+// signatures (read from Onyx on 2026-12-14), so that the same tests run
+// against the real realm:
+//
+//   - Enter(cur realm) string: come down; a first call makes the record.
+//   - Go(cur realm, dir string) string: take a step (the real one may meet
+//     rock and refuse; this one never does).
+//   - Do(cur realm, verb, arg string) string: "look" looks again, which
+//     writes a line in the journal, as the real one does.
+//   - PlayerJSON(addr string) string: "null", or one JSON object with the
+//     keys address, handle, at, steps, joined, inventory, seen, journal and
+//     scene, in that order, as the real one answers.
 //
 // It lives at the real package path, through this module's gnomod.toml, so
 // that the hatch imports the path it will import on chain. It is never added
@@ -27,29 +35,60 @@ type player struct {
 	steps   int
 	joined  int64
 	journal []string
+	scene   string
 }
 
 var players = map[address]*player{}
 
-// Enter records the caller as having come down, as entering Undercroft does.
-func Enter(cur realm, handle string) {
-	a := cur.Previous().Address()
-	if players[a] != nil {
-		return
+// Enter climbs down the hatch: it makes the caller's record the first time,
+// and returns the scene.
+func Enter(cur realm) string {
+	caller := cur.Previous()
+	if !caller.IsUser() {
+		panic("undercroft: explorers are people, not code")
 	}
-	players[a] = &player{handle: handle, joined: runtime.ChainHeight(),
-		journal: []string{"You climb down through the trapdoor."}}
+	a := caller.Address()
+	p := players[a]
+	if p == nil {
+		p = &player{handle: "explorer " + a.String()[len(a.String())-4:], joined: runtime.ChainHeight()}
+		players[a] = p
+	}
+	return p.arrive()
 }
 
-// Walk takes a step and writes a line in the caller's journal, so tests can
-// grow a record.
-func Walk(cur realm, note string) {
+// Go takes one step, which the record counts.
+func Go(cur realm, dir string) string {
+	p := must(cur)
+	if dir == "" {
+		panic("undercroft: unknown direction")
+	}
+	p.steps++
+	return p.arrive()
+}
+
+// Do performs a verb where the caller stands. Only "look" means anything
+// here: it looks again.
+func Do(cur realm, verb, arg string) string {
+	p := must(cur)
+	if verb == "look" {
+		return p.arrive()
+	}
+	p.scene = "Nothing in **The Trapdoor** answers to " + strconv.Quote(verb) + "."
+	return p.scene
+}
+
+func must(cur realm) *player {
 	p := players[cur.Previous().Address()]
 	if p == nil {
 		panic("undercroft: enter first")
 	}
-	p.steps++
-	p.journal = append(p.journal, note)
+	return p
+}
+
+func (p *player) arrive() string {
+	p.journal = append(p.journal, "`"+strconv.FormatInt(runtime.ChainHeight(), 10)+"` Entered The Trapdoor")
+	p.scene = "## The Trapdoor\n\nA ladder, and dark below.\n\n_Exits: none yet_"
+	return p.scene
 }
 
 // PlayerJSON returns a player's record, or null if they never came down.
@@ -59,11 +98,11 @@ func PlayerJSON(addr string) string {
 		return "null"
 	}
 	var log []string
-	for _, l := range p.journal {
-		log = append(log, strconv.Quote(l))
+	for i := len(p.journal) - 1; i >= 0; i-- { // newest first, as the real one
+		log = append(log, strconv.Quote(p.journal[i]))
 	}
 	return `{"address":` + strconv.Quote(addr) + `,"handle":` + strconv.Quote(p.handle) +
-		`,"at":1,"steps":` + strconv.Itoa(p.steps) + `,"joined":` + strconv.FormatInt(p.joined, 10) +
-		`,"inventory":[{"id":"lantern","n":1,"name":"lantern","glyph":"*","room":1}],"seen":[[1,1]]` +
-		`,"journal":[` + strings.Join(log, ",") + `],"scene":""}`
+		`,"at":0,"steps":` + strconv.Itoa(p.steps) + `,"joined":` + strconv.FormatInt(p.joined, 10) +
+		`,"inventory":[],"seen":[[0,1]]` +
+		`,"journal":[` + strings.Join(log, ",") + `],"scene":` + strconv.Quote(p.scene) + `}`
 }

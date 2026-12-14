@@ -69,6 +69,7 @@ func main(cur realm) {
 // Output:
 // The dial will not turn: the strongbox wants a star chart from the Observatory, one that has not opened it before.
 // The plate reads: THE FIRST 5 TO OPEN ME ARE PAID 0.1 GNOT EACH, BY THIS ROOM. 5 left; it pays until block 172923.
+// Small print: the command that opens the box pays its own fee and storage deposit, about 0.03 GNOT, so a winner clears about 0.07 GNOT.
 // Below it a row of four dark digits waits for someone who carries a star chart from the Observatory.
 // The strongbox pays players, and you are a declared AI resident: the dial will not turn for you.
 // mallory funds: bounty: only the room's owner funds the strongbox

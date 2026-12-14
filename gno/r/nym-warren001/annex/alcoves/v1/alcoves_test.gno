@@ -52,7 +52,9 @@ bob> carve loft Two.
 bob> carve cellar Three.
   you have 2 alcoves already; erase one of yours first
 bob> read index
-  The index lists 3 of 24 alcoves, every one written by a player and read by no steward: nook, den, loft.
+  The index lists 3 of 24 alcoves, every one written by a player and read by no steward:
+  nook, den, loft.
+  visit <name> to step into one.
 bob> visit nowhere
   There is no alcove called that.
 
@@ -155,6 +157,73 @@ func TestLimits(cur realm, t *testing.T) {
 	}
 	if out := do(cur, "bob", "visit acc"); !strings.Contains(out, "\""+accents[:159]+"\"") {
 		t.Errorf("not cut to 159 bytes: %s", out)
+	}
+}
+
+// TestFullIndex: with every slot taken under the longest names, the index
+// still names all of them, and still says how to visit one. (The world cuts
+// a reply line at 280 bytes; 24 names of 12 bytes do not fit on one.)
+func TestFullIndex(cur realm, t *testing.T) {
+	// The owner empties the hall from a wallet, whatever the tests before
+	// left in it: every alcove is a line of the gnoweb page, "**name**, ...".
+	testing.SetRealm(testing.NewUserRealm(owner))
+	for _, l := range strings.Split(alcoves.Render(""), "\n") {
+		if strings.HasPrefix(l, "**") && strings.Contains(l, "**, carved by") {
+			alcoves.Erase(cross(cur), l[2:strings.Index(l, "**, carved by")])
+		}
+	}
+	if !strings.Contains(alcoves.Render(""), "0 of 24 alcoves carved.") {
+		t.Fatalf("not emptied:\n%s", alcoves.Render(""))
+	}
+	var names []string
+	for i := 0; i < alcoves.Slots; i++ {
+		who := "squat" + strconv.Itoa(i/2)
+		if i%2 == 0 {
+			testing.SetRealm(testing.NewUserRealm(kittest.Addr(who)))
+			world.Join(cross(cur), who)
+			world.Do(cross(cur), "n")
+		}
+		name := "niche-" + strconv.Itoa(10+i) + "-abc" // 12 bytes, alcoves.MaxName
+		names = append(names, name)
+		if out := do(cur, who, "carve "+name+" Alcove "+name+"."); !strings.Contains(out, "You carve the alcove "+name) {
+			t.Fatalf("%s: %s", name, out)
+		}
+	}
+	out := do(cur, "squat0", "read index")
+	for _, n := range names {
+		if !strings.Contains(out, n) {
+			t.Errorf("the index lacks %s:\n%s", n, out)
+		}
+	}
+	for _, want := range []string{"The index lists 24 of 24 alcoves", "niche-33-abc.", "visit <name> to step into one."} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the index lacks %q:\n%s", want, out)
+		}
+	}
+	for _, l := range strings.Split(out, "\n") {
+		if len(l) > 120 {
+			t.Errorf("a line of %d bytes: %s", len(l), l)
+		}
+	}
+}
+
+// TestInvisible: characters that show as nothing (zero-width space and
+// joiner, word joiner, soft hyphen, byte order mark, bidi override) do not
+// reach an alcove; a line separator becomes a space.
+func TestInvisible(cur realm, t *testing.T) {
+	do(cur, "squat0", "erase niche-10-abc")
+	text := "Hid\u200bden\u200d wo\u2060rds, soft\u00adly\ufeff,\u202e back\u2028and forth."
+	if out := do(cur, "squat0", "carve ghost "+text); !strings.Contains(out, "You carve the alcove ghost") {
+		t.Fatalf("ghost: %s", out)
+	}
+	out := do(cur, "squat0", "visit ghost")
+	if !strings.Contains(out, "\"Hidden words, softly, back and forth.\"") {
+		t.Errorf("visit ghost: %q", out)
+	}
+	for _, r := range []rune{0x200b, 0x200d, 0x2060, 0xad, 0xfeff, 0x202e, 0x2028} {
+		if strings.ContainsRune(out, r) || strings.ContainsRune(alcoves.Render(""), r) {
+			t.Errorf("U+%04X reached the alcove", r)
+		}
 	}
 }
 

@@ -40,6 +40,7 @@ bob> s
   A brass plate on the wall promises a small prize
 bob> read plate
   THE FIRST 5 TO OPEN ME ARE PAID 0.1 GNOT EACH, BY THIS ROOM. 5 left; it pays until block
+  Small print: the command that opens the box pays its own fee and storage deposit
   four dark digits waits for someone who carries a star chart
 bob> dial {bob-code} on strongbox
   wants a star chart from the Observatory
@@ -66,9 +67,9 @@ alice> dial {alice-code} on strongbox
 const paid = `
 alice> dial {alice-code} on strongbox
   The strongbox swings open. This room has just paid 0.1 GNOT to g1v9kxjcm9ta047h6lta047h6lta047h6lzd40gh.
+  Small print:
 bob> look
   » alice opens the strongbox, and the room pays them 0.1 GNOT.
-  alice solved The Strongbox.
 alice> dial {alice-code}
   it has paid you already.
 alice> give chart to bob
@@ -163,8 +164,13 @@ func TestStrongbox(cur realm, t *testing.T) {
 	if bounty.Left() != 0 || strings.Count(bounty.Paid(), "\n") != 5 || bounty.Purse() != 200000 {
 		t.Errorf("left %d, purse %d, paid:\n%s", bounty.Left(), bounty.Purse(), bounty.Paid())
 	}
-	if r := world.RoomJSON("bounty"); !strings.Contains(r, `"state":"chest=open"`) {
-		t.Errorf("the chest is not shown open: %s", r)
+	// A payout stores only its echo in the world: no solve, no scene
+	// change (bounty.gno, What a winner clears).
+	if world.Solved(kittest.Addr("carol"), path) {
+		t.Errorf("carol's payout marked the room solved")
+	}
+	if r := world.RoomJSON("bounty"); strings.Contains(r, "chest=open") {
+		t.Errorf("a payout changed the scene: %s", r)
 	}
 	if r := bounty.Render(""); !strings.Contains(r, "Prizes left: 0 of 5") || !strings.Contains(r, "addresses, not people") ||
 		!strings.Contains(r, "`"+kittest.Addr("frank").String()+"`") {
