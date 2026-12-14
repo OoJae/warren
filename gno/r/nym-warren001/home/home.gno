@@ -32,7 +32,8 @@ import (
 //     value is made of; the spawn's path is passed back to the world's
 //     reads and not shown.
 //   - The page stays within maxPage bytes however the world grows: a picture
-//     that does not fit is left out, with a link to where it can be seen.
+//     that does not fit is left out, with a link to where it can be seen
+//     (see page for which gives way).
 
 const (
 	// gnoweb paths, without a domain, so that the links hold on any host.
@@ -155,20 +156,26 @@ func page(wj, room, scene, chart string) string {
 			plural(players, "player", "players") + " and " + plural(items, "item", "items") + ".\n\n"
 	}
 
-	// The two pictures, each only if the page has room for it. The room
-	// comes first: a scene has a largest size, and the map grows with the
-	// world, so it is the map that gives way.
-	const (
-		noScene = "*The picture of the room newcomers arrive in is left out, to keep this page small. It is on [the world's page](" + w + ").*\n\n"
-		noMap   = "*The map is left out, to keep this page small. It is on [the world's page](" + w + ").*\n\n"
-	)
+	// The two pictures, each only if the page has room for it. Both do not
+	// always fit: the launch's spawn, the Commons, is some 24 KB as a data:
+	// URI and the launch's map some 9 KB, and each grows, the room with the
+	// players in it and the map with the rooms. The map is drawn first, as
+	// it is on no other page but the world's own, and the room's picture is
+	// also on its ghost page, which a note links to when it is left out.
+	// Where both are drawn, the room comes first.
+	seen := "[the world's page](" + w + ")"
+	if slug != "" {
+		seen = "[its ghost page](" + w + ":ghost/" + slug + ")"
+	}
+	noScene := "*The picture of the room newcomers arrive in is left out, to keep this page small. It is on " + seen + ".*\n\n"
+	const noMap = "*The map is left out, to keep this page small. It is on [the world's page](" + w + ").*\n\n"
 	shown, drawn := noScene, noMap
 	fixed := len(top) + len(live) + len(rest)
-	if s := picture("The room newcomers arrive in, as it is now", scene, maxPage-fixed-len(noMap)); s != "" {
-		shown = s + "*The room newcomers arrive in, drawn from the world's records as this page loads, with whoever is there.*\n\n"
+	if s := picture("The map around the room newcomers arrive in, as it is now", chart, maxPage-fixed-len(noScene)); s != "" {
+		drawn = s + "*The map around the room newcomers arrive in, as this page loads. Each tile is a room; pips show who is there.*\n\n"
 	}
-	if s := picture("The map around that room, as it is now", chart, maxPage-fixed-len(shown)); s != "" {
-		drawn = s + "*The map around that room. Each tile is a room; pips show who is there.*\n\n"
+	if s := picture("The room newcomers arrive in, as it is now", scene, maxPage-fixed-len(drawn)); s != "" {
+		shown = s + "*The room newcomers arrive in, drawn from the world's records as this page loads, with whoever is there.*\n\n"
 	}
 	return top + shown + drawn + live + rest
 }

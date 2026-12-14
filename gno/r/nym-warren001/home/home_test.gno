@@ -159,7 +159,7 @@ func TestPage(t *testing.T) {
 		"## Play\n\n- [Walk in as a ghost](/r/nym-warren001/world/v1:ghost/commons): ",
 		"- [The world's page](/r/nym-warren001/world/v1): ",
 		"![The room newcomers arrive in, as it is now]("+svgURI("<svg>room</svg>")+")",
-		"![The map around that room, as it is now]("+svgURI("<svg>map</svg>")+")",
+		"![The map around the room newcomers arrive in, as it is now]("+svgURI("<svg>map</svg>")+")",
 		"At block 1842396 the world holds 6 rooms, 1 player and 0 items.\n\n## Packages\n\n",
 		"- [r/nym-warren001/world/v1](/r/nym-warren001/world/v1$source): ",
 		"- [p/nym-warren001/kittest/v1](/p/nym-warren001/kittest/v1$source): ",
@@ -211,14 +211,14 @@ func TestPageHostileReads(t *testing.T) {
 		mustHave(t, "page for "+room, p,
 			"belong to the world's admin key, until a policy realm accepts governance. ",
 			"`gno.land/r/nym-warren001/world/v1.RoomJSON(\"threshold\")`",
-			"*The picture of the room newcomers arrive in is left out",
+			"*The picture of the room newcomers arrive in is left out, to keep this page small. It is on [the world's page](/r/nym-warren001/world/v1).*",
 			"*The map is left out",
 		)
 	}
 }
 
-// However large the pictures, the page stays within maxPage, and the map
-// gives way first.
+// However large the pictures, the page stays within maxPage, and the room's
+// picture gives way first.
 func TestPageBound(t *testing.T) {
 	small := `<svg><rect fill="#123456"/></svg>`
 	for _, c := range []struct {
@@ -228,8 +228,10 @@ func TestPageBound(t *testing.T) {
 	}{
 		{"both small", small, small, true, true},
 		{"both huge", strings.Repeat("x", 40000), strings.Repeat("y", 40000), false, false},
-		{"room fits, map too big", strings.Repeat("x", 15000), strings.Repeat("y", 15000), true, false},
-		{"room too big, map fits", strings.Repeat("x", 30000), strings.Repeat("y", 10000), false, true},
+		// As at the launch: a room of some 24 KB and a map of 9 KB.
+		{"room gives way", strings.Repeat("x", 24000), strings.Repeat("y", 9000), false, true},
+		{"room alone fits", strings.Repeat("x", 15000), strings.Repeat("y", 30000), true, false},
+		{"map alone fits", strings.Repeat("x", 30000), strings.Repeat("y", 10000), false, true},
 		// '#' and '%' triple when encoded: 9000 bytes of them become 27000.
 		{"room too big once encoded", strings.Repeat("#", 9000), small, false, true},
 		{"map too big once encoded", small, strings.Repeat("%", 9000), true, false},
@@ -245,6 +247,9 @@ func TestPageBound(t *testing.T) {
 			t.Errorf("%s: map shown %v", c.name, got)
 		}
 		mustHave(t, c.name, p, "## Packages", "## For a reviewer", "## For agents")
+		if !c.showRoom {
+			mustHave(t, c.name, p, "is left out, to keep this page small. It is on [its ghost page](/r/nym-warren001/world/v1:ghost/commons).*")
+		}
 	}
 	// Sizes on either side of the edge: never over.
 	for n := 18000; n <= 26000; n += 250 {
