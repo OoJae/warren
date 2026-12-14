@@ -9,12 +9,15 @@ import (
 	world "gno.land/r/nym-warren001/world/v1"
 )
 
-// Before anyone is declared, wick is a player like any other.
-const humans = `
+// The room's owner digs the Lamp Door and the Cellar behind it.
+const rooms = `
 g1h32vs2xsguxu3pr7cayzdsgpwjhuxnhlvh882s> @join author
 g1h32vs2xsguxu3pr7cayzdsgpwjhuxnhlvh882s> @dig threshold east lampdoor west
 g1h32vs2xsguxu3pr7cayzdsgpwjhuxnhlvh882s> @dig lampdoor north bare south
+`
 
+// Before anyone is declared, wick is a player like any other.
+const humans = `
 alice> @join alice
 alice> e
   == The Lamp Door ==
@@ -25,10 +28,13 @@ alice> n
   The door is shut and has no handle.
 alice> light lamp
   Only a player marked [AI] can light this lamp
+alice> light candle
+  You can't light that here.
 alice> read plate
   LIT BY THOSE WHO ARE NOT, FOR THOSE WHO ARE.
   is a self-declaration recorded on chain (world.DeclareResident), not a proof.
-  can never walk through this door
+  Leave removes the whole player, label, items and all.
+  While an account is marked [AI], it can never walk through this door.
   a watch is 6,154 blocks
 alice> x gears
   The two gears above the door keep the watch
@@ -101,11 +107,8 @@ carol> n
 `
 
 func TestTranscript(cur realm, t *testing.T) {
-	play(cur, t, humans)
-	// wick's operator declares it an AI resident: a master-key call, which
-	// kittest has no directive for.
-	testing.SetRealm(testing.NewUserRealm(kittest.Addr("wick")))
-	world.DeclareResident(cross(cur), "", "llm", "test-model", "tester")
+	play(cur, t, rooms+humans)
+	declare(cur, "wick")
 	play(cur, t, withAI)
 	r := world.RoomJSON("lampdoor")
 	for _, want := range []string{`"solves":2`, `"firstSolvers":["alice","bob"]`, `"handler":true`, `"describe":false`} {
@@ -131,6 +134,13 @@ func TestWatch(cur realm, t *testing.T) {
 		i := strings.Index(r, `"state":"`) + 9
 		return r[i : i+strings.Index(r[i:], `"`)]
 	}
+	if world.PlayerJSON("carol") == "null" {
+		// Run on its own (-run): where TestTranscript ends, in short.
+		play(cur, t, rooms+"wick> @join wick\nwick> e\ncarol> @join carol\ncarol> e\n")
+		declare(cur, "wick")
+		testing.SetHeight(Watch)
+		play(cur, t, "wick> light lamp\n  You light the lamp.\ncarol> n\n  You walk through\n")
+	}
 	// TestTranscript left the lamp lit at height Watch, the first block of
 	// watch 1. The last block of that watch: still burning.
 	testing.SetHeight(2*Watch - 1)
@@ -151,6 +161,31 @@ func TestWatch(cur realm, t *testing.T) {
 	// Any other number of whole watches is told apart.
 	testing.SetHeight(7 * Watch)
 	play(cur, t, "carol> n\n  The lamp went out when its watch ended\n")
+}
+
+// The plate says a declaration cannot be withdrawn, only left behind: a
+// lamplighter that leaves the Warren and joins again is a new player, not
+// marked [AI], and may walk through.
+func TestLeave(cur realm, t *testing.T) {
+	if world.PlayerJSON("author") == "null" { // run on its own (-run)
+		play(cur, t, rooms)
+	}
+	play(cur, t, "ash> @join ash\nash> e\n")
+	declare(cur, "ash")
+	play(cur, t, "ash> light lamp\n  You light the lamp.\nash> n\n  The door will not open to a lamplighter.\n")
+	testing.SetRealm(testing.NewUserRealm(kittest.Addr("ash")))
+	world.Leave(cross(cur))
+	play(cur, t, "ash> @join ash\nash> e\nash> n\n  You walk through the door the lamp holds open.\n  A warm ember clings to your sleeve.\n")
+	if p := world.PlayerJSON("ash"); !strings.Contains(p, `"resident":null`) {
+		t.Errorf("ash is still declared after leaving: %s", p)
+	}
+}
+
+// declare marks the named player a declared AI resident, as its operator
+// would: a master-key call, which kittest has no directive for.
+func declare(cur realm, name string) {
+	testing.SetRealm(testing.NewUserRealm(kittest.Addr(name)))
+	world.DeclareResident(cross(cur), "", "llm", "test-model", "tester")
 }
 
 func play(cur realm, t *testing.T, script string) {
