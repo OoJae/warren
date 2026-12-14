@@ -77,6 +77,13 @@ export interface Simulation {
   readonly events: readonly ChainEvent[];
   /** Sum of the simulated storage deposits, every realm. */
   readonly depositUgnot: bigint;
+  /**
+   * One entry per result the simulated calls returned, in message order: for
+   * Join and Do, the world's reply text (untrusted). `Rpc.simulate` (and so
+   * `simulateUnsigned`) always sets it; a wallet that simulates on its own
+   * (Adena) leaves it out.
+   */
+  readonly returns?: readonly string[];
 }
 
 export interface TxOutcome {

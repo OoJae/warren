@@ -12,4 +12,4 @@ export {
   DEFAULT_GAS_PRICE, DEPOSIT_CONFIRM_UGNOT, GAS_MAX, GAS_MIN, GAS_PROBE_MAX, MASTER_FEE_CEILING, MAX_DEPOSIT, MAX_DEPOSIT_UGNOT,
   MAX_PRICE_MULTIPLE, SESSION_FEE_CEILING, allowanceLeft, callMessage, gasWantedFor, priceMultiple, probeGas,
 } from "./gas.ts";
-export { WarrenTxError, gnot, mapAdenaFailure, mapChainError, type TxErrorAction, type TxErrorCode } from "./errors.ts";
+export { WarrenTxError, failedMessageOf, gnot, mapAdenaFailure, mapChainError, type TxErrorAction, type TxErrorCode } from "./errors.ts";
