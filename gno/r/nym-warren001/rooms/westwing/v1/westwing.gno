@@ -7,7 +7,8 @@ package westwing
 // Portal Hall because the hall's own code reads it, and a room without
 // code answers `"cellar" is not a command here`. So the wing has a
 // handler, and like every room with code it waits unlisted until a steward
-// has read it and listed it (one stewards.Propose("list", "westwing", ...)).
+// has read it and listed it (one stewards.Propose("list", ...) naming its
+// path).
 //
 // It does not declare go, so "go cellar" and every compass move are the
 // world's own and run none of the wing's code; the handler runs only for
@@ -27,13 +28,13 @@ import (
 	world "gno.land/r/nym-warren001/world/v1"
 )
 
-// slug is the wing's slug, which builders pass to world.Dig, and back is
-// its exit into the Portal Hall: the hall's owner digs
-// Dig("portalhall", "west", "westwing", "east").
-const (
-	slug = "westwing"
-	back = "east"
-)
+// back is the wing's exit into the Portal Hall: the hall's owner digs
+// Dig("portalhall", "west", "gno.land/r/nym-warren001/rooms/westwing/v1", "east").
+// The signpost names the wing by its path (ctx.Room), never by a slug: a
+// slug goes to whichever room registers first, and a wing deployed after
+// another room took "westwing" would be "westwing-2", so a signpost that
+// said "westwing" would send builders to dig from someone else's room.
+const back = "east"
 
 // testOwner owns the room only under gno test, which loads packages with
 // no signer: the key the launch rooms are deployed with. If you copy this
@@ -84,7 +85,7 @@ func handle(cur realm, ctx kit.Ctx) kit.Reply {
 	switch ctx.Verb {
 	case "read":
 		if len(ctx.Args) == 0 || ctx.Mentions("signpost", "sign", "post", "lettering") {
-			return kit.Say(signpost()...).Then(portals(ctx.Exits))
+			return kit.Say(signpost(ctx.Room)...).Then(portals(ctx.Exits))
 		}
 	case "enter", "step":
 		if ctx.Mentions("portal", "portals", "arch", "through") {
@@ -93,7 +94,7 @@ func handle(cur realm, ctx kit.Ctx) kit.Reply {
 	case "touch", "examine":
 		switch {
 		case ctx.Verb == "examine" && ctx.Mentions("signpost", "sign", "post"):
-			return kit.Say(signpost()...).Then(portals(ctx.Exits))
+			return kit.Say(signpost(ctx.Room)...).Then(portals(ctx.Exits))
 		case ctx.Mentions("portal", "portals", "arch", "arches"):
 			return kit.Say("The arch is cool as glass and hums under your hand. It opens only where a builder has dug a way through.")
 		case ctx.Mentions("well"):
@@ -105,17 +106,19 @@ func handle(cur realm, ctx kit.Ctx) kit.Reply {
 	return kit.Unknown(ctx) // the world answers: "Read what?", "You see nothing special.", ...
 }
 
-// signpost is the how-to: with the count below, one reply within
-// kit.MaxLines lines of at most kit.MaxLineLen bytes (the test checks). A
-// function, not a package variable, so that it is code, not stored state.
-func signpost() []string {
+// signpost is the how-to for the wing at path (ctx.Room): with the count
+// below, one reply within kit.MaxLines lines of at most kit.MaxLineLen
+// bytes (the test checks, for paths far longer than this one). A function,
+// not a package variable, so that it is code, not stored state.
+func signpost(path string) []string {
 	return []string{
 		"The signpost's arms all point at the arches. Its lettering is small and exact:",
 		"OPEN A PORTAL HERE. This is the Portal Hall's west wing. Any builder may open one portal from it into a listed room of their own: " +
 			"one here, one in the east wing and one in the hall itself.",
-		`With your main key and -max-deposit 1000000ugnot, call Dig on gno.land/r/nym-warren001/world/v1 with four words: ` +
-			slug + `, your portal's one-word name, your room's path or slug, and the way back. Dig("` + slug + `", "cellar", "gno.land/r/you/cellar/v1", "out")`,
-		`Players step through with go cellar, enter cellar, or the name alone. To move your portal, Undig("` + slug + `", "cellar") and dig again. ` +
+		"With your main key and -max-deposit 1000000ugnot, call Dig on gno.land/r/nym-warren001/world/v1 with four words: " +
+			"this wing's path, your portal's one-word name, your room's path or slug, and the way back:",
+		`Dig("` + path + `", "cellar", "gno.land/r/you/cellar/v1", "out")`,
+		`Players step through with go cellar, enter cellar, or the name alone. To move your portal, Undig("` + path + `", "cellar") and dig again. ` +
 			`The wing's owner may close any portal.`,
 		"How to build a room and have it listed is on the signpost in the hall, east of here.",
 	}

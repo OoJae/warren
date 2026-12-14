@@ -10,12 +10,19 @@ import (
 // The signpost and its count fit one reply, for every count of portals a
 // wing can have (12 exits at most, the way back among them or not).
 func TestText(t *testing.T) {
-	if len(signpost())+1 > kit.MaxLines {
-		t.Errorf("%d lines in one reply", len(signpost())+1)
-	}
-	for _, l := range signpost() {
-		if len(l) > kit.MaxLineLen || kit.Clean(l, kit.MaxLineLen) != l {
-			t.Errorf("line of %d bytes, or not clean: %s", len(l), l)
+	// The wing's own path, and a copy's under a long address namespace.
+	for _, path := range []string{"gno.land/r/nym-warren001/rooms/eastwing/v1", "gno.land/r/g1h32vs2xsguxu3pr7cayzdsgpwjhuxnhlvh882s/rooms/my-eastwing/v12"} {
+		lines := signpost(path)
+		if len(lines)+1 > kit.MaxLines {
+			t.Errorf("%d lines in one reply", len(lines)+1)
+		}
+		for _, l := range lines {
+			if len(l) > kit.MaxLineLen || kit.Clean(l, kit.MaxLineLen) != l {
+				t.Errorf("line of %d bytes, or not clean: %s", len(l), l)
+			}
+		}
+		if want := `Dig("` + path + `", "cellar", "gno.land/r/you/cellar/v1", "out")`; lines[3] != want {
+			t.Errorf("the Dig line: %s", lines[3])
 		}
 	}
 	exits := []string{back}

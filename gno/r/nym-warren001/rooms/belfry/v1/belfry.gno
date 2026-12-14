@@ -66,7 +66,8 @@ func handle(cur realm, ctx kit.Ctx) kit.Reply {
 		r := kit.Say("You haul on the rope. High above, the great bell booms, and the tower hums with it.").
 			Echo(ctx.Name + " hauls on the rope, and the great bell booms overhead.")
 		if ctx.Flag("wk") == wk {
-			return r.Then("You have this week's rubbing already. The rim takes a new one when the week turns, in " + left + " blocks.")
+			// "took", not "have": the Almanac may have taken it since.
+			return r.Then("You took this week's rubbing already. The rim takes a new one when the week turns, in " + left + " blocks.")
 		}
 		var old kit.ItemRef
 		bound := false
@@ -81,6 +82,11 @@ func handle(cur realm, ctx kit.Ctx) kit.Reply {
 			r = r.Take(old).Then("While it hums you press your " + old.Name + " to its rim, and the wax takes the bell again.")
 		case ctx.Has(ctx.Room, "rubbing"):
 			return r.Then("You still carry a rubbing from an earlier week. Hold it to the rim (ring bell with rubbing) and the wax takes this week's bell over it.")
+		case len(ctx.Held) >= world.MaxInventory:
+			// A rubbing given now would fall to the floor, where anyone may
+			// take it, and the week would be marked as had: so none is
+			// given, and the week stays open.
+			return r.Then("Your hands are full, and a rubbing would fall to the floor. Free a hand and ring again: this week's rubbing waits for you.")
 		default:
 			r = r.Then("While it hums you press paper to its rim and take a rubbing.")
 		}

@@ -74,6 +74,9 @@ func handle(cur realm, ctx kit.Ctx) kit.Reply {
 			return r.Then("Your name is on this week's page already. Streak: " + streak + ".")
 		case streak != "" && lapsed(ctx, w):
 			r = r.Then("Your streak of " + streak + " has lapsed; this page starts a new one.")
+		case streak != "" && ctx.Flag("wk") == strconv.FormatInt(w-2, 10):
+			// Two weeks ago, and the grace not yet used (lapsed, above).
+			r = r.Then("Your streak: " + streak + ". You missed last week's page; bring this one and the Almanac forgives that week, once.")
 		case streak != "" && ctx.HasFlag("grace"):
 			r = r.Then("Your streak: " + streak + ". The Almanac has forgiven one missed week of it already; miss another and it starts again.")
 		case streak != "":

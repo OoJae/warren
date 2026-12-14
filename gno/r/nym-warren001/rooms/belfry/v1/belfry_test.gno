@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"gno.land/p/nym-warren001/kittest/v1"
+	_ "gno.land/r/nym-warren001/fixtures/copyist/v1"
 	belfry "gno.land/r/nym-warren001/rooms/belfry/v1"
 	world "gno.land/r/nym-warren001/world/v1"
 )
@@ -37,7 +38,7 @@ alice> x rubbing
   bell rubbing, week 0 — rubbing #
   Taken from the Belfry's great bell in week 0. The Almanac asks for these.
 alice> ring
-  You have this week's rubbing already. The rim takes a new one when the week turns, in
+  You took this week's rubbing already. The rim takes a new one when the week turns, in
 bob> look
   » alice hauls on the rope, and the great bell booms overhead.
 bob> pull rope
@@ -69,7 +70,7 @@ alice> ring bell with rubbing
   While it hums you press your bell rubbing, week 0 to its rim, and the wax takes the bell again.
   You receive the bell rubbing, week 1.
 alice> ring bell with rubbing
-  You have this week's rubbing already.
+  You took this week's rubbing already.
 alice> i
   You carry: bell rubbing, week 1 (rubbing, from The Belfry).
 bob> drop rubbing
@@ -114,4 +115,34 @@ func TestTranscript(cur realm, t *testing.T) {
 		!strings.Contains(p, `"room":"gno.land/r/nym-warren001/rooms/belfry/v1","visits":1,"solved":false,"flags":["wk=1"]`) {
 		t.Errorf("alice's record in the Belfry: %s", p)
 	}
+}
+
+// A player whose hands are full gets no rubbing, and the week stays open:
+// a rubbing given then would fall to the floor, where anyone may take it.
+// The copyist's desk, east of the tower here, sells the trinkets that fill
+// frank's hands. (After TestTranscript, which digs the tower in.)
+func TestFullHands(cur realm, t *testing.T) {
+	script := "g1h32vs2xsguxu3pr7cayzdsgpwjhuxnhlvh882s> @dig belfry east copyist west\nfrank> @join frank\nfrank> u\nfrank> e\n"
+	for i := 0; i < 24; i++ {
+		script += "frank> buy trinket\n"
+	}
+	play(cur, t, script+"frank> w\n")
+	look := func() string {
+		testing.SetRealm(testing.NewUserRealm(kittest.Addr("frank")))
+		return world.Do(cross(cur), "look")
+	}
+	before := look()
+	play(cur, t, `frank> ring bell
+  Your hands are full, and a rubbing would fall to the floor. Free a hand and ring again: this week's rubbing waits for you.
+`)
+	if after := look(); after != before {
+		t.Errorf("the floor changed: %s\nwas: %s", after, before)
+	}
+	play(cur, t, `frank> drop trinket
+frank> ring bell
+  While it hums you press paper to its rim and take a rubbing.
+  You receive the bell rubbing, week
+frank> ring bell
+  You took this week's rubbing already.
+`)
 }

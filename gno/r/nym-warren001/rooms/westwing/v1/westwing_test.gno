@@ -42,9 +42,9 @@ alice> help
 alice> read signpost
   OPEN A PORTAL HERE. This is the Portal Hall's west wing.
   one here, one in the east wing and one in the hall itself.
-  with four words: westwing,
-  Dig("westwing", "cellar", "gno.land/r/you/cellar/v1", "out")
-  Undig("westwing", "cellar")
+  call Dig on gno.land/r/nym-warren001/world/v1 with four words: this wing's path,
+  Dig("gno.land/r/nym-warren001/rooms/westwing/v1", "cellar", "gno.land/r/you/cellar/v1", "out")
+  Undig("gno.land/r/nym-warren001/rooms/westwing/v1", "cellar")
   on the signpost in the hall, east of here.
   Below, in chalk: no portal is open in this wing yet. Be the first.
 erin> @dig westwing attic attic out
