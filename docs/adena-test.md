@@ -10,8 +10,12 @@ Run it once on Onyx. After the mainnet launch, repeat the steps marked
 
 ## What changed, and what this run must confirm
 
-Three problems were found by reading Adena's source and fixed in the web
-client. Each fix rests on that reading, not on the extension:
+Three problems were fixed in the web client. Two (the fees and the error
+text) were found by reading Adena's source, and their fixes rest on that
+reading, not on the extension. The file order was found by running the
+chain's own check: it broke the throwaway key too, and the e2e tests show
+the fix working on a local chain. Only its Adena half, that Adena signs the
+files in the order Warren gives them, rests on the source.
 
 1. **Fees for session-only transactions.** When a transaction holds only
    session messages (a standalone revoke, a renew, Disconnect with
@@ -154,8 +158,8 @@ the fee fix: approving gives "The fee Adena signed was under the chain's
 price, so nothing happened" (or, in an older build, "Something went
 wrong."). Write down which.
 
-**11. Renew (mainnet too).** In the panel start a new play session (*Renew*,
-or the grant the panel offers after a revoke), then press
+**11. Renew (mainnet too).** In the panel press *Start a session* (after
+step 10's revoke; it reads *Renew* while a session is active), then press
 *Approve in Adena*.
 Expect: one approval, a fee of about 0.002 to 0.004 GNOT, the chip active
 again, and exactly one session on chain.
