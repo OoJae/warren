@@ -23,6 +23,8 @@ User=warren-sandbox
 Group=warren-sandbox
 WorkingDirectory=/opt/warren-sandbox/warren
 Environment=SANDBOX_STATE_DIR=/var/lib/warren-sandbox
+# the only writable place (ProtectSystem=strict), for anything the tools write under $HOME
+Environment=HOME=/var/lib/warren-sandbox
 Environment=SANDBOX_LISTEN=127.0.0.1:8080
 Environment=SANDBOX_TRUST_PROXY=1
 Environment=SANDBOX_RESET_AT=04:00
