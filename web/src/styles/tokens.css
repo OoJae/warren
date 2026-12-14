@@ -48,7 +48,7 @@
   color-scheme: dark;
 }
 
-/* only where nine lines of it fit beside a large scene (BIG_TYPE in src/scene/useCrispFit.ts) */
+/* only where ten lines of it fit beside a large scene (BIG_TYPE in src/scene/useCrispFit.ts) */
 @media (min-width: 1440px) and (min-height: 1000px) {
   :root {
     --t-term: 22px;

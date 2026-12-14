@@ -25,10 +25,12 @@ export function sceneHeight(windowH: number, reserveH: number, artH: number): nu
 export const BIG_TYPE = "(min-width: 1440px) and (min-height: 1000px)";
 
 /**
- * Lines of text the terminal keeps beside the scene: a room's greeting is
- * about eight (its title, description, exits, who and what is here, a hint).
+ * Lines of text the terminal keeps beside the scene: a room's greeting (its
+ * title, description, exits, who and what is here, the ghost's hint) is
+ * eight to ten at 1280 px wide; the Commons on Onyx is ten and a half, its
+ * description wrapped to five.
  */
-export const TERM_LINES = 9;
+export const TERM_LINES = 10;
 
 /**
  * The height a desktop room page needs besides the scene, as measured at

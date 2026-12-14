@@ -135,9 +135,12 @@ describe("the scene's share of the window (A1)", () => {
     const { crispFit } = await import("../src/scene/scale.ts");
     // the terminal's lines beside a scene `scene` px tall in a window `h` tall, with the chrome measured at 1280×800
     const lines = (h: number, scene: number, exitsH: number, big: boolean): number => (h - (deskReserve(exitsH, big) - Math.ceil(TERM_LINES * (big ? 30.8 : 23.925))) - scene) / (big ? 30.8 : 23.925);
-    // 1280×800 had a 576×384 scene and 6.6 lines for an 8-line greeting: now 2× at DPR 1, 2.5× at DPR 2
+    // 1280×800 had a 576×384 scene and 6.6 lines for a greeting of 8 to 10: now 2×, with 12
     expect(crispFit(900, sceneHeight(800, deskReserve(36, false), 128), 1).k).toBe(2);
-    expect(crispFit(900, sceneHeight(800, deskReserve(36, false), 128), 2).k).toBe(2.5);
+    expect(crispFit(900, sceneHeight(800, deskReserve(36, false), 128), 2).k).toBe(2);
+    // 1440×900 and 1920×1080 keep theirs (384 and 512 tall)
+    expect(crispFit(1056, sceneHeight(900, deskReserve(36, false), 128), 2).k).toBe(3);
+    expect(crispFit(1536, sceneHeight(1080, deskReserve(36, true), 128), 1).k).toBe(4);
     // with one row of doorways (the Commons) and two (the Threshold at 1280 wide)
     for (const exitsH of [36, 80]) {
       for (const [w, h, dpr, big] of [[1280, 800, 1, false], [1280, 800, 2, false], [1440, 900, 2, false], [1512, 982, 2, false], [1920, 1080, 1, true], [2560, 1440, 2, true]] as const) {
