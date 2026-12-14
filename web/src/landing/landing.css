@@ -141,6 +141,20 @@
   }
 }
 
+.ld-closed {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px;
+  background: var(--ink);
+  border: 2px solid var(--dstone);
+}
+
+.ld-closed p {
+  margin: 0;
+  max-width: 48ch;
+}
+
 .ld-cta {
   display: flex;
   flex-wrap: wrap;

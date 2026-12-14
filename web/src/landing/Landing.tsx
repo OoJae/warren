@@ -2,6 +2,9 @@ import { useQueries } from "@tanstack/react-query";
 import { type CSSProperties, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
 import { network } from "../config/networks.ts";
+import { twinHref } from "../config/site.ts";
+import { notOpen } from "../shell/Home.tsx";
+import { worldHomeUrl } from "../world/links.ts";
 import { usePlay } from "../session/store.ts";
 import { useReducedMotion } from "../session/settings.ts";
 import { svg } from "../scene/scene.ts";
@@ -126,7 +129,12 @@ export function Landing(): ReactNode {
   const reduce = useReducedMotion();
   const play = usePlay();
   const me = usePlayer(play.status === "playing" ? play.master : null).data ?? null;
-  const world = useWorld().data;
+  const w = useWorld();
+  const world = w.data;
+  // R7: where the world realm is not deployed (mainnet before its launch), the front page says so where it would invite you in
+  const closed = notOpen(w.error);
+  const twin = twinHref("/");
+  const gnoweb = worldHomeUrl(network);
   const live = useQueries({
     queries: CHAMBERS.map((c) => ({ queryKey: keys.room(c.slug), queryFn: () => reads.room(c.slug), staleTime: 60_000, retry: 1 })),
   });
@@ -183,10 +191,24 @@ export function Landing(): ReactNode {
                 Warren is a shared text and pixel-art world on Gno.land. Each room is a realm a player deployed: its puzzles, its replies,
                 its picture. The world checks every reply before it applies it. Walk in as a ghost; there is nothing to install.
               </p>
-              <div className="ld-cta ld-rise" style={{ "--i": 4 } as CSSProperties}>
-                <Link href="/play" className="btn btn-gold btn-l">{me ? `Continue as ${cleanName(me.name)}` : "Walk in as a ghost"}</Link>
-                <Link href="/builders" className="mk-go">Build a room <span aria-hidden="true">→</span></Link>
-              </div>
+              {closed ? (
+                <div className="ld-closed ld-rise" style={{ "--i": 4 } as CSSProperties}>
+                  <h2 className="mk-h3">The Warren isn&apos;t open on {network.label} yet</h2>
+                  <p>
+                    Its world realm, <code>{network.worldPath}</code>, is not on this network.
+                    {twin ? " Meanwhile you can play it on the Onyx testnet, free and without a wallet." : ""}
+                  </p>
+                  <div className="ld-cta">
+                    {twin ? <a className="btn btn-gold btn-l" href={twin}>Play on the testnet</a> : null}
+                    {gnoweb ? <a className="mk-go" href={gnoweb} target="_blank" rel="noopener noreferrer">Look on gnoweb <span aria-hidden="true">↗</span></a> : null}
+                  </div>
+                </div>
+              ) : (
+                <div className="ld-cta ld-rise" style={{ "--i": 4 } as CSSProperties}>
+                  <Link href="/play" className="btn btn-gold btn-l">{me ? `Continue as ${cleanName(me.name)}` : "Walk in as a ghost"}</Link>
+                  <Link href="/builders" className="mk-go">Build a room <span aria-hidden="true">→</span></Link>
+                </div>
+              )}
             </div>
             <div className="ld-hero-copy ld-in" inert={phase === 0}>
               <p className="mk-label">01 · At the surface</p>
