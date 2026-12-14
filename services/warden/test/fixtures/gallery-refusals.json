@@ -1,0 +1,194 @@
+{
+ "capturedFrom": "gnodev v1.8.1, chain-id dev, launched by web/e2e/support/dev-node.ts; the Rogues' Gallery (gno/r/nym-warren001/checks/v1) played by tools/rooms-measure/measure.mts, each refused command broadcast with -simulate skip",
+ "txs": [
+  {
+   "command": "teleport",
+   "tx": {
+    "hash": "qStpfGEV/msBItpSFKe8jCsrPAjShw9pTD9lG81i9Dk=",
+    "height": 291,
+    "index": 0,
+    "success": false,
+    "gasWanted": 60000000,
+    "gasUsed": 7291269,
+    "msgs": [
+     {
+      "kind": "call",
+      "caller": "g1t22q3806k0t2yjjp42uhzf87vt83r7d3ehkctt",
+      "send": "",
+      "maxDeposit": "500000ugnot",
+      "pkgPath": "gno.land/r/nym-warren001/world/v1",
+      "func": "Do",
+      "args": [
+       "teleport"
+      ]
+     }
+    ],
+    "events": [],
+    "error": "warren: room checks: move through an exit this room does not have: \"vault\"",
+    "log": "msg:0,success:false,log:--= Error =--\nData: errors.FmtError{format:\"warren: room checks: move through an exit this room does not have: \\\"vault\\\"\", args:[]interface {}(nil)}\nMsg Traces:\n    0  gno/tm2/pkg/errors/errors.go:103 - VM panic: warren: room checks: move through an exit this room does not have: \"vault\"\nStacktrace:\npanic: warren: room checks: move through an exit this room does not have: \"vault\"\n(*gno.land/r/nym-warren001/world/v1.turn).callRoom at gno.land/r/nym-warren001/world/v1/world.gno:1526\n(anonymous) at gno.land/r/nym-warren001/world/v1/world.gno:837\n(*gno.land/r/nym-warren001/world/v1.turn).dispatch at gno.land/r/nym-warren001/world/v1/world.gno:1102\nDo at gno.land/r/nym-warren001/world/v1/world.gno:802\n\n\nStack Trace:\n    0  gno/tm2/pkg/errors/errors.go:88\n    1  gno/tm2/pkg/errors/errors.go:103\n    2  gno/gno.land/pkg/sdk/vm/keeper.go:1567\n... 29 more lines elided,events:[]"
+   }
+  },
+  {
+   "command": "steal",
+   "tx": {
+    "hash": "9k5gx6nfNjqODucBPKlVb63GGeecOadcJ7bRSNH16PQ=",
+    "height": 293,
+    "index": 0,
+    "success": false,
+    "gasWanted": 60000000,
+    "gasUsed": 7274111,
+    "msgs": [
+     {
+      "kind": "call",
+      "caller": "g1t22q3806k0t2yjjp42uhzf87vt83r7d3ehkctt",
+      "send": "",
+      "maxDeposit": "500000ugnot",
+      "pkgPath": "gno.land/r/nym-warren001/world/v1",
+      "func": "Do",
+      "args": [
+       "steal"
+      ]
+     }
+    ],
+    "events": [],
+    "error": "warren: room checks: take of an item the command did not name",
+    "log": "msg:0,success:false,log:--= Error =--\nData: errors.FmtError{format:\"warren: room checks: take of an item the command did not name\", args:[]interface {}(nil)}\nMsg Traces:\n    0  gno/tm2/pkg/errors/errors.go:103 - VM panic: warren: room checks: take of an item the command did not name\nStacktrace:\npanic: warren: room checks: take of an item the command did not name\n(*gno.land/r/nym-warren001/world/v1.turn).callRoom at gno.land/r/nym-warren001/world/v1/world.gno:1526\n(anonymous) at gno.land/r/nym-warren001/world/v1/world.gno:837\n(*gno.land/r/nym-warren001/world/v1.turn).dispatch at gno.land/r/nym-warren001/world/v1/world.gno:1102\nDo at gno.land/r/nym-warren001/world/v1/world.gno:802\n\n\nStack Trace:\n    0  gno/tm2/pkg/errors/errors.go:88\n    1  gno/tm2/pkg/errors/errors.go:103\n    2  gno/gno.land/pkg/sdk/vm/keeper.go:1567\n... 29 more lines elided,events:[]"
+   }
+  },
+  {
+   "command": "hoard",
+   "tx": {
+    "hash": "T9E9BSEAumn47bnj5CenHlgZvhCL4dXKBYQ47zncsvc=",
+    "height": 295,
+    "index": 0,
+    "success": false,
+    "gasWanted": 60000000,
+    "gasUsed": 7190194,
+    "msgs": [
+     {
+      "kind": "call",
+      "caller": "g1t22q3806k0t2yjjp42uhzf87vt83r7d3ehkctt",
+      "send": "",
+      "maxDeposit": "500000ugnot",
+      "pkgPath": "gno.land/r/nym-warren001/world/v1",
+      "func": "Do",
+      "args": [
+       "hoard"
+      ]
+     }
+    ],
+    "events": [],
+    "error": "warren: room checks: too many grants",
+    "log": "msg:0,success:false,log:--= Error =--\nData: errors.FmtError{format:\"warren: room checks: too many grants\", args:[]interface {}(nil)}\nMsg Traces:\n    0  gno/tm2/pkg/errors/errors.go:103 - VM panic: warren: room checks: too many grants\nStacktrace:\npanic: warren: room checks: too many grants\n(*gno.land/r/nym-warren001/world/v1.turn).callRoom at gno.land/r/nym-warren001/world/v1/world.gno:1526\n(anonymous) at gno.land/r/nym-warren001/world/v1/world.gno:837\n(*gno.land/r/nym-warren001/world/v1.turn).dispatch at gno.land/r/nym-warren001/world/v1/world.gno:1102\nDo at gno.land/r/nym-warren001/world/v1/world.gno:802\n\n\nStack Trace:\n    0  gno/tm2/pkg/errors/errors.go:88\n    1  gno/tm2/pkg/errors/errors.go:103\n    2  gno/gno.land/pkg/sdk/vm/keeper.go:1567\n... 29 more lines elided,events:[]"
+   }
+  },
+  {
+   "command": "paint door purple",
+   "tx": {
+    "hash": "VaWOyjUkk7HKG2K69BLflpEWe1EyyvlFRD/5IbV1HJA=",
+    "height": 297,
+    "index": 0,
+    "success": false,
+    "gasWanted": 60000000,
+    "gasUsed": 9625536,
+    "msgs": [
+     {
+      "kind": "call",
+      "caller": "g1t22q3806k0t2yjjp42uhzf87vt83r7d3ehkctt",
+      "send": "",
+      "maxDeposit": "500000ugnot",
+      "pkgPath": "gno.land/r/nym-warren001/world/v1",
+      "func": "Do",
+      "args": [
+       "paint door purple"
+      ]
+     }
+    ],
+    "events": [],
+    "error": "warren: room checks: bad scene state \"door=purple\"",
+    "log": "msg:0,success:false,log:--= Error =--\nData: errors.FmtError{format:\"warren: room checks: bad scene state \\\"door=purple\\\"\", args:[]interface {}(nil)}\nMsg Traces:\n    0  gno/tm2/pkg/errors/errors.go:103 - VM panic: warren: room checks: bad scene state \"door=purple\"\nStacktrace:\npanic: warren: room checks: bad scene state \"door=purple\"\n(*gno.land/r/nym-warren001/world/v1.turn).callRoom at gno.land/r/nym-warren001/world/v1/world.gno:1540\n(anonymous) at gno.land/r/nym-warren001/world/v1/world.gno:837\n(*gno.land/r/nym-warren001/world/v1.turn).dispatch at gno.land/r/nym-warren001/world/v1/world.gno:1102\nDo at gno.land/r/nym-warren001/world/v1/world.gno:802\n\n\nStack Trace:\n    0  gno/tm2/pkg/errors/errors.go:88\n    1  gno/tm2/pkg/errors/errors.go:103\n    2  gno/gno.land/pkg/sdk/vm/keeper.go:1567\n... 29 more lines elided,events:[]"
+   }
+  },
+  {
+   "command": "flood",
+   "tx": {
+    "hash": "Ed3QuACc42bYong53KujySIcdOzgnnTzr8cA1hmPYWg=",
+    "height": 299,
+    "index": 0,
+    "success": false,
+    "gasWanted": 60000000,
+    "gasUsed": 7091903,
+    "msgs": [
+     {
+      "kind": "call",
+      "caller": "g1t22q3806k0t2yjjp42uhzf87vt83r7d3ehkctt",
+      "send": "",
+      "maxDeposit": "500000ugnot",
+      "pkgPath": "gno.land/r/nym-warren001/world/v1",
+      "func": "Do",
+      "args": [
+       "flood"
+      ]
+     }
+    ],
+    "events": [],
+    "error": "warren: room checks: too many lines",
+    "log": "msg:0,success:false,log:--= Error =--\nData: errors.FmtError{format:\"warren: room checks: too many lines\", args:[]interface {}(nil)}\nMsg Traces:\n    0  gno/tm2/pkg/errors/errors.go:103 - VM panic: warren: room checks: too many lines\nStacktrace:\npanic: warren: room checks: too many lines\n(*gno.land/r/nym-warren001/world/v1.turn).callRoom at gno.land/r/nym-warren001/world/v1/world.gno:1526\n(anonymous) at gno.land/r/nym-warren001/world/v1/world.gno:837\n(*gno.land/r/nym-warren001/world/v1.turn).dispatch at gno.land/r/nym-warren001/world/v1/world.gno:1102\nDo at gno.land/r/nym-warren001/world/v1/world.gno:802\n\n\nStack Trace:\n    0  gno/tm2/pkg/errors/errors.go:88\n    1  gno/tm2/pkg/errors/errors.go:103\n    2  gno/gno.land/pkg/sdk/vm/keeper.go:1567\n... 29 more lines elided,events:[]"
+   }
+  },
+  {
+   "command": "heist",
+   "tx": {
+    "hash": "7NxPo1mmpFhH8zQ4C+82ByF/S1twivea02exNJLTrOM=",
+    "height": 301,
+    "index": 0,
+    "success": false,
+    "gasWanted": 60000000,
+    "gasUsed": 7305680,
+    "msgs": [
+     {
+      "kind": "call",
+      "caller": "g1t22q3806k0t2yjjp42uhzf87vt83r7d3ehkctt",
+      "send": "",
+      "maxDeposit": "500000ugnot",
+      "pkgPath": "gno.land/r/nym-warren001/world/v1",
+      "func": "Do",
+      "args": [
+       "heist"
+      ]
+     }
+    ],
+    "events": [],
+    "error": "warren: room checks: move through an exit this room does not have: \"vault\"",
+    "log": "msg:0,success:false,log:--= Error =--\nData: errors.FmtError{format:\"warren: room checks: move through an exit this room does not have: \\\"vault\\\"\", args:[]interface {}(nil)}\nMsg Traces:\n    0  gno/tm2/pkg/errors/errors.go:103 - VM panic: warren: room checks: move through an exit this room does not have: \"vault\"\nStacktrace:\npanic: warren: room checks: move through an exit this room does not have: \"vault\"\n(*gno.land/r/nym-warren001/world/v1.turn).callRoom at gno.land/r/nym-warren001/world/v1/world.gno:1526\n(anonymous) at gno.land/r/nym-warren001/world/v1/world.gno:837\n(*gno.land/r/nym-warren001/world/v1.turn).dispatch at gno.land/r/nym-warren001/world/v1/world.gno:1102\nDo at gno.land/r/nym-warren001/world/v1/world.gno:802\n\n\nStack Trace:\n    0  gno/tm2/pkg/errors/errors.go:88\n    1  gno/tm2/pkg/errors/errors.go:103\n    2  gno/gno.land/pkg/sdk/vm/keeper.go:1567\n... 29 more lines elided,events:[]"
+   }
+  },
+  {
+   "command": "reenter",
+   "tx": {
+    "hash": "9Az7xqkRwpksM+e2jHrqGJTNX7JvaBtPOfCJDLb2DbQ=",
+    "height": 303,
+    "index": 0,
+    "success": false,
+    "gasWanted": 60000000,
+    "gasUsed": 7059528,
+    "msgs": [
+     {
+      "kind": "call",
+      "caller": "g1t22q3806k0t2yjjp42uhzf87vt83r7d3ehkctt",
+      "send": "",
+      "maxDeposit": "500000ugnot",
+      "pkgPath": "gno.land/r/nym-warren001/world/v1",
+      "func": "Do",
+      "args": [
+       "reenter"
+      ]
+     }
+    ],
+    "events": [],
+    "error": "warren: refused while a room's code is running",
+    "log": "msg:0,success:false,log:--= Error =--\nData: errors.FmtError{format:\"warren: refused while a room's code is running\", args:[]interface {}(nil)}\nMsg Traces:\n    0  gno/tm2/pkg/errors/errors.go:103 - VM panic: warren: refused while a room's code is running\nStacktrace:\npanic: warren: refused while a room's code is running\nUpdateRoom at gno.land/r/nym-warren001/world/v1/build.gno:199\nhandle at gno.land/r/nym-warren001/checks/v1/checks.gno:140\n(*gno.land/r/nym-warren001/world/v1.turn).callRoom at gno.land/r/nym-warren001/world/v1/world.gno:1519\n(anonymous) at gno.land/r/nym-warren001/world/v1/world.gno:837\n(*gno.land/r/nym-warren001/world/v1.turn).dispatch at gno.land/r/nym-warren001/world/v1/world.gno:1102\nDo at gno.land/r/nym-warren001/world/v1/world.gno:802\n\n\nStack Trace:\n    0  gno/tm2/pkg/errors/errors.go:88\n... 31 more lines elided,events:[]"
+   }
+  }
+ ]
+}
