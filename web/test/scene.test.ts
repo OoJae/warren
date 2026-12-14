@@ -122,33 +122,57 @@ describe("the scene's share of the window (A1)", () => {
   it("never shrinks to 1× on a short laptop, and never starves the terminal on a tall screen", async () => {
     const { deskReserve, sceneHeight } = await import("../src/scene/useCrispFit.ts");
     const { crispFit } = await import("../src/scene/scale.ts");
-    const desk = deskReserve(36, false);
+    const desk = deskReserve(false);
     // 1366×657 and 1280×650 at DPR 1 were 192×128
     expect(crispFit(1000, sceneHeight(657, desk, 128), 1).k).toBe(2);
     expect(crispFit(900, sceneHeight(650, desk, 128), 1).k).toBe(2);
     // 1680×940 at DPR 2 was 768×512 with a 5-line terminal
-    expect(crispFit(1300, sceneHeight(940, desk, 128), 2).height).toBeLessThanOrEqual(470);
+    expect(crispFit(1300, sceneHeight(940, desk, 128, 2), 2).height).toBeLessThanOrEqual(470);
   });
 
-  it("leaves the terminal a room's greeting and more", async () => {
+  it("keeps the 2× floor in CSS px at a fractional device scale", async () => {
+    const { deskReserve, sceneHeight } = await import("../src/scene/useCrispFit.ts");
+    const { crispFit } = await import("../src/scene/scale.ts");
+    const desk = deskReserve(false);
+    // a 1080p laptop at 125% (1536×730 at DPR 1.25) was 307×205, k = 1.6: now 3 device px per art px, k = 2.4
+    const laptop = crispFit(1152, sceneHeight(730, desk, 128, 1.25), 1.25);
+    expect(laptop.k).toBeCloseTo(2.4);
+    expect(laptop.height).toBeCloseTo(307.2);
+    expect(crispFit(1152, sceneHeight(730, desk, 128, 1.5), 1.5).k).toBe(2);
+    for (const dpr of [1, 1.25, 1.5, 1.75, 2, 2.625, 3]) {
+      expect(crispFit(1152, sceneHeight(730, desk, 128, dpr), dpr).k, `DPR ${String(dpr)}`).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  it("leaves the terminal a room's greeting, with one scene size in every room", async () => {
     const { TERM_LINES, deskReserve, sceneHeight } = await import("../src/scene/useCrispFit.ts");
     const { crispFit } = await import("../src/scene/scale.ts");
-    // the terminal's lines beside a scene `scene` px tall in a window `h` tall, with the chrome measured at 1280×800
-    const lines = (h: number, scene: number, exitsH: number, big: boolean): number => (h - (deskReserve(exitsH, big) - Math.ceil(TERM_LINES * (big ? 30.8 : 23.925))) - scene) / (big ? 30.8 : 23.925);
+    const lineH = (big: boolean): number => (big ? 30.8 : 23.925);
+    // the terminal's lines beside a scene `scene` px tall in a window `h` tall, under one or two rows of
+    // doorways (36 or 80 px), with the rest of the chrome as measured at 1280×800
+    const lines = (h: number, scene: number, rows: 1 | 2, big: boolean): number =>
+      (h - (deskReserve(big) - 36 - Math.ceil(TERM_LINES * lineH(big))) - (rows === 1 ? 36 : 80) - scene) / lineH(big);
     // 1280×800 had a 576×384 scene and 6.6 lines for a greeting of 8 to 10: now 2×, with 12
-    expect(crispFit(900, sceneHeight(800, deskReserve(36, false), 128), 1).k).toBe(2);
-    expect(crispFit(900, sceneHeight(800, deskReserve(36, false), 128), 2).k).toBe(2);
-    // 1440×900 and 1920×1080 keep theirs (384 and 512 tall)
-    expect(crispFit(1056, sceneHeight(900, deskReserve(36, false), 128), 2).k).toBe(3);
-    expect(crispFit(1536, sceneHeight(1080, deskReserve(36, true), 128), 1).k).toBe(4);
-    // with one row of doorways (the Commons) and two (the Threshold at 1280 wide)
-    for (const exitsH of [36, 80]) {
-      for (const [w, h, dpr, big] of [[1280, 800, 1, false], [1280, 800, 2, false], [1440, 900, 2, false], [1512, 982, 2, false], [1920, 1080, 1, true], [2560, 1440, 2, true]] as const) {
-        const at = `${String(w)}×${String(h)}@${String(dpr)}, doorways ${String(exitsH)}`;
-        const f = crispFit(w - 320 - 64, sceneHeight(h, deskReserve(exitsH, big), 128), dpr);
-        expect(lines(h, f.height, exitsH, big), at).toBeGreaterThanOrEqual(TERM_LINES);
-        expect(f.k, at).toBeGreaterThanOrEqual(2);
-      }
+    expect(crispFit(896, sceneHeight(800, deskReserve(false), 128), 1).k).toBe(2);
+    expect(crispFit(896, sceneHeight(800, deskReserve(false), 128, 2), 2).k).toBe(2);
+    // 1440×900 and 1920×1080 keep theirs (384 and 512 tall); a 1080p monitor's browser window keeps big type over 3×
+    expect(crispFit(1056, sceneHeight(900, deskReserve(false), 128, 2), 2).k).toBe(3);
+    expect(crispFit(1536, sceneHeight(1080, deskReserve(true), 128), 1).k).toBe(4);
+    expect(crispFit(1536, sceneHeight(960, deskReserve(true), 128), 1).k).toBe(3);
+    for (const [w, h, dpr, big] of [[1280, 800, 1, false], [1280, 800, 2, false], [1440, 900, 2, false], [1512, 982, 2, false], [1680, 1000, 1, true], [1920, 960, 1, true], [1920, 1080, 1, true], [2560, 1440, 2, true]] as const) {
+      const at = `${String(w)}×${String(h)}@${String(dpr)}`;
+      const f = crispFit(w - 320 - 64, sceneHeight(h, deskReserve(big), 128, dpr), dpr);
+      // one row of doorways (the Commons) keeps TERM_LINES; two (the Threshold below about 1500 px wide) under two fewer
+      expect(lines(h, f.height, 1, big), at).toBeGreaterThanOrEqual(TERM_LINES);
+      expect(lines(h, f.height, 2, big), at).toBeGreaterThanOrEqual(TERM_LINES - 2);
+      expect(f.k, at).toBeGreaterThanOrEqual(2);
     }
+  });
+
+  it("sizes the terminal's type with the same media query in the stylesheet", async () => {
+    const { BIG_TYPE } = await import("../src/scene/useCrispFit.ts");
+    const { readFileSync } = await import("node:fs");
+    const tokens = readFileSync(new URL("../src/styles/tokens.css", import.meta.url), "utf8");
+    expect(tokens).toContain(`@media ${BIG_TYPE} {\n  :root {\n    --t-term: 22px;`);
   });
 });
