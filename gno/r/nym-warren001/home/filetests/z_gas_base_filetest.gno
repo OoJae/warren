@@ -2,15 +2,18 @@
 
 // The world of z_render_filetest.gno, without a Render: the baseline of
 // z_gas_render_filetest.gno. gno test -v prints the gas of each filetest,
-// and Render costs the difference: 32,074,210 with gno v1.8.1 (46,792,690
+// and Render costs the difference: 23,020,361 with gno v1.8.1 (37,738,841
 // less 14,718,480). There is no Gas: golden, because the count moves by a
 // unit or so with what other packages the same gno test worker ran first.
 //
 // On a chain Render costs more, as the world's objects are loaded from the
 // store: on a local gnodev v1.8.1 with the Warren launched by
 // tools/launch.sh (the Commons the spawn, nobody in it), a simulated MsgRun
-// whose main prints len(home.Render("")) used 52,638,482 gas more than one
-// that only imports this realm (63,612,741 against 10,974,259).
+// whose main prints len(home.Render("")) used 40,390,913 gas more than one
+// that only imports this realm (51,388,459 against 10,997,546). Where the
+// map does not fit and the spawn's picture is drawn instead, Render reads
+// both: on the world of z_crowd_filetest.gno it cost 69,925,320 under gno
+// test.
 package zhome
 
 import (
