@@ -38,7 +38,7 @@ func main(cur realm) {
 // You paint tile 2,1 blue. Examine the mural to see it.
 
 // Gas:
-// 7095635
+// 7096094
 
 // Storage:
 // gno.land/r/nym-warren001/annex/mural/v1: 0
