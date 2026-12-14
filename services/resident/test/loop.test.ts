@@ -1,13 +1,15 @@
+import Anthropic from "@anthropic-ai/sdk";
 import { WarrenTxError } from "@warren/session-signer";
 import { describe, expect, it } from "vitest";
 
-import type { Brain } from "../src/brain/types.ts";
+import { claudeBrain, type CreateFn } from "../src/brain/claude.ts";
+import { personaOf, type Brain } from "../src/brain/types.ts";
 import { StopError } from "../src/chain/sender.ts";
-import { DEFAULT_MODEL, SCRIPTED_DECLARATION } from "../src/config.ts";
+import { DEFAULT_MODEL, SCRIPTED_DECLARATION, type BrainConfig } from "../src/config.ts";
 import { allowance, zeroCounters } from "../src/limits.ts";
 import { MAX_FAILURES, preflight, runResident, span } from "../src/loop.ts";
 import { HEIGHT, START, fixedBrain, harness, kinds } from "./harness.ts";
-import { MASTER, SESSION_KEY } from "./helpers.ts";
+import { MASTER, SESSION_KEY, message } from "./helpers.ts";
 
 const H = 3_600_000;
 
@@ -438,5 +440,104 @@ describe("the status line", () => {
     );
     expect(span(90)).toBe("1m");
     expect(span(3 * 3600 + 120)).toBe("3h 2m");
+  });
+});
+
+describe("a model brain that cannot answer says nothing, and says why in the log", () => {
+  const config: BrainConfig = { model: DEFAULT_MODEL, effort: "medium", maxTokens: 16_000, fallbacks: false };
+  const h = new Headers();
+  const declared = { kind: "llm", model: DEFAULT_MODEL, operator: "t", session: SESSION_KEY.address, declared: 5 };
+  const greet = (who: string) => message({ text: JSON.stringify({ command: `say ${who}, welcome! Try help.`, travelogue: "" }) });
+
+  function modelRun(create: CreateFn, o: Parameters<typeof harness>[0] = {}) {
+    const s = harness({ ...o, brain: claudeBrain({ create, config, persona: personaOf("wick") }) });
+    s.world.me = { ...s.world.me, resident: declared };
+    return s;
+  }
+
+  it("a server error: silent that turn (no scripted stand-in), logged and journalled; the newcomer is greeted once the model answers", async () => {
+    let n = 0;
+    const s = modelRun(() => (++n <= 2 ? Promise.reject(new Anthropic.InternalServerError(500, undefined, "overloaded", h)) : Promise.resolve(greet("ada"))), { pin: "commons", limits: { replyReserve: 1 } });
+    s.world.arrive("commons", "ada");
+    const r = await runResident(s.deps({ maxRuntimeMs: 10 * 60_000 }));
+    expect(r.reason).toBe("runtime");
+    expect(n).toBe(3);
+    const fails = s.lines.filter((l) => l.startsWith("model failed"));
+    expect(fails).toEqual([
+      "model failed (transient): API error 500; wick says nothing this turn",
+      "model failed (transient): API error 500; wick says nothing this turn",
+    ]);
+    expect(kinds(s.store.entries, "model-failure")).toHaveLength(2);
+    expect(kinds(s.store.entries, "model-failure")[0]).toMatchObject({ failure: "transient", reason: "API error 500", source: DEFAULT_MODEL, triggers: ["newcomer"] });
+    // Nothing at all was sent while the model failed, then exactly the model's own line.
+    expect(s.sender.sent.map((x) => x.command)).toEqual(["say ada, welcome! Try help."]);
+    const failedAt = s.lines.findIndex((l) => l.startsWith("model failed"));
+    const sentAt = s.lines.findIndex((l) => l.startsWith("commons> say"));
+    expect(failedAt).toBeLessThan(sentAt);
+  });
+
+  it("a refusal or an answer off the schema: silent, and that situation is let go, not asked again", async () => {
+    let n = 0;
+    const s = modelRun(() => { n++; return Promise.resolve(message({ stop_reason: "refusal" })); }, { pin: "commons", limits: { replyReserve: 1 } });
+    s.world.say("commons", { name: "ada", text: "where can I go?" });
+    await runResident(s.deps({ maxRuntimeMs: 30 * 60_000 }));
+    expect(n).toBe(1);
+    expect(s.sender.sent).toHaveLength(0);
+    expect(s.lines).toContain("model failed (content): the model declined (no category); wick says nothing this turn");
+  });
+
+  it("a bad key or an unknown model stops the run (exit 14 in the CLI), having said nothing", async () => {
+    const s = modelRun(() => Promise.reject(new Anthropic.AuthenticationError(401, undefined, "bad key", h)));
+    s.world.arrive("commons", "ada");
+    const r = await runResident(s.deps({ maxTicks: 100 }));
+    expect(r).toMatchObject({ reason: "model-unavailable", actions: 0 });
+    expect(r.message).toMatch(/authentication failed/u);
+    expect(s.sender.sent).toHaveLength(0);
+  });
+
+  it("five bad requests in a row stop the run: the request itself is wrong", async () => {
+    let n = 0;
+    const s = modelRun(() => { n++; return Promise.reject(new Anthropic.BadRequestError(400, undefined, "invalid", h)); }, { pin: "commons", limits: { replyReserve: 1 } });
+    const deps = s.deps({ maxRuntimeMs: 6 * H });
+    let k = 0;
+    const r = await runResident({
+      ...deps,
+      sleep: async (ms) => {
+        await deps.sleep(ms);
+        s.world.height++;
+        if (k < 20) s.world.say("commons", { name: `p${String(k++)}`, text: "where can I go?" });
+      },
+    });
+    expect(r.reason).toBe("model-unavailable");
+    expect(n).toBe(5);
+    expect(s.sender.sent).toHaveLength(0);
+  });
+
+  it("a greeting that names no one is still a reply, paid from the share kept for people", async () => {
+    const s = modelRun(() => Promise.resolve(message({ text: JSON.stringify({ command: "say Welcome to the Warren! Try help.", travelogue: "" }) })), { pin: "commons", limits: { replyReserve: 1 } });
+    s.world.arrive("commons", "ada");
+    await runResident(s.deps({ maxRuntimeMs: 10 * 60_000 }));
+    expect(s.sender.sent.map((x) => x.command)).toEqual(["say Welcome to the Warren! Try help."]);
+    expect(kinds(s.store.entries, "act")[0]).toMatchObject({ pool: "reply" });
+    expect(s.store.memory.greeted["ada"]).toBeDefined();
+    expect(s.store.memory.replies["ada"]).toHaveLength(1);
+  });
+
+  it("a walk the model turns down is not offered again until another quiet spell has passed", async () => {
+    let n = 0;
+    const s = modelRun(() => { n++; return Promise.resolve(message({ text: JSON.stringify({ command: "", travelogue: "" }) })); }, { limits: { wanderAfterSec: 600 } });
+    await runResident(s.deps({ maxRuntimeMs: 2 * H }));
+    // startup and the lamp, then a walk offered once every ten minutes at most: not every 15 s poll.
+    expect(n).toBeLessThanOrEqual(2 + 12);
+    expect(s.sender.sent).toHaveLength(0);
+  });
+
+  it("counts every model call, whatever came of it, and shows them in the status line", async () => {
+    let n = 0;
+    const s = modelRun(() => (++n === 1 ? Promise.reject(new Anthropic.InternalServerError(500, undefined, "x", h)) : Promise.resolve(greet("ada"))), { pin: "commons", limits: { replyReserve: 1 } });
+    s.world.arrive("commons", "ada");
+    await runResident(s.deps({ maxRuntimeMs: 10 * 60_000 }));
+    expect(s.store.counters).toMatchObject({ calls: 2, replyCalls: 2, actions: 1 });
+    expect(s.lines.at(-1)).toMatch(/; 2 of 360 model calls today; free now: replies \d+ commands \/ [\d.]+ GNOT \/ \d+ model calls$/u);
   });
 });

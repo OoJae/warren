@@ -5,7 +5,7 @@ import { claudeBrain, decisionOf, errorFailure, requestFor, servedByOther, type 
 import { FENCE_CLOSE, FENCE_OPEN, fencedJson, promptView, systemPrompt, userPrompt } from "../src/brain/prompt.ts";
 import { personaOf } from "../src/brain/types.ts";
 import { DEFAULT_MODEL, brainFromEnv, type BrainConfig } from "../src/config.ts";
-import { observation } from "./helpers.ts";
+import { message, observation } from "./helpers.ts";
 
 const me = personaOf("wick");
 const config: BrainConfig = { model: DEFAULT_MODEL, effort: "medium", maxTokens: 16_000, fallbacks: true };
@@ -109,17 +109,6 @@ describe("the request", () => {
     expect(Array.isArray(sys) && sys[0]?.text).toBe(pinned);
   });
 });
-
-export function message(over: Partial<Message> & { text?: string }): Message {
-  const { text, ...rest } = over;
-  return {
-    id: "msg_1", container: null, context_management: null, diagnostics: null, model: "claude-opus-5-5", role: "assistant",
-    stop_details: null, stop_reason: "end_turn", stop_sequence: null, type: "message",
-    usage: { input_tokens: 2100, output_tokens: 80, cache_read_input_tokens: 1500, cache_creation_input_tokens: 0 },
-    content: text === undefined ? [] : [{ type: "text", text, citations: null }],
-    ...rest,
-  } as unknown as Message;
-}
 
 describe("the Claude brain (mocked SDK): it speaks only as the declared model", () => {
   const obs = observation({ triggers: ["newcomer"], newcomers: ["ada"] });
