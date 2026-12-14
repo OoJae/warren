@@ -28,12 +28,24 @@ import (
 // item names, notes, flags and resident fields against it.
 //
 // What it costs. Every question makes the world build the player's whole
-// record, and most of the gas is that. README.md in this folder has the
-// figures, measured on a local chain by tools/reads/measure.mts: an
-// ordinary record costs a few million gas more a question than a typed
-// read of the world, and a record full of text that the world has to
-// escape costs over 40M, most of it in PlayerJSON. Read once and ask the
-// Record several questions to pay for the record once.
+// record, and most of the gas is that. Measured on a local gnodev v1.8.1
+// by tools/reads/measure.mts, one question asked by a realm in a
+// transaction took, in gas, for 6 players with records of 340 to 1,303 B,
+// and for one with 24 items (6,227 B):
+//
+//	world.PlayerJSON alone   6.15M to 7.74M     11.44M
+//	Joined, Name             6.97M to 8.63M     12.26M to 12.33M
+//	Solves                   7.10M to 8.72M     12.49M
+//	Solved                   7.52M to 9.59M     13.18M
+//	Holds                    7.32M to 9.75M     16.13M to 18.81M
+//	Rooms                    7.64M to 10.23M    13.58M
+//	world.Solved, by path    4.66M to 4.69M     4.68M
+//
+// A record of 22 items named to look like the world's JSON took 41.05M to
+// 52.39M, of which PlayerJSON took 40.24M (world.Solved: 4.69M). Read once
+// and ask the Record several questions to pay for the record once: Solved
+// and Holds on one Read took 7.45M to 10.20M. README.md in this folder
+// has the table.
 
 // Record is a player's record as the world wrote it, read once. Only Read
 // makes one, and only after checking that it is the record of the address
