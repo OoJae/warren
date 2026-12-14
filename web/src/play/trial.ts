@@ -31,8 +31,8 @@ export const TRIAL_GAS = 600_000_000n;
 export const TRIAL_FEE_UGNOT = 1n;
 /** Below this balance the trial is not offered: Join alone locks 0.25 GNOT, a whole quest about 0.8. */
 export const TRIAL_MIN_UGNOT = 1_000_000n;
-/** How long one simulation may take before the trial gives up on it. */
-export const TRIAL_TIMEOUT_MS = 10_000;
+/** How long one request to the node may take before the trial gives up on it (one try, no retry). */
+export const TRIAL_TIMEOUT_MS = 8_000;
 
 export interface TrialExit { readonly dir: string; readonly to: string; readonly slug: string }
 /** What the guest's walking needs of RoomJSON (a Room fits). */
@@ -200,15 +200,21 @@ export function createTrial(d: TrialDeps): Trial {
       first, used, max: TRIAL_MAX_COMMANDS,
     });
 
-    /** A refused simulation whose last message was index `last`. */
-    const refusal = (e: unknown, last: number): TrialAnswer => {
-      if (!(e instanceof WarrenTxError) || e.failedMsg === null || e.failedMsg === 0 || e.failedMsg > last) return fail("down");
-      if (e.failedMsg < last) {
+    /**
+     * A refused simulation. Messages 1 to `replayed` are the earlier commands
+     * (and walks) that replayed last time; `last` is this command's message,
+     * or -1 when the simulation was only the guest's walk.
+     */
+    const refusal = (e: unknown, replayed: number, last: number): TrialAnswer => {
+      // Join (message 0), the ante handler (null), the node, or a reply this trial cannot read
+      if (!(e instanceof WarrenTxError) || e.failedMsg === null || e.failedMsg === 0) return fail("down");
+      if (e.failedMsg <= replayed) {
         // an earlier command no longer replays: the live world moved under the trial
         reset();
         return fail("reset");
       }
-      if (e.code === "world-refusal" || e.code === "room-panic") return fail("refused", { error: e });
+      // only the command's own refusal, in the world's or the room's words, is an answer; the rest (a deposit, gas, funds) is not
+      if (e.failedMsg === last && (e.code === "world-refusal" || e.code === "room-panic")) return fail("refused", { error: e });
       return fail("down");
     };
 
@@ -231,7 +237,7 @@ export function createTrial(d: TrialDeps): Trial {
       try {
         r = await sim([...log, ...walk]);
       } catch (e) {
-        return alive() ? refusal(e, log.length + walk.length) : fail("down");
+        return alive() ? refusal(e, log.length, -1) : fail("down");
       }
       if (!alive()) return fail("down");
       const stood = whereAfter(r.events);
@@ -257,7 +263,7 @@ export function createTrial(d: TrialDeps): Trial {
       r = await sim(commands);
     } catch (e) {
       if (!alive()) return fail("down");
-      const out = refusal(e, commands.length);
+      const out = refusal(e, log.length + walk.length, commands.length);
       if (out.ok || out.why !== "refused") return out;
       // refused: the walk stands (it replayed), the command does not (it aborted the transaction)
       log = [...log, ...walk];
