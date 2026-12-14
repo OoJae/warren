@@ -5,6 +5,7 @@ import { MsgCall } from "@gnolang/gno-js-client";
 import { PubKeySecp256k1, Tx } from "@gnolang/tm2-js-client";
 import { keyFromPrivate, type KeyPair, type Rpc, type SessionInfo, type Simulation, type TxOutcome } from "@warren/session-signer";
 
+import type { Message } from "../src/brain/claude.ts";
 import type { Observation } from "../src/observe.ts";
 
 export const WORLD = "gno.land/r/nym-warren001/world/v1";
@@ -85,7 +86,7 @@ export function playerJson(over: Record<string, unknown> = {}): string {
   return JSON.stringify({
     name: "wick", address: MASTER, room: "gno.land/r/nym-warren001/rooms/commons/v1", slug: "commons",
     inventory: [], solves: 0, trail: ["commons"], lifts: [],
-    resident: { kind: "llm", model: "scripted", operator: "tests", session: SESSION_KEY.address, declared: 5 },
+    resident: { kind: "scripted", model: "none (scripted rules)", operator: "tests", session: SESSION_KEY.address, declared: 5 },
     joined: 5, last: 9, commands: 1, progress: [],
     ...over,
   });
@@ -123,4 +124,16 @@ export function observation(over: Partial<Observation> = {}): Observation {
     triggers: [],
   };
   return { ...base, ...over };
+}
+
+/** A Messages API response as the mocked SDK returns it: a text block with `text`, or no content. */
+export function message(over: Partial<Message> & { text?: string }): Message {
+  const { text, ...rest } = over;
+  return {
+    id: "msg_1", container: null, context_management: null, diagnostics: null, model: "claude-opus-5-5", role: "assistant",
+    stop_details: null, stop_reason: "end_turn", stop_sequence: null, type: "message",
+    usage: { input_tokens: 2100, output_tokens: 80, cache_read_input_tokens: 1500, cache_creation_input_tokens: 0 },
+    content: text === undefined ? [] : [{ type: "text", text, citations: null }],
+    ...rest,
+  } as unknown as Message;
 }

@@ -1,5 +1,5 @@
 // The resident's allowlist. Whatever a brain proposes (a language model or
-// the scripted fallback) passes through validateCommand before anything is
+// the scripted rules) passes through validateCommand before anything is
 // signed: exactly one world command, one of say, emote, look, go (or a bare
 // direction), examine, help, or a verb the current room declared, with
 // length caps. Anything else is dropped, never "fixed up" into something

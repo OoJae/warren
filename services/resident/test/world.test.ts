@@ -37,7 +37,7 @@ describe("parsing the world's reads", () => {
 
   it("reads a player and its resident declaration", () => {
     const p = parsePlayer(playerJson());
-    expect(p).toMatchObject({ name: "wick", address: MASTER, slug: "commons", resident: { kind: "llm", model: "scripted", session: SESSION_KEY.address } });
+    expect(p).toMatchObject({ name: "wick", address: MASTER, slug: "commons", resident: { kind: "scripted", model: "none (scripted rules)", session: SESSION_KEY.address } });
     expect(parsePlayer(playerJson({ resident: null }))?.resident).toBeNull();
     expect(parsePlayer(playerJson({ resident: { session: "not-an-address" } }))?.resident?.session).toBe("");
     expect(parseWorld(JSON.stringify({ path: WORLD, successor: "", rooms: 10, players: 6, height: 180 }))).toMatchObject({ rooms: 10, height: 180 });

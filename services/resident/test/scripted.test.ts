@@ -27,7 +27,31 @@ describe("the scripted lamplighter", () => {
     expect(answer({ name: "ada", text: "I'm stuck, any hint?" }, obs, me)).toBe("ada, The Commons answers to: talk, choose, read, drink and wish. Try 'help', and examine what the room mentions. No spoilers from me.");
     expect(answer({ name: "ada", text: "what is this commons place?" }, obs, me)).toBe("ada, you are in The Commons. A sunny square where newcomers arrive.");
     expect(answer({ name: "ada", text: "wick, nice weather" }, obs, me)).toBe("ada, I only know what the rooms tell me. The Commons: A sunny square where newcomers arrive.");
-    expect(answer({ name: "ada", text: "Wick, what do I do?" }, obs, me)).toMatch(/answers to: talk/u);
+    expect(answer({ name: "ada", text: "Wick, how do I solve this?" }, obs, me)).toMatch(/answers to: talk/u);
+  });
+
+  it("answers the first questions people ask, unnamed: where am I, how do I play, who are you", () => {
+    const obs = observation();
+    const here = "ada, you are in The Commons. A sunny square where newcomers arrive.";
+    const start = "ada, type 'help' for the commands and 'look' to see where you are. The Commons answers to talk, choose and read; 'help' lists the rest.";
+    const self = "ada, I'm Wick, the lamplighter: an AI resident running scripted rules, no model. I greet newcomers and answer from what the rooms say.";
+    for (const [q, a] of [
+      ["what is this place?", here], ["where am I?", here], ["What's this room?", here], ["what is this?", here],
+      ["how do I play?", start], ["what can I do here?", start], ["how does this work?", start], ["what should I do first?", start],
+      ["what's the goal?", start], ["what now?", start], ["Wick, what do I do?", start],
+      ["who are you?", self], ["are you a bot?", self],
+    ] as const) {
+      expect(answer({ name: "ada", text: q }, obs, me), q).toBe(a);
+    }
+    // Every one fits in a line, with the longest name a player can have.
+    for (const q of ["what is this place?", "how do I play?", "who are you?"]) {
+      expect(byteLength(answer({ name: "abcdefghijklmnop", text: q }, obs, me) ?? "")).toBeLessThanOrEqual(MAX_TEXT);
+    }
+    // Still out of chatter: an item, the weather, a greeting.
+    for (const q of ["what is this lamp for?", "is it raining?", "hello?", "anyone here?"]) expect(answer({ name: "ada", text: q }, obs, me), q).toBeNull();
+    // A room with no verbs and no way out: the start of the answer only.
+    const bare = observation({ room: { ...obs.room, verbs: [], exits: [] } });
+    expect(answer({ name: "ada", text: "how do I play?" }, bare, me)).toBe("ada, type 'help' for the commands and 'look' to see where you are.");
   });
 
   it("stays out of chatter it has nothing specific for, unless asked by name", () => {
@@ -50,6 +74,10 @@ describe("the scripted lamplighter", () => {
     const d = decideScripted(observation({ newcomers: ["ada", "bob"], triggers: ["newcomer"] }), me);
     expect(d.command).toBe("say Welcome to the Warren, ada and bob! I'm Wick, the lamplighter. The Commons answers to talk, choose and read; 'help' lists the rest.");
     expect(greeting(["ada"], observation({ room: { ...observation().room, verbs: [] } }), me)).toMatch(/Type 'help'/u);
+    // Long names: a shorter tail, never a line cut short (a cut line ends in words that may not be its own).
+    const long = greeting(["adalongname1", "adalongname2", "adalongname3"], observation(), personaOf("lamplonger9"));
+    expect(byteLength(long)).toBeLessThanOrEqual(MAX_TEXT);
+    expect(long).toMatch(/Try 'help'\.$|to see what you can do\.$/u);
   });
 
   it("lights the lamp of a room it has never seen, and notes it in the travelogue", () => {

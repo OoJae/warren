@@ -1,7 +1,7 @@
 import { WarrenTxError, type GasPrice, type SessionInfo } from "@warren/session-signer";
 import { describe, expect, it } from "vitest";
 
-import { PROBE_MAX, StopError, gasFor, residentSender, stopOf, type Sender } from "../src/chain/sender.ts";
+import { PROBE_MAX, StopError, gasFor, paidFee, residentSender, stopOf, type Sender } from "../src/chain/sender.ts";
 import { MASTER, SESSION_KEY, WORLD, decodeTx, fakeRpc, outcome, session, sim, type DecodedTx } from "./helpers.ts";
 
 const NOW = 1_800_000_000;
@@ -103,6 +103,20 @@ describe("the resident's sender", () => {
     expect(r2.sent).toHaveLength(0);
   });
 
+  it("calls the allowance spent when a command runs out of the gas that is all it can buy", async () => {
+    // 7700 ugnot left: a 7.7M-gas probe; the say needs 11.5M. Nothing is sent; this is the allowance, not a failed command.
+    const outOfGas = (): Promise<never> => Promise.reject(new WarrenTxError({ code: "out-of-gas", message: "out of gas" }));
+    const r = rig({ session: session({ spendUsed: 1_992_300n, spendReset: NOW - 100 }), simulate: outOfGas });
+    const e = await r.sender.act("say hello there").then(() => null, (x: unknown) => x);
+    expect(e).toBeInstanceOf(StopError);
+    expect(e).toMatchObject({ reason: "spend-limit", message: expect.stringContaining("cannot pay for this command: it needs more gas than that buys") as unknown });
+    expect(r.simulated[0]?.gasWanted).toBe(7_700_000n);
+    expect(r.sent).toHaveLength(0);
+    // With the allowance full, out of gas at the largest probe is the command's own trouble: passed on as it is.
+    const r2 = rig({ simulate: outOfGas });
+    await expect(r2.sender.act("say hello there")).rejects.toMatchObject({ code: "out-of-gas" });
+  });
+
   it("a spent allowance resets with its period", async () => {
     const r = rig({ session: session({ spendUsed: 2_000_000n, spendReset: NOW - 90_000, spendPeriod: 86_400 }) });
     const b = await r.sender.budget();
@@ -126,6 +140,18 @@ describe("the resident's sender", () => {
     await expect(r.sender.act("give lamp to ada")).rejects.toBe(refusal);
     expect(r.sent).toHaveLength(0);
     expect(stopOf(refusal)).toBeNull();
+  });
+
+  it("a command that landed and failed in its block paid its fee: the sender says how much", async () => {
+    const failed = new WarrenTxError({ code: "out-of-gas", message: "out of gas", hash: "aGFzaA==", height: 9 });
+    const r = rig({ simulate: () => Promise.resolve(sim(10_000_000n)), broadcast: () => Promise.reject(failed) });
+    const e: unknown = await r.sender.act("look").then(() => null, (x: unknown) => x);
+    expect(e).toBe(failed);
+    expect(paidFee(e)).toBe(12_000n); // 12M gas wanted at 1 ugnot per 1000 gas
+    // Refused before any block: nothing paid.
+    const refusal = new WarrenTxError({ code: "world-refusal", message: "no" });
+    const r2 = rig({ simulate: () => Promise.reject(refusal) });
+    expect(paidFee(await r2.sender.act("look").then(() => null, (x: unknown) => x))).toBe(0n);
   });
 
   it("maps the chain's session errors to a stop", () => {

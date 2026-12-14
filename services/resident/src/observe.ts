@@ -4,6 +4,12 @@
 // has seen, from which it can give directions. The observer also says
 // whether anything calls for a decision at all; most ticks nothing does,
 // and then no brain is asked and nothing is sent.
+//
+// Pinned to one room, the resident is offered only questions and
+// newcomers (no first look, no lamp, no walk), may use only say, emote,
+// look, examine and help (no exits, no room verbs), and learns the rooms
+// around it by free reads instead of by walking, so it can still give
+// directions.
 
 import { roomVerbs, type CommandContext } from "./command.ts";
 import type { RunLimits } from "./config.ts";
@@ -45,10 +51,14 @@ export interface Memory {
   lastActionAt: number;
   /** "slug exit" pairs that turned out to be closed. */
   blocked: string[];
+  /** Player name to when the resident replied to them (ms), within the last hour. */
+  replies: Record<string, number[]>;
+  /** When a brain was last offered a walk (ms): one it turned down is not offered again until another quiet spell has passed. */
+  wanderOfferedAt: number;
 }
 
 export function emptyMemory(): Memory {
-  return { version: 1, greeted: {}, handled: [], history: [], rooms: {}, lastActionAt: 0, blocked: [] };
+  return { version: 1, greeted: {}, handled: [], history: [], rooms: {}, lastActionAt: 0, blocked: [], replies: {}, wanderOfferedAt: 0 };
 }
 
 export interface Event {
@@ -108,6 +118,8 @@ export interface Observation {
   readonly wanderDue: boolean;
   /** The quiet rule: the resident has spoken too often in a row here; say and emote are dropped. */
   readonly quiet: boolean;
+  /** The room the resident is pinned to for this run, if any. */
+  readonly pinned?: string;
   readonly ctx: CommandContext;
   readonly triggers: readonly Trigger[];
 }
@@ -117,6 +129,11 @@ export const STARTUP_FRESH_BLOCKS = 120;
 const MAX_HANDLED = 400;
 const MAX_HISTORY = 10;
 const GREET_AGAIN_MS = 24 * 3600_000;
+const HOUR_MS = 3600_000;
+/** Pinned: the rooms around it read for directions, at most this many, again after this long. */
+const ATLAS_ROOMS = 16;
+const ATLAS_DEPTH = 3;
+const ATLAS_EVERY_MS = 30 * 60_000;
 
 export const keyOf = (slug: string, e: LogEntry): string => `${slug}|${String(e.h)}|${e.kind}|${e.name}|${e.text}`;
 
@@ -140,13 +157,17 @@ export function isQuestion(text: string, myName: string): boolean {
   return names(text, myName) || QUESTION.test(text.trim());
 }
 
-/** How many of the newest log lines in a row are the resident's own (say or emote). */
-export function ownStreak(log: readonly LogEntry[], me: string): number {
+/**
+ * How many of the newest log lines in a row are the resident's own (say or
+ * emote); with `sinceH`, only those said at or after that height (lines
+ * before it were said to someone who was not yet there).
+ */
+export function ownStreak(log: readonly LogEntry[], me: string, sinceH = Number.NEGATIVE_INFINITY): number {
   let n = 0;
   for (let i = log.length - 1; i >= 0; i--) {
     const e = log[i];
     if (!e || e.kind === "echo") continue; // the room's narration of the resident's own commands
-    if (e.name !== me) break;
+    if (e.name !== me || e.h < sinceH) break;
     if (e.kind === "say" || e.kind === "emote") n++;
   }
   return n;
@@ -181,27 +202,78 @@ export interface ObserverDeps {
   readonly limits: RunLimits;
   /** ms */
   readonly now: () => number;
+  /** The slug of the room it stays in, for a pinned resident. */
+  readonly pin?: string;
+}
+
+/** Replies to `name` in the hour before `now`. */
+export function repliesInHour(mem: Memory, name: string, now: number): number {
+  return (mem.replies[name] ?? []).filter((t) => now - t < HOUR_MS).length;
+}
+
+/** Note that the resident replied to these players now; forget replies older than an hour. */
+export function noteReplies(mem: Memory, to: readonly string[], now: number): void {
+  const next: Record<string, number[]> = {};
+  for (const [n, ts] of Object.entries(mem.replies)) {
+    const keep = ts.filter((t) => now - t < HOUR_MS);
+    if (keep.length > 0) next[n] = keep;
+  }
+  for (const n of new Set(to)) next[n] = [...(next[n] ?? []), now];
+  mem.replies = next;
 }
 
 export interface Seen {
   readonly obs: Observation;
   readonly player: PlayerView;
   readonly room: RoomView;
+  /** Players whose questions wait, unhandled, because they have had their replies for this hour. */
+  readonly deferred: readonly string[];
 }
 
 export interface Observer {
   /** Read the world and build an observation at chain height `height`. */
   look(mem: Memory, height: number): Promise<Seen>;
-  /** A brain has been shown `obs` and chose `command` ("" to wait): mark what that dealt with. */
-  consume(mem: Memory, obs: Observation, command: string): void;
+  /**
+   * A brain has been shown `obs` and chose `command` ("" to wait): mark what
+   * that dealt with. `answered` are the people a sent reply was for.
+   */
+  consume(mem: Memory, obs: Observation, command: string, answered?: readonly string[]): void;
   /** Record a command the resident sent and the world's answer. */
   record(mem: Memory, room: string, command: string, reply: string): void;
+}
+
+function atlasNote(room: RoomView): RoomNote {
+  return {
+    slug: room.slug, title: room.title, path: room.path, blurb: room.blurb, exits: room.exits.map((e) => ({ dir: e.dir, slug: e.slug })),
+    verbs: [], firstVisit: "", lastVisit: "", visits: 0, lit: false, notes: [],
+  };
 }
 
 export function observer(d: ObserverDeps): Observer {
   let turn = 0;
   let lastRoom: string | null = null;
   let lastReply = "";
+  // Pinned: the rooms around, read (free) instead of walked.
+  let atlas: Record<string, RoomNote> = {};
+  let atlasAt = Number.NEGATIVE_INFINITY;
+
+  async function readAtlas(from: RoomView): Promise<void> {
+    const out: Record<string, RoomNote> = { [from.slug]: atlasNote(from) };
+    let frontier = from.exits.map((e) => e.slug).filter((x) => x !== "");
+    for (let depth = 0; depth < ATLAS_DEPTH && frontier.length > 0; depth++) {
+      const next: string[] = [];
+      for (const slug of frontier) {
+        if (out[slug] || Object.keys(out).length >= ATLAS_ROOMS) continue;
+        const r = await d.reader.room(slug);
+        if (!r) continue;
+        out[r.slug] = atlasNote(r);
+        next.push(...r.exits.map((e) => e.slug).filter((x) => x !== "" && !out[x]));
+      }
+      frontier = next;
+    }
+    atlas = out;
+    atlasAt = d.now();
+  }
   // Players present who joined long ago: not newcomers; not looked up again this run.
   const veterans = new Set<string>();
   // Whether a name is a player's (for questions put to someone else by name).
@@ -235,8 +307,9 @@ export function observer(d: ObserverDeps): Observer {
     return { firstVisit: old === undefined };
   }
 
-  async function newcomers(mem: Memory, room: RoomView, height: number): Promise<string[]> {
-    const out: string[] = [];
+  /** Players here who joined lately and have not been greeted, with the height they joined at. */
+  async function newcomers(mem: Memory, room: RoomView, height: number): Promise<{ name: string; joined: number }[]> {
+    const out: { name: string; joined: number }[] = [];
     let lookups = 0;
     for (const p of room.here) {
       if (p.agent || p.name === d.name || veterans.has(p.name)) continue;
@@ -244,7 +317,7 @@ export function observer(d: ObserverDeps): Observer {
       if (greeted !== undefined && d.now() - greeted < GREET_AGAIN_MS) continue;
       if (lookups++ >= 6) break;
       const view = await d.reader.player(p.name);
-      if (view && view.joined > 0 && height - view.joined <= d.limits.newcomerBlocks) out.push(p.name);
+      if (view && view.joined > 0 && height - view.joined <= d.limits.newcomerBlocks) out.push({ name: p.name, joined: view.joined });
       else veterans.add(p.name);
     }
     return out;
@@ -260,37 +333,64 @@ export function observer(d: ObserverDeps): Observer {
       const arrived = lastRoom !== room.slug;
       lastRoom = room.slug;
       const { firstVisit } = note(mem, room, arrived);
+      const pinned = d.pin !== undefined;
+      if (pinned && d.now() - atlasAt >= ATLAS_EVERY_MS) {
+        try {
+          await readAtlas(room);
+        } catch {
+          atlasAt = d.now(); // keep the old atlas; try again later
+        }
+      }
+      // What it knows of the rooms: walked (memory) and, pinned, read.
+      const known: Record<string, RoomNote> = pinned ? { ...atlas, ...mem.rooms } : mem.rooms;
+      const overLimit = (who: string): boolean => repliesInHour(mem, who, d.now()) >= d.limits.repliesPerPlayerHour;
 
       const handled = new Set(mem.handled);
       const events: Event[] = [];
       const questions: { name: string; text: string }[] = [];
+      const deferred = new Set<string>();
       for (const e of room.log) {
         if (e.name === d.name || handled.has(keyOf(room.slug, e))) continue;
         if (startup && e.h < height - STARTUP_FRESH_BLOCKS) continue;
-        events.push({ h: e.h, name: e.kind === "echo" ? "" : e.name, kind: e.kind, text: e.text, agent: e.agent });
+        const ev: Event = { h: e.h, name: e.kind === "echo" ? "" : e.name, kind: e.kind, text: e.text, agent: e.agent };
         // Another AI resident is answered only when it names this one: two bots must not chat forever.
         if (e.kind === "say" && (e.agent ? names(e.text, d.name) : isQuestion(e.text, d.name))) {
-          if (!names(e.text, d.name) && (await forSomeoneElse(e.text, room))) continue;
+          if (!names(e.text, d.name) && (await forSomeoneElse(e.text, room))) {
+            events.push(ev);
+            continue;
+          }
+          // One player cannot use up what is kept for everyone: past the hourly limit their
+          // questions wait, unhandled (not shown to a brain), until they are under it again.
+          if (overLimit(e.name)) {
+            deferred.add(e.name);
+            continue;
+          }
           questions.push({ name: e.name, text: e.text });
         }
+        events.push(ev);
       }
-      const fresh = await newcomers(mem, room, height);
+      const fresh = (await newcomers(mem, room, height)).filter((n) => !overLimit(n.name));
       const verbs = roomVerbs(room.verbs, room.handler && room.listed);
       const exits: ExitInfo[] = room.exits.map((e) => ({
-        dir: e.dir, to: e.slug, title: mem.rooms[e.slug]?.title ?? "", visited: mem.rooms[e.slug] !== undefined,
+        dir: e.dir, to: e.slug, title: known[e.slug]?.title ?? "", visited: mem.rooms[e.slug] !== undefined,
         lastVisit: mem.rooms[e.slug]?.lastVisit ?? "", blocked: mem.blocked.includes(`${room.slug} ${e.dir}`),
       }));
       const idleSec = mem.lastActionAt === 0 ? Number.POSITIVE_INFINITY : (d.now() - mem.lastActionAt) / 1000;
-      const wanderDue = idleSec >= d.limits.wanderAfterSec && exits.some((e) => !e.blocked);
+      const sinceOffer = (d.now() - mem.wanderOfferedAt) / 1000;
+      const wanderDue = !pinned && idleSec >= d.limits.wanderAfterSec && sinceOffer >= d.limits.wanderAfterSec && exits.some((e) => !e.blocked);
       const triggers: Trigger[] = [];
-      if (startup) triggers.push("startup");
+      if (startup && !pinned) triggers.push("startup");
       // Under the quiet rule questions and newcomers wait (unhandled) until someone else speaks.
-      const quiet = ownStreak(room.log, d.name) >= d.limits.maxConsecutiveSays;
+      // Arrivals are not in the room's log, so a newcomer who joined after the resident's
+      // last lines has not heard them: for them the streak starts again (each newcomer
+      // lifts it for at most maxConsecutiveSays lines).
+      const heardNothing = fresh.some((n) => ownStreak(room.log, d.name, n.joined) < d.limits.maxConsecutiveSays);
+      const quiet = ownStreak(room.log, d.name) >= d.limits.maxConsecutiveSays && !heardNothing;
       if (questions.length > 0 && !quiet) triggers.push("question");
       if (fresh.length > 0 && !quiet) triggers.push("newcomer");
       // Until its lamp is lit, a room offers a first visit (a brain busy answering keeps it for
       // later; so does the quiet rule, as lighting the lamp is an emote).
-      if (mem.rooms[room.slug]?.lit !== true && !quiet) triggers.push("first-visit");
+      if (!pinned && mem.rooms[room.slug]?.lit !== true && !quiet) triggers.push("first-visit");
       if (wanderDue) triggers.push("wander");
 
       const obs: Observation = {
@@ -304,21 +404,24 @@ export function observer(d: ObserverDeps): Observer {
         firstVisit,
         events,
         questions: questions.slice(-3),
-        newcomers: fresh,
+        newcomers: fresh.map((n) => n.name),
         lastReply,
         history: mem.history.slice(-5),
-        map: Object.values(mem.rooms).slice(-24).map((r) => ({ slug: r.slug, title: r.title, exits: r.exits.map((e) => `${e.dir}->${e.slug}`) })),
-        routes: routesFrom(room.slug, mem.rooms, mem.blocked).slice(0, 12),
+        map: Object.values(known).slice(-24).map((r) => ({ slug: r.slug, title: r.title, exits: r.exits.map((e) => `${e.dir}->${e.slug}`) })),
+        routes: routesFrom(room.slug, known, mem.blocked).slice(0, 12),
         idleSec: Number.isFinite(idleSec) ? Math.round(idleSec) : -1,
         wanderDue,
         quiet,
-        ctx: { exits: exits.filter((e) => !e.blocked).map((e) => e.dir), roomVerbs: verbs },
+        ...(d.pin !== undefined ? { pinned: d.pin } : {}),
+        // Pinned, no exit and no room verb is allowed: it stays, and spends only on people.
+        ctx: pinned ? { exits: [], roomVerbs: [] } : { exits: exits.filter((e) => !e.blocked).map((e) => e.dir), roomVerbs: verbs },
         triggers,
       };
-      return { obs, player, room };
+      return { obs, player, room, deferred: [...deferred] };
     },
 
-    consume(mem, obs, command) {
+    consume(mem, obs, command, answered = []) {
+      if (obs.triggers.includes("wander")) mem.wanderOfferedAt = d.now();
       const room = mem.rooms[obs.room.slug];
       if (!room) return;
       // A question or a newcomer stays pending while the resident is
@@ -326,7 +429,7 @@ export function observer(d: ObserverDeps): Observer {
       // once it waits, walks, or names them, they are dealt with (and never
       // offered to a brain again).
       const spoke = /^(say|emote) /u.exec(command) !== null;
-      const pending = (who: string): boolean => (spoke || obs.quiet) && !names(command, who);
+      const pending = (who: string): boolean => (spoke || obs.quiet) && !names(command, who) && !answered.includes(who);
       const keys = new Set(mem.handled);
       for (const e of obs.events) {
         if (e.kind === "say" && obs.questions.some((q) => q.name === e.name && q.text === e.text) && pending(e.name)) continue;
