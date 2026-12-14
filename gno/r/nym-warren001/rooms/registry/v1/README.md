@@ -77,7 +77,12 @@ and seeded, by `tools/reads/measure.mts`. Storage costs 100 ugnot a byte.
 | `Erase`, a page of three rooms | 4.24M | -2,735 B, refunded |
 | `Solved`, asked by another realm in a transaction | 2.80M to 3.17M | 0 B |
 | Deploying the package, with its registration in the world | 45.43M | 18,823 B |
+| A visitor walks in (`go ledger`), first visit | 10.79M | 310 B, in the world |
+| A visitor types `look` or `sign ledger` in the room | 6.45M to 6.86M | 0 B |
 
+- The visitor's rows were sent one by one with gnokey on the same chain.
+  The Registry's own storage (`vm/qstorage`) stayed at 18,374 B through
+  them: a visitor stores nothing in it.
 - The most a signature stored is a new page, 2,535 B: 253,500 ugnot of
   deposit, about 0.25 GNOT.
 - Deploying it took 1,882,300 ugnot of deposit, paid once by the deployer.
