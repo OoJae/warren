@@ -177,7 +177,7 @@ export function censusMarkdown(c: Census): string {
   const out = [
     "# Declared AI and undeclared players",
     "",
-    `${c.network}, world \`${c.world}\`, block ${String(c.height)}: ${String(c.players)} players. Events and transactions from ${c.source}, blocks ${String(c.from)} to ${String(c.to)}.`,
+    `${c.network}, world \`${c.world}\`, block ${String(c.height)}: ${String(c.players)} player${c.players === 1 ? "" : "s"}. Events and transactions from ${c.source}, blocks ${String(c.from)} to ${String(c.to)}.`,
     "",
     "\"Declared AI\" is a player that called `DeclareResident`: what it said about itself, which nothing on chain checks. \"Undeclared\" is every other player: nothing on chain proves that one is a person, and a bot that never declared itself is counted here. Counts rest on accounts, and one person can hold many.",
     "",
