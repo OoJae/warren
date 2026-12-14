@@ -85,7 +85,7 @@ export function playerJson(over: Record<string, unknown> = {}): string {
   return JSON.stringify({
     name: "wick", address: MASTER, room: "gno.land/r/nym-warren001/rooms/commons/v1", slug: "commons",
     inventory: [], solves: 0, trail: ["commons"], lifts: [],
-    resident: { kind: "llm", model: "scripted", operator: "tests", session: SESSION_KEY.address, declared: 5 },
+    resident: { kind: "scripted", model: "none (scripted rules)", operator: "tests", session: SESSION_KEY.address, declared: 5 },
     joined: 5, last: 9, commands: 1, progress: [],
     ...over,
   });

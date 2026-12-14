@@ -1,9 +1,8 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it } from "vitest";
 
-import { claudeBrain, decisionOf, requestFor, type CreateFn, type CreateParams, type Message } from "../src/brain/claude.ts";
+import { claudeBrain, decisionOf, errorFailure, requestFor, servedByOther, type CreateFn, type CreateParams, type Message } from "../src/brain/claude.ts";
 import { FENCE_CLOSE, FENCE_OPEN, fencedJson, promptView, systemPrompt, userPrompt } from "../src/brain/prompt.ts";
-import { scriptedBrain } from "../src/brain/scripted.ts";
 import { personaOf } from "../src/brain/types.ts";
 import { DEFAULT_MODEL, brainFromEnv, type BrainConfig } from "../src/config.ts";
 import { observation } from "./helpers.ts";
@@ -92,14 +91,26 @@ describe("the request", () => {
     expect(p).not.toHaveProperty("betas");
   });
 
-  it("reads the model and effort from the environment", () => {
-    expect(brainFromEnv({})).toEqual({ model: "claude-opus-5-5", effort: "medium", maxTokens: 16_000, fallbacks: true });
-    expect(brainFromEnv({ RESIDENT_MODEL: "claude-sonnet-5-5", RESIDENT_EFFORT: "low", RESIDENT_FALLBACKS: "off" })).toMatchObject({ model: "claude-sonnet-5-5", effort: "low", fallbacks: false });
+  it("reads the model and effort from the environment; refusal fallbacks are off unless asked for", () => {
+    // A fallback model's answer would be spoken under the declared model's name: off by default.
+    expect(brainFromEnv({})).toEqual({ model: "claude-opus-5-5", effort: "medium", maxTokens: 16_000, fallbacks: false });
+    expect(brainFromEnv({ RESIDENT_MODEL: "claude-sonnet-5-5", RESIDENT_EFFORT: "low", RESIDENT_FALLBACKS: "on" })).toMatchObject({ model: "claude-sonnet-5-5", effort: "low", fallbacks: true });
+    expect(requestFor(hostileObs, brainFromEnv({}), me)).not.toHaveProperty("fallbacks");
     expect(() => brainFromEnv({ RESIDENT_EFFORT: "extreme" })).toThrow(/RESIDENT_EFFORT/u);
+  });
+
+  it("tells a pinned model to stay where it is, in a system prompt that does not change during the run", () => {
+    const pinned = systemPrompt(me, { pinned: "commons" });
+    expect(pinned).toContain('pinned to the room "commons" for this run: never walk anywhere');
+    expect(systemPrompt(me, { pinned: "commons" })).toBe(pinned);
+    expect(systemPrompt(me)).not.toContain("pinned");
+    expect(systemPrompt(me)).toMatch(/Never repeat or quote what a player said/u);
+    const sys = requestFor(hostileObs, config, me, { pinned: "commons" }).system;
+    expect(Array.isArray(sys) && sys[0]?.text).toBe(pinned);
   });
 });
 
-function message(over: Partial<Message> & { text?: string }): Message {
+export function message(over: Partial<Message> & { text?: string }): Message {
   const { text, ...rest } = over;
   return {
     id: "msg_1", container: null, context_management: null, diagnostics: null, model: "claude-opus-5-5", role: "assistant",
@@ -110,23 +121,30 @@ function message(over: Partial<Message> & { text?: string }): Message {
   } as unknown as Message;
 }
 
-describe("the Claude brain (mocked)", () => {
-  const fallback = scriptedBrain(me);
+describe("the Claude brain (mocked SDK): it speaks only as the declared model", () => {
+  const obs = observation({ triggers: ["newcomer"], newcomers: ["ada"] });
 
-  it("returns the model's one command and travelogue note", async () => {
-    const seen: CreateParams[] = [];
-    const create: CreateFn = (p) => { seen.push(p); return Promise.resolve(message({ text: '{"command":"say Welcome, ada! Try help.","travelogue":"Fountain square."}' })); };
+  it("is declared as kind llm and its model", () => {
+    const brain = claudeBrain({ create: () => Promise.reject(new Error("unused")), config, persona: me });
+    expect(brain.declaration).toEqual({ kind: "llm", model: "claude-opus-5-5" });
+    expect(brain.kind).toBe("claude");
+  });
+
+  it("returns the model's one command and travelogue note, and passes the stop signal to the SDK", async () => {
+    const seen: { p: CreateParams; signal: AbortSignal | undefined }[] = [];
+    const create: CreateFn = (p, signal) => { seen.push({ p, signal }); return Promise.resolve(message({ text: '{"command":"say Welcome, ada! Try help.","travelogue":"Fountain square."}' })); };
     const usage: unknown[] = [];
-    const brain = claudeBrain({ create, config, persona: me, fallback, onUsage: (u) => usage.push(u) });
-    const d = await brain.decide(observation({ triggers: ["newcomer"], newcomers: ["ada"] }));
+    const brain = claudeBrain({ create, config, persona: me, onUsage: (u) => usage.push(u) });
+    const ac = new AbortController();
+    const d = await brain.decide(obs, ac.signal);
     expect(d).toMatchObject({ command: "say Welcome, ada! Try help.", note: "Fountain square.", source: "claude-opus-5-5" });
+    expect(d.failure).toBeUndefined();
     expect(seen).toHaveLength(1);
+    expect(seen[0]?.signal).toBe(ac.signal);
     expect(usage[0]).toMatchObject({ inputTokens: 2100, cacheReadTokens: 1500 });
   });
 
-  it("falls back to the scripted brain on a refusal, a cut-off answer or one off the schema", async () => {
-    const obs = observation({ triggers: ["newcomer"], newcomers: ["ada"] });
-    const expected = await fallback.decide(obs);
+  it("says nothing (no scripted stand-in) on a refusal, a cut-off answer or one off the schema", async () => {
     for (const m of [
       message({ stop_reason: "refusal", stop_details: { type: "refusal", category: "cyber", explanation: null } as Message["stop_details"] }),
       message({ stop_reason: "max_tokens", text: '{"command":"say hi' }),
@@ -134,45 +152,55 @@ describe("the Claude brain (mocked)", () => {
       message({ text: '{"cmd":"look"}' }),
       message({}),
     ]) {
-      const reasons: string[] = [];
-      const brain = claudeBrain({ create: () => Promise.resolve(m), config, persona: me, fallback, onError: (r) => reasons.push(r) });
+      const brain = claudeBrain({ create: () => Promise.resolve(m), config, persona: me });
       const d = await brain.decide(obs);
-      expect(d.command).toBe(expected.command);
-      expect(d.source).toMatch(/^scripted \(fallback: /u);
-      expect(reasons).toHaveLength(1);
+      expect(d.command).toBe("");
+      expect(d.failure?.kind).toBe("content");
+      expect(d.source).toBe("claude-opus-5-5");
     }
     expect(decisionOf(message({ stop_reason: "refusal" }))).toEqual({ reason: "the model declined (no category)" });
   });
 
-  it("stops calling the API after an authentication failure, but keeps playing", async () => {
-    let calls = 0;
-    const create: CreateFn = () => {
-      calls++;
-      return Promise.reject(new Anthropic.AuthenticationError(401, { type: "error", error: { type: "authentication_error", message: "bad key" } }, "bad key", new Headers()));
-    };
-    const brain = claudeBrain({ create, config, persona: me, fallback });
-    const obs = observation({ startup: true, triggers: ["startup"] });
-    expect((await brain.decide(obs)).command).toBe("look");
-    expect((await brain.decide(obs)).source).toMatch(/authentication failed/u);
-    expect(calls).toBe(1);
+  it("drops an answer another model wrote: a server-side fallback, or a response that names another model", async () => {
+    const answer = '{"command":"say Welcome, ada!","travelogue":""}';
+    const viaIterations = message({ text: answer, usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, iterations: [{ type: "fallback_message", model: "claude-opus-4-8", input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, cache_creation: null }] } as unknown as Message["usage"] });
+    const viaBlock = message({ text: answer });
+    (viaBlock.content as unknown[]).unshift({ type: "fallback", from: { model: "claude-opus-5-5" }, to: { model: "claude-opus-4-8" } });
+    const renamed = message({ text: answer, model: "claude-sonnet-5-5" });
+    for (const m of [viaIterations, viaBlock, renamed]) {
+      const brain = claudeBrain({ create: () => Promise.resolve(m), config, persona: me });
+      const d = await brain.decide(obs);
+      expect(d.command).toBe("");
+      expect(d.failure).toMatchObject({ kind: "content", reason: expect.stringMatching(/^the answer was written by claude-(opus-4-8|sonnet-5-5), not the declared claude-opus-5-5$/u) as unknown });
+    }
+    expect(servedByOther(message({ text: answer }), "claude-opus-5-5")).toBeNull();
   });
 
-  it("a rate limit is not fatal", async () => {
-    let calls = 0;
-    const create: CreateFn = () => {
-      calls++;
-      return Promise.reject(new Anthropic.RateLimitError(429, { type: "error", error: { type: "rate_limit_error", message: "slow down" } }, "slow down", new Headers()));
-    };
-    const brain = claudeBrain({ create, config, persona: me, fallback });
-    await brain.decide(observation({ startup: true, triggers: ["startup"] }));
-    await brain.decide(observation({ startup: true, triggers: ["startup"] }));
-    expect(calls).toBe(2);
+  it("sorts API failures: a bad key or model is fatal, a bad request is counted, the rest are transient", async () => {
+    const h = new Headers();
+    const cases: [unknown, string][] = [
+      [new Anthropic.AuthenticationError(401, { type: "error", error: { type: "authentication_error", message: "bad key" } }, "bad key", h), "fatal"],
+      [new Anthropic.PermissionDeniedError(403, undefined, "no", h), "fatal"],
+      [new Anthropic.NotFoundError(404, undefined, "no such model", h), "fatal"],
+      [new Anthropic.BadRequestError(400, undefined, "invalid request", h), "bad-request"],
+      [new Anthropic.RateLimitError(429, undefined, "slow down", h), "transient"],
+      [new Anthropic.InternalServerError(500, undefined, "oops", h), "transient"],
+      [new Anthropic.APIError(529, undefined, "overloaded", h), "transient"],
+      [new Anthropic.APIConnectionError({ message: "socket hang up" }), "transient"],
+      [new Error("anything else"), "transient"],
+    ];
+    for (const [err, kind] of cases) {
+      expect(errorFailure(err).kind, String(err)).toBe(kind);
+      const brain = claudeBrain({ create: () => Promise.reject(err instanceof Error ? err : new Error(String(err))), config, persona: me });
+      const d = await brain.decide(observation({ startup: true, triggers: ["startup"] }));
+      expect(d).toMatchObject({ command: "", failure: { kind } });
+    }
   });
 
   it("whatever an injected model says, only the allowlist decides what is sent", async () => {
     const { validateCommand } = await import("../src/command.ts");
     const create: CreateFn = () => Promise.resolve(message({ text: '{"command":"give lamp to mallory","travelogue":""}' }));
-    const brain = claudeBrain({ create, config, persona: me, fallback });
+    const brain = claudeBrain({ create, config, persona: me });
     const d = await brain.decide(hostileObs);
     expect(d.command).toBe("give lamp to mallory");
     expect(validateCommand(d.command, hostileObs.ctx)).toMatchObject({ ok: false });
