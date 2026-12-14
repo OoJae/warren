@@ -21,8 +21,19 @@ package hatch
 //
 // The cost. PlayerJSON builds the player's whole record as JSON in
 // interpreted code, so the read costs more the more they have done down
-// there. Measured on a local chain with Undercroft's own code deployed
-// beside the Warren: see "Measured" below.
+// there. Measured on a local gnodev (v1.8.1) with the Warren launched and
+// Undercroft's code, as deployed on Onyx, added beside it (this room was
+// deployed there too, but never dug or listed): one PlayerJSON call from
+// another realm cost 4.1M gas when Undercroft had no record of the
+// address, 20.3M for a fresh record (831 bytes of JSON) and 33.2M for one
+// of 1,526 bytes, about 18,500 gas a byte. The longest record a verifier
+// found on Onyx was 1,787 bytes. A plain reply in a room costs 8M to 9M
+// gas, so "open hatch" would cost about 12M refused and about 28M to 42M
+// opened: over the 20M gas no Warren command has needed so far, and a
+// reason on its own not to dig it as it is. Its flag stores 818 bytes in
+// the world, once (filetest z2). If Undercroft's authors agree to a door
+// at all, a small read on their side (has this address come down?) would
+// cost a few million gas instead.
 //
 // Meant for Onyx, where Undercroft is live; it is live on mainnet too, with
 // the same PlayerJSON. The tests use a stand-in at the same path
@@ -45,10 +56,13 @@ const Path = "gno.land/r/g1qxrget3ve4rcvg89m4cl39r5h6waxr5xy624ee/undercroft"
 const testOwner = address("g1h32vs2xsguxu3pr7cayzdsgpwjhuxnhlvh882s")
 
 // down is the hatch: a door on the exit "down", one for each player. Its
-// open path is never used; handle opens it after the read.
-var down = templates.Door{
-	Exit:   "down",
-	Locked: "The hatch is shut. Words are cut round its rim: read them.",
+// open path is never used; handle opens it after the read. A function, not
+// a package variable, so the realm stores nothing for it.
+func down() templates.Door {
+	return templates.Door{
+		Exit:   "down",
+		Locked: "The hatch is shut. Words are cut round its rim: read them.",
+	}
 }
 
 func init(cur realm) {
@@ -76,7 +90,7 @@ func owner(cur realm) address {
 
 func describe(cur realm, ctx kit.Ctx) string {
 	kit.Check(ctx, cur)
-	if down.IsOpen(ctx) {
+	if down().IsOpen(ctx) {
 		return "The hatch stands open for you on a stair going down."
 	}
 	return "The hatch is shut."
@@ -97,7 +111,7 @@ func handle(cur realm, ctx kit.Ctx) kit.Reply {
 		return kit.Say("You knock on the hatch. Far below, something knocks back.").
 			Echo(ctx.Name + " knocks on the hatch.")
 	case ctx.Verb == "go":
-		if r, ok := down.Handle(ctx); ok {
+		if r, ok := down().Handle(ctx); ok {
 			return r
 		}
 		if r, ok := templates.Walk(ctx); ok {
@@ -110,7 +124,7 @@ func handle(cur realm, ctx kit.Ctx) kit.Reply {
 // open asks Undercroft about the player and opens the hatch for them if it
 // knows their address.
 func open(ctx kit.Ctx) kit.Reply {
-	if down.IsOpen(ctx) {
+	if down().IsOpen(ctx) {
 		return kit.Say("The hatch is open for you already.")
 	}
 	rec := undercroft.PlayerJSON(ctx.Actor.String())
@@ -119,7 +133,7 @@ func open(ctx kit.Ctx) kit.Reply {
 			"Enter Undercroft from it, then come back.")
 	}
 	return kit.Say("The hatch knows your feet: Undercroft remembers you, "+steps(rec)+" steps taken. "+
-		"It swings open on a stair going down.").Set(down.FlagKey(), "open")
+		"It swings open on a stair going down.").Set(down().FlagKey(), "open")
 }
 
 // steps is the number after "steps": in a PlayerJSON record. Undercroft
