@@ -24,6 +24,9 @@ describe("the testnet twin (VITE_WARREN_TWIN_URL)", () => {
     expect(twinHref("/room/commons", MAINNET, TWIN)).toBe("https://twin.example/room/commons");
     expect(twinHref("/", MAINNET, TWIN)).toBe(TWIN);
     expect(twinHref("/room/commons", MAINNET, "https://twin.example/onyx/")).toBe("https://twin.example/onyx/room/commons");
+    expect(twinHref("/map", MAINNET, TWIN)).toBe("https://twin.example/map");
+    // a player there is not this network's, and the same name may be someone else's: the front door
+    expect(twinHref("/player/ada", MAINNET, TWIN)).toBe(TWIN);
     // a route it does not recognise goes to the twin's front door
     expect(twinHref("//evil.example/x", MAINNET, TWIN)).toBe(TWIN);
     expect(twinHref("///evil", MAINNET, TWIN)).toBe(TWIN);

@@ -1234,7 +1234,9 @@ first, as the gold button, and the Adena row reads *Install Adena ↗*, links
 `adena.app` and drops *recommended*). On a network without burners
 (mainnet), a build that names a testnet twin (§3.3) adds *Play free on the
 testnet*, first and gold when there is no Adena to connect (a phone's
-browser). Join: name with live checks (pattern, reserved,
+browser); it says the twin's GNOT come from its faucet, once, past a
+captcha, and links the same room or map there, but a player's page to
+the twin's front door (players there are other people). Join: name with live checks (pattern, reserved,
 taken via `PlayerJSON(name)`), cost from `simulateUnsigned` as one statement
 (on a local chain: *Joining costs 0.0124 GNOT in gas and locks 0.2459 GNOT of deposit for the
 2.5 KB it stores, most of it returned if you leave; on the Onyx testnet the
