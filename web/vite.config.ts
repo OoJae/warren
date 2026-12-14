@@ -83,7 +83,7 @@ function csp(env: Record<string, string>): Plugin {
  */
 function checkEnv(env: Record<string, string>, build: boolean): void {
   if (build && (env["VITE_WARREN_NETWORK"] ?? "") === "") {
-    throw new Error("VITE_WARREN_NETWORK is required for a production build: mainnet, onyx or local (web/README.md, \"Configure the network\")");
+    throw new Error("VITE_WARREN_NETWORK is required for a production build: mainnet, onyx or local, as in `VITE_WARREN_NETWORK=onyx npm run build` (web/README.md, \"Configure the network\")");
   }
   const twin = env["VITE_WARREN_TWIN_URL"] ?? "";
   if (twin !== "" && !/^https?:\/\/[^/@\s]+(?:\/\S*)?$/.test(twin)) {
