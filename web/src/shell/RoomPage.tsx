@@ -1,11 +1,11 @@
 // The main view (docs/design-web.md §5.4): the scene as hero, the room's
 // doorways, the terminal, and the side panel (a bottom tab bar on phones).
 
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "wouter";
 import { network } from "../config/networks.ts";
 import { Scene } from "../scene/SceneView.tsx";
-import { useCrispFit } from "../scene/useCrispFit.ts";
+import { BIG_TYPE, deskReserve, useCrispFit } from "../scene/useCrispFit.ts";
 import { usePlay } from "../session/store.ts";
 import { useFx } from "../live/fx.ts";
 import { useReducedMotion } from "../session/settings.ts";
@@ -128,11 +128,29 @@ function Sparkle(): ReactNode {
   return stamp !== 0 && stamp !== done && !reduce ? <div key={stamp} className="sparkle" aria-hidden="true" /> : null;
 }
 
+/** The height of the doorways under the scene: one row, or two in a room with many. */
+function useExitsHeight(col: RefObject<HTMLElement | null>, slug: string): number {
+  const [h, setH] = useState(36);
+  useLayoutEffect(() => {
+    const el = col.current?.querySelector(".exits");
+    if (!el) return;
+    const measure = (): void => { setH(Math.round(el.getBoundingClientRect().height)); };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => { ro.disconnect(); };
+  }, [col, slug]);
+  return h;
+}
+
 function Stage(props: { room: Room; isSpawn: boolean; directory: readonly RoomSummary[] | null; spawnPath: string | null; mobile: boolean; offline: boolean }): ReactNode {
   const col = useRef<HTMLDivElement>(null);
-  // Leave room for the top bar, padding, frame, plate, doorways and a usable
-  // terminal (docs/design-web.md §5.5); on phones, also the tab bar.
-  const fit = useCrispFit(col, props.mobile ? 52 + 8 + 8 + 20 + 46 + 16 + 230 + 50 : 58 + 32 + 12 + 18 + 20 + 40 + 30 + 200);
+  const exitsH = useExitsHeight(col, props.room.slug);
+  const big = useMedia(BIG_TYPE);
+  // Leave room for the top bar, padding, frame, plate, doorways and a
+  // terminal that holds a room's greeting (docs/design-web.md §5.5); on
+  // phones, also the tab bar.
+  const fit = useCrispFit(col, props.mobile ? 52 + 8 + 8 + 20 + 46 + 16 + 230 + 50 : deskReserve(exitsH, big));
   const visible = props.room.listed || props.isSpawn;
   return (
     <div className="stage" ref={col}>

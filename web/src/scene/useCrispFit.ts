@@ -7,13 +7,38 @@ import { type Fit, crispFit } from "./scale.ts";
 
 /**
  * The height the scene may take in a window `windowH` tall (A1): what the
- * chrome and a usable terminal leave, but never under 45% of the window (a
- * short laptop or a phone on its side would get a 1× scene; the page scrolls
- * instead) and never over half of it (a tall screen would starve the
- * terminal to a few lines).
+ * chrome and a usable terminal leave, but never under 45% of the window or
+ * 2× the art, whichever is less (a short laptop or a phone on its side would
+ * get a 1× scene; the page scrolls instead), and never over half of it (a
+ * tall screen would starve the terminal to a few lines).
  */
 export function sceneHeight(windowH: number, reserveH: number, artH: number): number {
-  return Math.max(Math.min(Math.max(windowH - reserveH, Math.floor(windowH * 0.45)), Math.floor(windowH * 0.5)), artH);
+  const floor = Math.min(Math.floor(windowH * 0.45), artH * 2);
+  return Math.max(Math.min(Math.max(windowH - reserveH, floor), Math.floor(windowH * 0.5)), artH);
+}
+
+/**
+ * Where the terminal's type is 22 px at 1.4 rather than 16.5 px at 1.45
+ * (styles/tokens.css says the same): only a window tall enough to show
+ * TERM_LINES of it under a large scene.
+ */
+export const BIG_TYPE = "(min-width: 1440px) and (min-height: 1000px)";
+
+/**
+ * Lines of text the terminal keeps beside the scene: a room's greeting is
+ * about eight (its title, description, exits, who and what is here, a hint).
+ */
+export const TERM_LINES = 9;
+
+/**
+ * The height a desktop room page needs besides the scene, as measured at
+ * 1280 × 800: the top bar 58, the page's padding 32, the frame 12, the plaque
+ * 48, the stage's two gaps 20, the terminal's border, padding and prompt 52,
+ * the doorways (36 a row; a room with many wraps to two), and TERM_LINES of
+ * terminal text.
+ */
+export function deskReserve(exitsH: number, big: boolean): number {
+  return 58 + 32 + 12 + 48 + 20 + 52 + exitsH + Math.ceil(TERM_LINES * (big ? 22 * 1.4 : 16.5 * 1.45));
 }
 
 export function useCrispFit(ref: RefObject<HTMLElement | null>, reserveH: number | null, maxK = 6, artW = 192, artH = 128): Fit {
