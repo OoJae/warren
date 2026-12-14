@@ -1,0 +1,164 @@
+// A first visitor's minute, on each kind of build: a network where the world
+// is not open yet, a network that needs a wallet (mainnet, with its testnet
+// twin), the Onyx build's note of the code it runs, the Threshold's panel,
+// the terminal's height and the Warden's options as buttons.
+//
+// The dev server reads the local chain whatever the network: ?net=mainnet and
+// ?net=onyx give that network's words and rules (labels, wallet, twin) over
+// local data. playwright.config.ts sets VITE_WARREN_TWIN_URL.
+
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { type Page, expect, test } from "@playwright/test";
+import { GNOKEY } from "./support/chain.ts";
+import { installMockWallet } from "./support/mock-wallet.ts";
+
+const rpcPort = process.env["WARREN_E2E_RPC_PORT"] ?? "29757";
+const rpc = `http://127.0.0.1:${rpcPort}`;
+const TWIN = "https://twin.invalid/";
+
+function player(name: string): { key: string; address: string } {
+  const keys = process.env["WARREN_E2E_KEYS"] ?? "";
+  const all = JSON.parse(readFileSync(join(keys, "players.json"), "utf8")) as { name: string; key: string; address: string }[];
+  const p = all.find((x) => x.name === name);
+  if (!p) throw new Error(`no seeded player ${name}`);
+  return p;
+}
+
+async function type(page: Page, line: string): Promise<void> {
+  const input = page.locator("#command");
+  await input.fill(line);
+  await input.press("Enter");
+}
+
+test("a network without the world: every page says it is not open yet, the same way", async ({ page }) => {
+  // the world realm missing, as on mainnet before the launch (vm/qeval answers InvalidPkgPathError)
+  await page.route(`${rpc}/**`, (route) => route.fulfill({
+    status: 200, contentType: "application/json",
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, result: { response: { ResponseBase: { Error: { "@type": "/vm.InvalidPkgPathError" }, Data: null, Log: "package not found" }, Height: "0" } } }),
+  }));
+  for (const path of ["/", "/room/commons", "/map", "/player/ada"]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { name: "The Warren isn't open on Local dev yet" }), path).toBeVisible();
+    await expect(page.getByText(/Can't reach/), path).toHaveCount(0);
+    await expect(page.getByText("Loading the directory…"), path).toHaveCount(0);
+    // the twin is for a network that needs a wallet; this one does not
+    await expect(page.getByRole("link", { name: "Play on the testnet" }), path).toHaveCount(0);
+  }
+  await page.goto("/room/commons?net=mainnet");
+  await expect(page.getByRole("heading", { name: "The Warren isn't open on gno.land mainnet yet" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Play on the testnet" })).toHaveAttribute("href", TWIN);
+});
+
+test("mainnet: the join hint names a wallet and GNOT, and a visitor without Adena is offered the testnet twin first", async ({ page }) => {
+  await page.goto("/room/commons?net=mainnet");
+  await expect(page.locator(".net")).toContainText("gno.land mainnet");
+  await expect(page.locator(".net-code")).toHaveCount(0);
+  const hint = page.locator(".ln-hint").filter({ hasText: "You're a ghost" });
+  await expect(hint).toContainText("Type play to join (with Adena and GNOT on gno.land mainnet), or play free on the testnet.");
+  await expect(hint).not.toContainText("testnet, free");
+  await expect(hint.getByRole("link", { name: "play free on the testnet" })).toHaveAttribute("href", TWIN);
+
+  // no window.adena here, as in a phone's browser
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Play in the Warren" });
+  const choices = dialog.locator(".choice h3");
+  await expect(choices.first()).toHaveText("Play free on the testnet");
+  await expect(dialog.getByRole("link", { name: "Play on the testnet" })).toHaveAttribute("href", `${TWIN}room/commons`);
+  await expect(dialog.getByRole("link", { name: /Install Adena/ })).toBeVisible();
+  // real GNOT: no throwaway key
+  await expect(dialog.getByRole("button", { name: "Make my key" })).toHaveCount(0);
+});
+
+test("the testnet builds: the join hint says free, and only the Onyx build names the code its world runs", async ({ page }) => {
+  await page.goto("/room/commons");
+  await expect(page.locator(".ln-hint").filter({ hasText: "You're a ghost" })).toContainText("Type play to join (local chain, free).");
+  await expect(page.locator(".net-code")).toHaveCount(0);
+
+  await page.goto("/room/commons?net=onyx");
+  await expect(page.locator(".ln-hint").filter({ hasText: "You're a ghost" })).toContainText("Type play to join (testnet, free).");
+  await expect(page.locator(".net-code")).toHaveText("code 3b45dfc");
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Play in the Warren" }).getByText("Play free on the testnet")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  // and on a phone, where the top bar keeps only the network's short name
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator(".net-short")).toBeVisible();
+  await expect(page.locator(".net-code")).toBeVisible();
+  const bar = await page.locator(".topbar").boundingBox();
+  const code = await page.locator(".net-code").boundingBox();
+  expect(bar && code && code.x + code.width <= bar.x + bar.width).toBe(true);
+});
+
+test("the Threshold, built into the world, has no code check and reads no package files", async ({ page }) => {
+  const qfile: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && r.url().startsWith(rpc) && (r.postData() ?? "").includes('"path":"vm/qfile"')) qfile.push(r.postData() ?? "");
+  });
+  await page.goto("/room/threshold");
+  const panel = page.locator("#room-info");
+  await expect(panel.locator(".room-name")).toHaveText("The Threshold");
+  await expect(panel).toContainText("Built into the world, with no package of its own to check.");
+  await expect(panel).not.toContainText(/Code check/i);
+  await page.waitForLoadState("networkidle");
+  expect(qfile).toEqual([]);
+
+  // a room with a package of its own is still checked
+  await page.goto("/room/library");
+  await expect(page.locator("#room-info .code-check")).toContainText("Code check: nothing found", { timeout: 30_000 });
+  expect(qfile.length).toBeGreaterThan(0);
+});
+
+for (const dpr of [1, 2]) {
+  test(`at 1280×800 (device scale ${String(dpr)}) the terminal holds a room's greeting`, async ({ browser }) => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: dpr });
+    const page = await ctx.newPage();
+    try {
+      for (const slug of ["commons", "threshold"]) {
+        await page.goto(`/room/${slug}`);
+        await expect(page.locator(".ln-hint").filter({ hasText: "You're a ghost" })).toBeVisible();
+        await expect(page.locator(".scene-img").first()).toBeVisible();
+        // the greeting: the room's look (its title down to its last line, before the room's recent
+        // speech) and the ghost's hint fit the terminal together; the speech may scroll
+        const fit = await page.locator(".term-scroll").evaluate((el) => {
+          const lines = [...el.querySelectorAll<HTMLElement>(".term-log > li")];
+          const title = lines.findLastIndex((l) => l.classList.contains("ln-title"));
+          const look = (l: HTMLElement | undefined): boolean => l !== undefined && ["ln-prose", "ln-exits", "ln-items", "ln-people"].some((c) => l.classList.contains(c));
+          let end = title;
+          while (look(lines[end + 1])) end++;
+          const box = (i: number): DOMRect | undefined => lines[i]?.getBoundingClientRect();
+          const hint = lines.at(-1)?.getBoundingClientRect().height ?? 0;
+          return { title, end, need: (box(end)?.bottom ?? 0) - (box(title)?.top ?? 0) + hint, h: el.clientHeight };
+        });
+        expect(fit.title, slug).toBeGreaterThanOrEqual(0);
+        expect(fit.need, `${slug}: lines ${String(fit.title)} to ${String(fit.end)} and the hint in ${String(fit.h)} px`).toBeLessThanOrEqual(fit.h);
+        // and the scene keeps at least twice its art's size (192 × 128)
+        const scene = await page.locator(".scene-img").first().boundingBox();
+        expect(scene?.height ?? 0, slug).toBeGreaterThanOrEqual(256);
+      }
+    } finally {
+      await ctx.close();
+    }
+  });
+}
+
+test("the Warden's options are buttons that choose them", async ({ page }) => {
+  test.setTimeout(120_000);
+  const keys = process.env["WARREN_E2E_KEYS"] ?? "";
+  await installMockWallet(page, { rpc, chainId: "dev", keysHome: keys, gnokey: GNOKEY }, player("fox"));
+  await page.goto("/room/commons");
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await page.getByRole("button", { name: "Play as mock" }).click();
+  await expect(page.locator(".chip")).toContainText("fox");
+  await type(page, "home");
+  await expect(page).toHaveURL(/\/room\/commons$/, { timeout: 30_000 });
+
+  await type(page, "talk to warden");
+  const log = page.getByRole("log");
+  const option = log.getByRole("button", { name: "[2]" }).last();
+  await expect(option).toBeVisible({ timeout: 30_000 });
+  await expect(option.locator("xpath=..")).toContainText("[2] Tell me about the Star Chart.");
+  await option.click();
+  await expect(page.locator(".ln-echo").last()).toContainText("choose 2");
+  await expect(log).toContainText("You: Tell me about the Star Chart.", { timeout: 30_000 });
+});

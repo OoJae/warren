@@ -32,6 +32,8 @@ export default defineConfig({
       VITE_WARREN_NETWORK: "local",
       VITE_RPC_URL: `http://127.0.0.1:${rpcPort}`,
       VITE_GNOWEB_URL: `http://127.0.0.1:${webPort}`,
+      // linked only where play needs a wallet (?net=mainnet): e2e/visitor.spec.ts
+      VITE_WARREN_TWIN_URL: "https://twin.invalid/",
       WARREN_APP_PORT: appPort,
     },
   },
