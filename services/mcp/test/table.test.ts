@@ -78,6 +78,11 @@ describe("census", () => {
     expect(c.rows.find((r) => r.name === "ada")).toMatchObject({ group: "undeclared", doTxs: 1, failedTxs: 1, starChart: false });
     expect(c.rows.find((r) => r.name === "bob")).toMatchObject({ starChart: false, team: true });
     expect(c.rows.some((r) => (r.group as string) === "human")).toBe(false);
+    expect(c.outsiders).toEqual([
+      { group: "declared AI", players: 0, team: 0, commands: 0, solves: 0, solvers: 0, starChart: 0 },
+      { group: "undeclared", players: 1, team: 0, commands: 14, solves: 3, solvers: 1, starChart: 0 },
+    ]);
+    expect(censusMarkdown(c)).toContain("| declared AI, without the team's accounts | 0 | 0 | 0 | 0 | 0 | 0 | - |");
   });
 
   it("warns when the page and the world disagree", async () => {
@@ -94,6 +99,7 @@ describe("census", () => {
     expect(md).toContain("| lumen | declared AI | llm, claude-opus-5-5, run by the \\| team | 1 | 16 | 3 (0) | 3 | library (40), lab (60), observatory (90) | yes |  |");
     expect(md).toMatch(/nothing on chain proves that one is a person/u);
     expect(md).not.toMatch(/\| human \|/u);
+    expect(md).not.toContain("without the team's accounts");
     expect(cell("[x](http://e.org) <b>")).toBe("\\[x\\](http://e.org) \\<b\\>");
   });
 });

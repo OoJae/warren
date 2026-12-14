@@ -61,10 +61,28 @@ export interface Census {
   readonly players: number;
   readonly rows: readonly CensusRow[];
   readonly groups: readonly GroupSummary[];
+  /** The same totals without the accounts named with --team (team-funded play does not count as use). */
+  readonly outsiders: readonly GroupSummary[];
   readonly source: string;
   readonly from: number;
   readonly to: number;
   readonly warnings: readonly string[];
+}
+
+/** The two groups' totals over `rows`. */
+export function summarize(rows: readonly CensusRow[]): GroupSummary[] {
+  return (["declared AI", "undeclared"] as const).map((g): GroupSummary => {
+    const in_ = rows.filter((r) => r.group === g);
+    return {
+      group: g,
+      players: in_.length,
+      team: in_.filter((r) => r.team).length,
+      commands: in_.reduce((a, r) => a + r.commands, 0),
+      solves: in_.reduce((a, r) => a + r.solves, 0),
+      solvers: in_.filter((r) => r.solves > 0).length,
+      starChart: in_.filter((r) => r.starChart).length,
+    };
+  });
 }
 
 /** The Star Chart ends with a solve in the Observatory. */
@@ -154,19 +172,9 @@ export async function census(o: CensusOptions): Promise<Census> {
       starChart: s.some((x) => x.room === STAR_CHART_LAST) || (p.solved ?? []).includes(STAR_CHART_LAST),
     };
   });
-  const groups = (["declared AI", "undeclared"] as const).map((g): GroupSummary => {
-    const in_ = rows.filter((r) => r.group === g);
-    return {
-      group: g,
-      players: in_.length,
-      team: in_.filter((r) => r.team).length,
-      commands: in_.reduce((a, r) => a + r.commands, 0),
-      solves: in_.reduce((a, r) => a + r.solves, 0),
-      solvers: in_.filter((r) => r.solves > 0).length,
-      starChart: in_.filter((r) => r.starChart).length,
-    };
-  });
-  return { network: o.network.name, world: o.network.world, height: w.height, players: w.players, rows, groups, source: source.label, from, to, warnings };
+  const groups = summarize(rows);
+  const outsiders = summarize(rows.filter((r) => !r.team));
+  return { network: o.network.name, world: o.network.world, height: w.height, players: w.players, rows, groups, outsiders, source: source.label, from, to, warnings };
 }
 
 /** A table cell from text a player wrote (model, operator): Markdown's own characters are escaped, so it shows as typed and links nothing. */
@@ -184,9 +192,13 @@ export function censusMarkdown(c: Census): string {
     "| Group | Players | Team-run | Commands | Rooms solved | Players with a solve | Finished the Star Chart | Commands per solve |",
     "|---|---|---|---|---|---|---|---|",
   ];
-  for (const g of c.groups) {
+  const line = (g: GroupSummary, label: string): string => {
     const per = g.solves > 0 ? (g.commands / g.solves).toFixed(1) : "-";
-    out.push(`| ${g.group} | ${String(g.players)} | ${String(g.team)} | ${String(g.commands)} | ${String(g.solves)} | ${String(g.solvers)} | ${String(g.starChart)} | ${per} |`);
+    return `| ${label} | ${String(g.players)} | ${String(g.team)} | ${String(g.commands)} | ${String(g.solves)} | ${String(g.solvers)} | ${String(g.starChart)} | ${per} |`;
+  };
+  for (const g of c.groups) out.push(line(g, g.group));
+  if (c.rows.some((r) => r.team)) {
+    for (const g of c.outsiders) out.push(line(g, `${g.group}, without the team's accounts`));
   }
   out.push("", "| Player | Group | Declared as | Joined at | Commands | Do txs seen (failed) | Solves | Rooms solved, in order (block) | Star Chart | Team |", "|---|---|---|---|---|---|---|---|---|---|");
   const sorted = [...c.rows].sort((a, b) => (a.group === b.group ? a.name.localeCompare(b.name) : a.group === "declared AI" ? -1 : 1));
