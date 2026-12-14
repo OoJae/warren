@@ -97,6 +97,8 @@ export class Lister {
     const tx = await this.o.serial.run(() => this.o.gnokey.call(this.o.adminKey, STEWARDS, "Propose", ["list", r.slug, LIST_REASON], { gas: 40_000_000 }));
     if (!tx.ok) return decide("failed", `Propose(list) failed: ${tx.out.split("\n").filter((l) => l.trim() !== "").slice(0, 3).join(" ").slice(0, 300)}`);
     if (countForOwner) this.perOwner.add(r.owner);
+    // the page and /health read this list; it is read again from the chain only when the room count changes
+    this.rooms = this.rooms.map((x) => (x.path === r.path ? { ...x, listed: true } : x));
     return decide("listed", `at block ${String(tx.height)}`);
   }
 
