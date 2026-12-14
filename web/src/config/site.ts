@@ -44,12 +44,14 @@ export const twinUrl: string | null = parseTwinUrl(import.meta.env.VITE_WARREN_T
 /**
  * The twin's page for an in-app route ("/room/commons" → <twin>/room/commons),
  * or null where it is not offered: only a network that needs a wallet and
- * real GNOT (mainnet) points at a testnet.
+ * real GNOT (mainnet) points at a testnet. A player's page goes to the
+ * twin's front door: players there are not this network's, and the same
+ * name may be someone else's.
  */
 export function twinHref(route: string, net: Network = network, twin: string | null = twinUrl): string | null {
   if (twin === null || net.instantPlay) return null;
   // an app route only ("/room/commons", "/map"): never a path that could name another host
-  const path = /^(?:\/[a-z0-9_-]+)+$/.test(route) ? route.slice(1) : "";
+  const path = /^(?:\/[a-z0-9_-]+)+$/.test(route) && !route.startsWith("/player/") ? route.slice(1) : "";
   return new URL(path, twin).href;
 }
 

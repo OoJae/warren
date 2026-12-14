@@ -58,6 +58,12 @@ export interface CostPreview {
   readonly bytes: number;
   /** true when the figures are design-core §9.7's, not a simulation (no public key yet) */
   readonly estimate: boolean;
+  /**
+   * Set when the account holds too little GNOT for this client to join with
+   * it (the figures are then the estimate's): what it holds, what it needs,
+   * and the part of that its simulation holds back for gas.
+   */
+  readonly short?: { readonly holdsUgnot: bigint; readonly needsUgnot: bigint; readonly probeUgnot: bigint };
 }
 
 /** What a Join (with or without a session grant) answered. */

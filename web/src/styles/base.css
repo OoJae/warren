@@ -113,10 +113,25 @@ b {
   box-shadow: 0 2px 0 var(--ink);
 }
 
+/* No item of the top bar is squeezed past its own text: where the bar is
+   short of room the world's counts give way first, a whole count at a
+   time, then the session chip's mode and name (ellipsis), and on a phone
+   the wordmark's name (the lantern stays), so the network's badge and the
+   Play or Continue button keep their room at every width. A Continue
+   button drops its player's name below 1024 px (further down). */
+.topbar > * {
+  flex-shrink: 0;
+}
+
+/* one line high, like the counts: given less than its width (on a phone),
+   the name wraps to a second line, out of sight */
 .wordmark {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
+  height: 32px;
+  overflow: hidden;
   color: var(--gold);
   text-decoration: none;
 }
@@ -170,15 +185,25 @@ b {
   color: var(--white);
 }
 
+/* one line high: a count that does not fit wraps to a second line, out of sight */
 .counts {
   display: flex;
-  gap: 18px;
+  flex-wrap: wrap;
+  gap: 0 18px;
+  height: 24px;
   margin: 0;
+  overflow: hidden;
   color: var(--lstone);
   font-size: var(--t-micro);
+  line-height: 24px;
   text-transform: uppercase;
   letter-spacing: 1px;
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.counts span {
+  white-space: nowrap;
 }
 
 .counts b {
@@ -374,6 +399,8 @@ b {
   font: inherit;
   cursor: pointer;
   max-width: 520px;
+  min-width: 0;
+  flex: 0 1 auto;
 }
 
 .chip:hover {
@@ -423,6 +450,9 @@ b {
 }
 
 .chip-mode {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: var(--t-micro);
   color: var(--lstone);
   text-transform: uppercase;
@@ -447,6 +477,9 @@ b {
 }
 
 .chip-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--gold);
   text-decoration: none;
   white-space: nowrap;
@@ -455,6 +488,7 @@ b {
 .chip-addr {
   font-size: var(--t-micro);
   color: var(--lstone);
+  white-space: nowrap;
 }
 
 .chip-caret {
@@ -2319,8 +2353,10 @@ b {
   }
 }
 
-/* the Onyx commit under the network's name below 1024 px, so the Play button
-   keeps its room on a tablet (768 px) and a small phone (360 px) */
+/* Below 1024 px the top bar keeps its buttons' room on a tablet (768 px) and
+   a small phone (360 px): the Onyx commit sits under the network's name, a
+   Continue button drops its player's name (its label still says it), and the
+   session chip shows its short form, without the address. */
 @media (max-width: 1023px) {
   .net:has(.net-code) {
     display: inline-grid;
@@ -2333,12 +2369,35 @@ b {
   .net-code {
     grid-column: 1 / -1;
   }
+  .play-as {
+    display: none;
+  }
+  .chip-addr,
+  .chip-long,
+  .chip-caret {
+    display: none;
+  }
+  .chip-short {
+    display: inline;
+  }
+  .chip-mode {
+    flex-shrink: 0;
+  }
+  .chip {
+    gap: 8px;
+    padding: 4px 8px;
+  }
 }
 
 @media (max-width: 767px) {
   .topbar {
     gap: 10px;
     padding: 0 10px;
+  }
+  .wordmark {
+    flex-shrink: 1;
+    min-width: 24px; /* the lantern */
+    gap: 8px; /* so the name stays beside Play on Onyx at 360 px */
   }
   .wordmark-text {
     font-size: var(--t-body);
@@ -2505,25 +2564,6 @@ b {
     flex-direction: column;
     align-items: stretch;
   }
-  .chip-addr,
-  .chip-long,
-  .chip-caret {
-    display: none;
-  }
-  .chip-short {
-    display: inline;
-  }
-  .chip {
-    gap: 8px;
-    padding: 4px 8px;
-    min-width: 0;
-    flex: 0 1 auto;
-  }
-  .chip-name {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
   .dialog-frame {
     padding: 16px 14px 18px;
   }
@@ -2559,13 +2599,6 @@ b {
 /* the app's own yes/no question (ui/ask.tsx): an address is shown whole */
 .ask-facts code {
   overflow-wrap: anywhere;
-}
-
-/* "Continue as <name>" (TopBar): the name gives way on a narrow bar */
-@media (max-width: 767px) {
-  .play-as {
-    display: none;
-  }
 }
 
 /* the Workshop (shell/Workshop.tsx, build/*): steps, template picks, the

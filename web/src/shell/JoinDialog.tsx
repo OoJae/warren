@@ -37,6 +37,16 @@ export function costText(c: CostPreview): string {
   return `Joining costs ${est}${gnot(c.feeUgnot)} GNOT in gas and locks ${est}${gnot(c.depositUgnot)} GNOT of deposit for the ${bytes(c.bytes)} it stores, most of it returned if you leave; on the Onyx testnet the whole Star Chart quest, Join included, took 0.26 GNOT in fees and locked 1.15 GNOT of deposit.${c.estimate ? " (An estimate: this account has not signed anything yet.)" : ""}`;
 }
 
+/**
+ * What the dialog says instead when the account holds too little GNOT to
+ * join (CostPreview.short): what it holds, and what a Join needs on it.
+ */
+export function shortText(c: CostPreview): string | null {
+  const s = c.short;
+  if (s === undefined) return null;
+  return `This account holds ${gnot(s.holdsUgnot)} GNOT, and joining needs about ${gnot(s.needsUgnot)} GNOT on it: about ${gnot(c.depositUgnot)} GNOT of deposit for what a Join stores, most of it returned if you leave, and up to ${gnot(s.probeUgnot)} GNOT of gas while the Join is checked (it burns about ${gnot(c.feeUgnot)}).`;
+}
+
 export function JoinDialog(): ReactNode {
   const open = usePlay((s) => s.dialog === "join");
   const control = usePlay((s) => s.control);
@@ -71,9 +81,12 @@ export function JoinDialog(): ReactNode {
   const check: Check = n === "" ? { s: "idle" }
     : why !== "" ? { s: "bad", why: `A name needs ${why}.` }
       : remote?.key === key ? remote.check : { s: "checking" };
+  const short = check.s === "ok" ? shortText(check.cost) : null;
+  // the name is free and the account can pay for it
+  const ready = check.s === "ok" && short === null;
 
   const submit = (useSession: boolean): void => {
-    if (!control || check.s !== "ok" || busy) return;
+    if (!control || !ready || busy) return;
     setBusy(true);
     setError(null);
     setBroke(false);
@@ -84,7 +97,10 @@ export function JoinDialog(): ReactNode {
 
   const status = check.s === "bad" || check.s === "refused" ? <p className="field-msg field-bad" role="alert">{check.why}</p>
     : check.s === "checking" ? <p className="field-msg muted">Checking with the world…</p>
-      : check.s === "ok" ? <p className="field-msg field-ok">✓ Free to take. {costText(check.cost)}</p>
+      : check.s === "ok" ? (
+        short !== null ? <p className="field-msg field-bad">Free to take, but not with this balance. {short}</p>
+          : <p className="field-msg field-ok">✓ Free to take. {costText(check.cost)}</p>
+      )
         : <p className="field-msg muted">3 to 16 of a–z, 0–9, _ and -, starting with a letter.</p>;
 
   return (
@@ -118,11 +134,11 @@ export function JoinDialog(): ReactNode {
           <p className="grant-text">Your burner key signs the Join and every command after it, silently. Testnet GNOT only.</p>
         )}
         <div className="dialog-actions">
-          <Button variant="gold" type="submit" disabled={check.s !== "ok" || busy}>
+          <Button variant="gold" type="submit" disabled={!ready || busy}>
             {busy ? "Waiting for approval…" : sessions ? "Join and start a play session" : "Join"}
           </Button>
           {sessions ? (
-            <Button variant="ghost" disabled={check.s !== "ok" || busy} onClick={() => { submit(false); }} title="Join only; Adena will ask you to approve every command">
+            <Button variant="ghost" disabled={!ready || busy} onClick={() => { submit(false); }} title="Join only; Adena will ask you to approve every command">
               Join; approve every command
             </Button>
           ) : null}
@@ -130,7 +146,7 @@ export function JoinDialog(): ReactNode {
         {sessions ? <p className="muted small">One approval in Adena joins you and grants the session together.</p> : null}
       </form>
       {error ? <p className="dialog-error" role="alert">{error}</p> : null}
-      {/* an estimate: the chain could not simulate for this account (it has never signed, or holds too little GNOT) */}
+      {/* an estimate: the chain could not simulate for this account (it has never signed, or holds no GNOT or too little) */}
       {broke || (check.s === "ok" && check.cost.estimate) ? <TwinNote /> : null}
     </Dialog>
   );

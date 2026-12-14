@@ -18,8 +18,9 @@ export function TwinChoice(props: { first: boolean }): ReactNode {
       <div className="choice-text">
         <h3>Play free on the testnet</h3>
         <p>
-          The same Warren on the Onyx testnet: a throwaway key made in your browser plays with free testnet GNOT, so you
-          need no wallet. Players and things there are separate from {network.label}&apos;s.
+          The same Warren on the Onyx testnet: a throwaway key made in your browser plays with free testnet GNOT, which
+          you ask the faucet for once (it has a captcha), so you need no wallet. Players and things there are separate
+          from {network.label}&apos;s.
         </p>
       </div>
       <a className={`btn ${props.first ? "btn-gold" : "btn-wood"} btn-m`} href={href}>Play on the testnet</a>
@@ -27,14 +28,14 @@ export function TwinChoice(props: { first: boolean }): ReactNode {
   );
 }
 
-/** Under the Join form, when the account may hold no GNOT. */
+/** Under the Join form, when the account may hold no GNOT, or holds too little. */
 export function TwinNote(): ReactNode {
   const [loc] = useLocation();
   const href = twinHref(loc);
   if (href === null) return null;
   return (
     <p className="field-msg">
-      No GNOT on this account? You can <a href={href}>play free on the testnet</a> instead, without a wallet.
+      Short of GNOT on this account? You can <a href={href}>play free on the testnet</a> instead, without a wallet.
     </p>
   );
 }
