@@ -82,19 +82,19 @@ The world's non-test source grew from 168,660 to 171,031 bytes.
 
 ## What a read costs its caller
 
-Measured on 14 December 2026 on a local gnodev v1.8.1 with the Warren launched and seeded, by `tools/reads/measure.mts`. A realm (`fixtures/readgas/v1`) asks one question in a transaction. Totals include the transaction itself: one that asks nothing costs 0.99M gas. Every call stored 0 B, and every answer agreed with the passport's.
+Measured on 14 December 2026 on a fresh local gnodev v1.8.1 with the Warren launched and seeded, by `tools/reads/measure.mts`; a second run on another fresh chain agreed within 0.03M. A realm (`fixtures/readgas/v1`) asks one question in a transaction. Totals include the transaction itself: one that asks nothing costs 0.99M gas. Every call stored 0 B, and every answer agreed with the passport's.
 
 | Call | 6 players, records of 340 to 1,303 B | 2,120 B, with 5 look-alike flags | 24 items, 6,227 B | 22 hostile items, 5,971 B |
 |---|---|---|---|---|
-| `NameOf` | 4.49M to 4.50M | 4.50M | 4.49M | 4.50M |
-| `SolvesOf` | 4.63M | 4.64M | 4.63M | 4.64M |
-| `Solved(addr, path)`, solved or not | 4.66M to 4.69M | 4.72M to 4.75M | 4.68M | 4.69M |
-| `Solved(addr, slug)` | 6.46M to 6.50M | 6.58M | 6.50M | 6.51M |
-| `Holds(addr, issuer, kind)`, held or not | 4.56M to 4.87M | 4.88M | 6.53M | 6.37M |
+| `NameOf` | 4.49M to 4.50M | 4.50M | 4.50M | 4.50M |
+| `SolvesOf` | 4.63M to 4.64M | 4.63M | 4.64M | 4.63M |
+| `Solved(addr, path)`, solved or not | 4.66M to 4.69M | 4.72M to 4.74M | 4.69M | 4.69M |
+| `Solved(addr, slug)` | 6.46M to 6.50M | 6.57M | 6.51M | 6.51M |
+| `Holds(addr, issuer, kind)`, held or not | 4.56M to 4.87M | 4.87M | 6.54M | 6.37M |
 | For comparison: `RoomOwner("library")`, an older typed read | 7.38M | | | |
-| For comparison: a `passport/v1` question, which parses `PlayerJSON` | 6.97M to 10.23M | 11.86M to 14.67M | 12.26M to 18.81M | 41.05M to 52.39M |
+| For comparison: a `passport/v1` question, which parses `PlayerJSON` | 6.98M to 10.23M | 11.85M to 14.66M | 12.27M to 18.82M | 41.05M to 52.39M |
 
-`Holds` walks the player's inventory, so a full one costs about 1.7M more. A slug costs about 1.8M more than a path, because it loads the slugs tree. As free queries (`vm/qeval`), `Solved` and `Holds` answered in 2 to 7 ms.
+`Holds` walks the player's inventory, so a full one (24 items) costs up to about 2M more. A slug costs about 1.8M more than a path, because it loads the slugs tree. As free queries (`vm/qeval`), `Solved` and `Holds` answered in 2 to 28 ms over the two runs.
 
 Inside a room's handler, on another local chain, a scratch room that is not in this repository (listed by the stewards, dug from the Portal Hall) answered three verbs. One asks nothing (7,730,664 gas). One asks `Solved` and `Holds` for a player who passes (8,089,876, +359,212). One asks them for a player who fails at `Solved` (8,001,525, +270,861). In a first version of `Solved`, which looked a refused path up in the slugs tree too, the same refusal cost +2,188,646 against +384,010 for a pass. That is why `Solved` now skips the slugs tree for anything longer than a slug. In the repository, `z_reads_filetest.gno` asks the reads from a handler ([Tests](#tests)).
 
@@ -119,7 +119,9 @@ That makes 26 worldgas goldens and 2 attack-suite goldens. Filetests do not coun
 - **`passport/v1/passport_test.gno`** checks that the passport and the typed reads give the same answers for players with real, forged and hostile records, an empty issuer included.
 - **`fixtures/stargazers/v1`** gates on `world.Solved` from another realm: a player who finished the Star Chart gets in, one who did not and a stranger do not.
 
-When the reads were added (14 December 2026), these also passed: the whole Gno suite, `gno lint` and `gno fmt -diff`; `npm run build`, `npm test` (session-signer 113, web 201, feed 19, notifier 23, resident 82, warden 16) and `npm run lint`; the whole web e2e suite against a fresh chain launched from the tree (27 passed, and 14 skipped, the screenshot specs, which run only with `WARREN_SHOTS_DIR` set); the session-signer integration tests, 16 of 16, against a gnodev started with this world; and `tools/launch.sh -n local` twice on a fresh chain, 28 transactions and then none. The world was also compiled against what Onyx runs: Onyx's kit (which differs from this tree's), grammar, scene, kittest and mapsvg, fetched with `gno mod download -remote-overrides gno.land=https://rpc.onyx.testnets.gno.land:443`. `gno lint` was clean, and `TestTypedReads` and `TestReads` passed.
+On 14 December 2026, with the reads, `passport/v1` and the Registry in one tree, `tools/ci/gno-test.sh` passed all 85 Gno packages, each in a process of its own.
+
+When the reads were added, the same day, these also passed: the whole Gno suite, `gno lint` and `gno fmt -diff`; `npm run build`, `npm test` (session-signer 113, web 201, feed 19, notifier 23, resident 82, warden 16) and `npm run lint`; the whole web e2e suite against a fresh chain launched from the tree (27 passed, and 14 skipped, the screenshot specs, which run only with `WARREN_SHOTS_DIR` set); the session-signer integration tests, 16 of 16, against a gnodev started with this world; and `tools/launch.sh -n local` twice on a fresh chain, 28 transactions and then none. The world was also compiled against what Onyx runs: Onyx's kit (which differs from this tree's), grammar, scene, kittest and mapsvg, fetched with `gno mod download -remote-overrides gno.land=https://rpc.onyx.testnets.gno.land:443`. `gno lint` was clean, and `TestTypedReads` and `TestReads` passed.
 
 ## Never run on a public chain
 

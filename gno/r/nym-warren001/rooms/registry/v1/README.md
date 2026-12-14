@@ -98,27 +98,31 @@ both before a way into the room is dug.
 
 ## What it costs
 
-Measured on 14 Dec 2026 on a local gnodev v1.8.1, with the Warren launched
-and seeded, by `tools/reads/measure.mts`. Storage costs 100 ugnot a byte.
+Measured on 14 Dec 2026 by `tools/reads/measure.mts`, twice, each time on a
+fresh local gnodev v1.8.1 with the Warren launched and seeded; the ranges
+cover both runs. Storage costs 100 ugnot a byte.
 
 | Call | Gas | Stored |
 |---|---:|---:|
-| `Sign`, a new page | 7.25M to 10.68M | 1,543 B (the ledger's first page); 2,525 to 2,568 B with 1 to 27 pages already on it |
+| `Sign`, a new page | 7.25M to 10.79M | 1,543 B (the ledger's first page); 2,525 to 2,573 B with 1 to 27 pages already on it |
 | `Sign`, one more room on a page | 7.56M to 8.62M | 102 to 108 B |
-| `Sign`, a room already on the page | 6.77M | 0 B |
-| `Sign`, refused: not solved / a slug / a session key | 4.99M to 5.02M / 4.81M / 1.38M | 0 B |
+| `Sign`, a room already on the page | 6.75M to 6.77M | 0 B |
+| `Sign`, refused: not solved / a slug / a session key | 4.99M to 5.02M / 4.80M to 4.81M / 1.38M | 0 B |
 | `Erase`, a page of one room / of three rooms | 5.57M / 4.24M | -2,531 B / -2,735 B, refunded |
 | `Solved`, asked by another realm in a transaction | 2.66M to 3.17M | 0 B |
-| Deploying the package without its tests, with its registration in the world | 37.85M (46.41M with tests, simulated) | 18,680 B |
-| A visitor walks in (`go ledger`), first visit / again | 10.24M / 10.20M | 290 B / 181 B, in the world |
-| A visitor types `look`, `examine ledger`, `sign ledger` or `read ledger` | 6.44M to 6.87M | 0 B |
+| Deploying the package without its tests, with its registration in the world | 37.85M to 37.91M (46.41M to 46.47M with tests, simulated) | 18,680 B |
+| A visitor walks in (`go ledger`), first visit / again | 10.24M to 10.25M / 10.20M to 10.21M | 290 B / 181 B, in the world |
+| A visitor types `look`, `examine ledger`, `sign ledger` or `read ledger` | 6.44M to 6.88M | 0 B |
 
+- The one-room `Erase` was sent by hand with gnokey on the first chain,
+  before the command at the top of this page signed a new page there.
 - The visitor's rows are a fresh player's walk from the Portal Hall. The
   Registry's own storage (`vm/qstorage`) was read before the walk and after
   each command, and stayed at 18,344 B: a visitor stores nothing in it.
-- A new page stored 2,525 to 2,568 B (at most 256,800 ugnot, about 0.26
+- A new page stored 2,525 to 2,573 B (at most 257,300 ugnot, about 0.26
   GNOT) with up to 27 pages already on the ledger; the ledger's first page
-  stored 1,543 B. The bytes grow slowly with the ledger's tree.
+  stored 1,543 B. The bytes grow slowly with the ledger's tree, so this is
+  what was measured, not a bound.
 - `Erase` refunds the bytes it frees, which is about what the page cost but
   depends on the tree's shape at that moment: a page can free a little more
   or less than it stored. Only the page's owner can erase it.

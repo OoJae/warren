@@ -98,24 +98,25 @@ patterns. `index_test.gno` checks the search against `strings.Index` on
 
 ## What it costs
 
-Measured on 14 Dec 2026 on a local gnodev v1.8.1, with the Warren launched
-and seeded, by `tools/reads/measure.mts`. Each row is one transaction in
+Measured on 14 Dec 2026 on a fresh local gnodev v1.8.1, with the Warren
+launched and seeded, by `tools/reads/measure.mts` (a second run on another
+fresh chain agreed within 0.03M). Each row is one transaction in
 which a realm (`fixtures/readgas/v1`) asks one question; a transaction that
 asks nothing costs 0.99M gas. The wanderer played the Star Chart and set
 five flags in the lookalike room, whose values the world has to escape.
 
 | Question | 6 players, records of 340 to 1,303 B | wanderer, 2,120 B | 24 items, 6,227 B | 22 hostile items, 5,971 B |
 |---|---:|---:|---:|---:|
-| `world.PlayerJSON` alone, for comparison | 6.15M to 7.74M | 11.05M | 11.44M | 40.24M |
-| `Joined` | 7.04M to 8.63M | 11.94M | 12.33M | 41.13M |
-| `Name` | 6.97M to 8.55M | 11.86M | 12.26M | 41.05M |
-| `Solves` | 7.10M to 8.72M | 12.04M | 12.49M | 43.58M |
-| `Solved` | 7.52M to 9.59M | 12.92M to 13.50M | 13.18M | 44.14M |
-| `Holds` | 7.32M to 9.75M | 12.79M to 13.08M | 16.13M to 18.81M | 48.74M to 52.39M |
-| `Solved` and `Holds` on one `Read` | 7.45M to 10.20M | 13.56M | 13.11M | 44.07M |
-| `Rooms` | 7.64M to 10.23M | 14.67M | 13.58M | 44.61M |
-| `world.Solved`, by path, for comparison | 4.66M to 4.69M | 4.72M to 4.75M | 4.68M | 4.69M |
-| `world.Holds`, for comparison | 4.56M to 4.87M | 4.88M | 6.53M | 6.37M |
+| `world.PlayerJSON` alone, for comparison | 6.17M to 7.74M | 11.04M | 11.45M | 40.24M |
+| `Joined` | 7.06M to 8.63M | 11.93M | 12.34M | 41.13M |
+| `Name` | 6.98M to 8.55M | 11.85M | 12.27M | 41.05M |
+| `Solves` | 7.12M to 8.72M | 12.03M | 12.50M | 43.58M |
+| `Solved` | 7.54M to 9.59M | 12.91M to 13.49M | 13.19M | 44.14M |
+| `Holds` | 7.33M to 9.75M | 12.78M to 13.07M | 16.14M to 18.82M | 48.74M to 52.39M |
+| `Solved` and `Holds` on one `Read` | 7.47M to 10.20M | 13.55M | 13.12M | 44.07M |
+| `Rooms` | 7.66M to 10.23M | 14.66M | 13.59M | 44.61M |
+| `world.Solved`, by path, for comparison | 4.66M to 4.69M | 4.72M to 4.74M | 4.69M | 4.69M |
+| `world.Holds`, for comparison | 4.56M to 4.87M | 4.87M | 6.54M | 6.37M |
 | `registry.Solved`, for comparison | 2.66M to 3.17M | | | |
 
 - Most of the cost is the world building the record. For an ordinary
@@ -125,13 +126,14 @@ five flags in the lookalike room, whose values the world has to escape.
   escaping it is the world's work, in `PlayerJSON`. The passport adds
   0.89M to 12.15M to that. Read the caller's own record, as the example
   does, so that whoever made a record expensive is the one who pays for it.
-- Each question also works as a free query (`vm/qeval`): 5 to 23 ms on the
-  same machine, against 2 to 7 ms for `world.Solved` and `world.Holds`.
+- Each question also works as a free query (`vm/qeval`): 5 to 107 ms over
+  two runs on a shared machine, against 2 to 28 ms for `world.Solved` and
+  `world.Holds`.
 - The passport finds its patterns with the chain's native matcher
   (`markdown.MatchCharsetN`) instead of a loop over bytes in Gno.
 - Deploying it without its test files, as `tools/deploy.sh -T` sends a
-  package, took 27.69M gas; with them (simulated) 43.28M. It stored 8,352 B
-  (835,200 ugnot of deposit) either way.
+  package, took 28.44M gas; with them (simulated) 44.03M. It stored 8,352 B
+  (835,200 ugnot of deposit).
 
 ## Where it works
 
