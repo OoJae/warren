@@ -39,12 +39,15 @@
 //   - Adena knows mainnet, Onyx and dev at its own built-in endpoints
 //     (resources/chains/chains.json), never at Warren's.
 //
+//   - GetAccount reads the account from the chain, so an account that has
+//     never signed has no public key (only with keyFromChain; by default the
+//     stand-in always shares its key).
+//
 // What it does not copy: the approval window itself (side panel or pop-up),
 // injection at document idle, a second request closing the first with
 // UNEXPECTED_ERROR (here they queue), AddNetwork needing a connected site,
 // the 5 s health check behind NETWORK_TIMEOUT, a session account selected in
-// the wallet, a null public key from GetAccount for an account that never
-// signed, Ledger and air-gap accounts, and the fee tiers (the gas here is
+// the wallet, Ledger and air-gap accounts, and the fee tiers (the gas here is
 // sized as the signer package sizes it, from the wallet's own simulation).
 //
 // It records every call so a test can count approvals and read payloads, and
@@ -132,6 +135,13 @@ export interface AdenaMockOptions {
    */
   readonly knows?: readonly string[];
   readonly key?: KeyPair;
+  /**
+   * GetAccount reports the public key the chain holds for the account, as
+   * Adena does (it reads the account from the chain): none for an account
+   * that has never signed. Default false: this key's own, as for an account
+   * that has signed before.
+   */
+  readonly keyFromChain?: boolean;
 }
 
 type Resp = { code: number; status: "success" | "failure"; type: string; message: string; data: unknown };
@@ -245,11 +255,12 @@ export async function installAdenaMock(page: Page, o: AdenaMockOptions): Promise
 
   const account = async (): Promise<Resp> => {
     const a = await rpc.account(key.address);
+    const pub = o.keyFromChain === true ? (a?.pubKeyB64 ?? null) : toBase64(key.pub);
     return ok("GET_ACCOUNT", "Get Account Information.", {
       status: a ? "ACTIVE" : "IN_ACTIVE",
       address: key.address,
       coins: `${(a?.ugnot ?? 0n).toString()}ugnot`,
-      publicKey: { "@type": "/tm.PubKeySecp256k1", value: toBase64(key.pub) },
+      publicKey: pub !== null ? { "@type": "/tm.PubKeySecp256k1", value: pub } : null,
       accountNumber: a?.accountNumber ?? "0",
       sequence: a?.sequence ?? "0",
       chainId: current,

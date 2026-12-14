@@ -269,6 +269,35 @@ test("an Adena that takes Join and the grant only apart: two approvals, the seco
   expect(adena.contracts).toHaveLength(3);
 });
 
+test("an account that has never signed: an estimate, one approval to join, then a revoke at the page's fallback gas", async ({ page }) => {
+  test.setTimeout(120_000);
+  // Adena reads the account from the chain, so it shares no public key for this one, and the page cannot simulate
+  const adena = await installAdenaMock(page, { rpc, chainId: "dev", keyFromChain: true });
+  await page.goto("/room/threshold");
+  await connect(page, adena);
+  const joinDialog = page.getByRole("dialog", { name: "Join the Warren" });
+  await joinDialog.getByRole("textbox", { name: "Name" }).fill("bracken");
+  await expect(joinDialog.locator(".field-ok")).toContainText("An estimate: this account has not signed anything yet.");
+  await joinDialog.getByRole("button", { name: "Join and start a play session" }).click();
+  await expect(joinDialog).toBeHidden({ timeout: 30_000 });
+  expect(adena.contracts).toHaveLength(1);
+  expect(kinds(adena.contracts.at(0)?.messages ?? [])).toEqual(["Join(bracken)", "/auth.m_create_session"]);
+  simulatedByAdena(adena.contracts.at(0));
+  const chip = page.locator(".chip");
+  await expect(chip).toContainText(/5 GNOT left today/);
+
+  // a revoke on its own: no public key to simulate with, so 2,000,000 gas at the chain's price, which the chain takes
+  await chip.click();
+  const panel = page.getByRole("dialog", { name: "Your session" });
+  await panel.getByRole("button", { name: "Revoke" }).click();
+  await expect(panel.getByTestId("session-state")).toContainText(/No play session/i, { timeout: 30_000 });
+  expect(kinds(adena.contracts.at(1)?.messages ?? [])).toEqual(["/auth.m_revoke_session"]);
+  paidByThePage(adena.contracts.at(1));
+  expect(adena.contracts.at(1)?.gasWanted).toBe(2_000_000);
+  expect(adena.contracts.at(1)?.gasFee).toBe(2_000);
+  expect(await sessionsOnChain(adena.address)).toBe(0);
+});
+
 test("Adena on the chain at its own endpoint: no notice about it; moved to mainnet, it still approves here; Disconnect with the revoke ticked revokes on chain", async ({ page }) => {
   test.setTimeout(120_000);
   // as for every Adena user on Onyx and mainnet: Adena knows the chain, at an endpoint that is not the page's
