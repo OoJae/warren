@@ -1,6 +1,8 @@
 // Play on testnet without a wallet (docs/design-web.md §2.3): a throwaway
 // key made in this browser after the person agrees to what it is, then a
-// guided faucet step while the page watches the balance.
+// guided faucet step while the page watches the balance. On the sandbox the
+// faucet is one button (SandboxFaucet), and the key is the chain's: after a
+// nightly wipe the chain id is new, and so is the key.
 
 import { type ReactNode, useEffect, useState } from "react";
 import { gnot } from "@warren/session-signer/core";
@@ -9,9 +11,11 @@ import { usePlay } from "../session/store.ts";
 import { burnerFunded, createBurner, messageOf, resumeBurner } from "../session/start.ts";
 import { Button } from "../ui/Button.tsx";
 import { Dialog } from "../ui/Dialog.tsx";
+import { SANDBOX_BUILD } from "../sandbox/booted.ts";
+import { SandboxFaucet } from "./SandboxFaucet.tsx";
 
-/** §2.3, verbatim. */
-export const BURNER_TERMS = `We'll make a throwaway key in this browser. It works only on ${network.key === "local" ? "this local test chain" : `the ${network.label}`}, whose GNOT are free and worthless. It is as safe as this browser tab: anything that can run code on this page could use it. Clearing this site's data deletes it, and your player with it (you can save its 24 words first). Never send real funds to it.`;
+/** §2.3, verbatim; on the sandbox, one more sentence: the nightly wipe. */
+export const BURNER_TERMS = `We'll make a throwaway key in this browser. It works only on ${network.key === "local" ? "this local test chain" : `the ${network.label}`}, whose GNOT are free and worthless. It is as safe as this browser tab: anything that can run code on this page could use it. Clearing this site's data deletes it, and your player with it (you can save its 24 words first). Never send real funds to it.${network.key === "sandbox" ? " The sandbox is wiped every night, your player with it; after a wipe this page makes you a new key for the new chain." : ""}`;
 
 const READY = 1_000_000n;
 
@@ -19,14 +23,14 @@ function Funding(props: { address: string; balance: bigint | null }): ReactNode 
   const [copied, setCopied] = useState(false);
   return (
     <div className="fund">
-      <p className="dialog-lede">Your key is ready. It needs a little testnet GNOT to pay for its commands.</p>
+      <p className="dialog-lede">Your key is ready. It needs a little {network.key === "sandbox" ? "sandbox" : "testnet"} GNOT to pay for its commands.</p>
       <div className="fund-addr">
         <code className="addr-full" data-testid="burner-address">{props.address}</code>
         <Button variant="wood" size="s" onClick={() => { void navigator.clipboard.writeText(props.address).then(() => { setCopied(true); }); }}>
           {copied ? "Copied" : "Copy"}
         </Button>
       </div>
-      {network.faucetUrl ? (
+      {SANDBOX_BUILD ? <SandboxFaucet address={props.address} /> : network.faucetUrl ? (
         <ol className="steps">
           <li><a className="btn btn-gold btn-m" href={network.faucetUrl} target="_blank" rel="noopener noreferrer">Get free testnet GNOT ↗</a></li>
           <li>Choose the <b>{network.label}</b> faucet and paste your address.</li>

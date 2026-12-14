@@ -24,6 +24,10 @@ import { DecodeError } from "../world/decode.ts";
 import { NotFound } from "./NotFound.tsx";
 import { NotOpen, notOpen } from "./Home.tsx";
 import { useMedia, useVisualViewportHeight } from "./useMedia.ts";
+import { BANNER_H } from "./SandboxBanner.tsx";
+
+/** The sandbox's banner sits under the top bar: the scene leaves room for it. */
+const BANNER = network.key === "sandbox" ? BANNER_H : 0;
 
 function ExitBar(props: { room: Room; directory: readonly RoomSummary[] | null; spawnPath: string | null }): ReactNode {
   const cmd = useCommands();
@@ -134,7 +138,7 @@ function Stage(props: { room: Room; isSpawn: boolean; directory: readonly RoomSu
   // Leave room for the top bar, padding, frame, plate, doorways and a
   // terminal that holds a room's greeting (docs/design-web.md §5.5); on
   // phones, also the tab bar.
-  const fit = useCrispFit(col, props.mobile ? 52 + 8 + 8 + 20 + 46 + 16 + 230 + 50 : deskReserve(big));
+  const fit = useCrispFit(col, (props.mobile ? 52 + 8 + 8 + 20 + 46 + 16 + 230 + 50 : deskReserve(big)) + BANNER);
   const visible = props.room.listed || props.isSpawn;
   return (
     <div className="stage" ref={col}>
@@ -224,7 +228,7 @@ export function RoomPage(props: { slug: string }): ReactNode {
     if (q.error instanceof DecodeError) return <NotFound title="This room's data didn't make sense to us" detail={q.error.message} />;
     const page = ghostPageUrl(network, slug);
     return (
-      <NotFound title={`Can't reach ${network.label}`} detail="The node did not answer. The rooms live on-chain, so nothing is lost: try again in a moment, or read this room on gnoweb.">
+      <NotFound title={`Can't reach ${network.label}`} detail={`The node did not answer. The rooms live on-chain, so nothing is lost: try again in a moment${page ? ", or read this room on gnoweb" : ""}.`}>
         <button type="button" className="btn btn-wood btn-m" onClick={() => { void q.refetch(); }} disabled={q.isFetching}>{q.isFetching ? "Trying…" : "Try again"}</button>
         {page ? <a className="btn btn-ghost btn-m" href={page} target="_blank" rel="noopener noreferrer">gnoweb ↗</a> : null}
       </NotFound>

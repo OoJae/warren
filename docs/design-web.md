@@ -297,11 +297,11 @@ web/                            # @warren/web: Vite + React app
 ```ts
 // web/src/config/networks.ts
 export interface Network {
-  readonly key: "onyx" | "mainnet" | "local";
-  readonly chainId: string;          // "onyx-1" | "gnoland-1" | "dev"
-  readonly label: string;            // "Onyx testnet" | "gno.land mainnet" | "Local dev"
+  readonly key: "onyx" | "mainnet" | "local" | "sandbox";
+  readonly chainId: string;          // "onyx-1" | "gnoland-1" | "dev" | the sandbox's, from /health
+  readonly label: string;            // "Onyx testnet" | "gno.land mainnet" | "Local dev" | "Warren sandbox"
   readonly rpcUrl: string;           // JSON-RPC over HTTP POST
-  readonly gnowebUrl: string;        // links only: $source, ghost pages, journeys
+  readonly gnowebUrl: string | null; // links only: $source, ghost pages, journeys; null: none shown
   readonly indexerUrl: string | null;
   readonly faucetUrl: string | null; // "https://faucet.gno.land" on Onyx
   readonly worldPath: "gno.land/r/nym-warren001/world/v1";
@@ -326,6 +326,36 @@ build without one. A mainnet build may name a testnet twin
 (`VITE_WARREN_TWIN_URL`, the same client built for Onyx), linked where a
 visitor has no wallet, no GNOT or too little (web/README.md). `tools/launch.sh -n
 mainnet` launches the world there (design-core §15).
+
+**The Warren sandbox** (`tools/sandbox`, added 2026-12-14) is a fourth
+network, picked by the build only (`VITE_WARREN_NETWORK=sandbox`, never
+`?net=`), with its address from `VITE_RPC_URL`, which such a build requires.
+It is a throwaway gnodev run by Warren's team, labelled "Warren sandbox"
+and never a testnet or a Gno.land network: instant play, no indexer, no
+trial, no review board, and **no gnoweb** (`gnowebUrl: null`: every link
+builder in `world/links.ts` returns null, and every page leaves the link
+out). Its chain id changes at every start and nightly wipe, so the build
+holds none: `sandbox/booted.ts`, which `networks.ts` imports, awaits
+`<rpcUrl>/health` at the top level until it answers `up` (other builds drop
+the await at build time), so no module reads `network` before the chain id
+is fixed for the page's life; meanwhile a plain DOM notice ("The sandbox
+cannot be reached" / "is being reset", Try again) stands in for the app. A
+chain id of `gnoland-1` or `onyx-1` is refused. The burner vault entry and
+its hint are keyed by chain id (§2.3), so the page after a wipe offers a new
+key by itself. A banner under the top bar polls `/health` (every minute,
+10 s during a reset; at once on an RPC 503): wiped nightly and when next;
+being reset; or, once another chain is up (a new chain id or a later
+`lastReset`), "The sandbox was reset. Reload to play on the new chain."
+Play offers the burner only (Adena would need a custom network whose chain
+id changes nightly), funded by one button that POSTs its address to
+`<rpcUrl>/faucet` and shows the answer (the countdown uses `Retry-After`
+when the sandbox exposes it to the page). The Workshop puts a room under
+the signer's own address only (the sandbox's proxy refuses any other
+namespace), says that the sandbox's lister lists a room within seconds when
+the code check finds no errors and that nobody reads it, deploys at once
+(no parking), and states the 500M gas cap. `vite.config.ts` puts the
+sandbox's origin in `connect-src` and replaces the no-script gnoweb link
+with a sentence.
 
 ### 3.4 Reads
 

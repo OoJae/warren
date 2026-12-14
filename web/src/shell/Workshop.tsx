@@ -10,7 +10,7 @@ import { DeploySection } from "../build/Deploy.tsx";
 import { Editor, jumpTo } from "../build/Editor.tsx";
 import { SceneSketch } from "../build/SceneSketch.tsx";
 import { Submissions } from "../build/Watch.tsx";
-import { type MemFile, packageFiles, packageName, pathProblem, roomPath, sceneOf, withPackage, withScene } from "../build/files.ts";
+import { type MemFile, ownAddressProblem, packageFiles, packageName, pathProblem, roomPath, sceneOf, withPackage, withScene } from "../build/files.ts";
 import { type Finding, lintRoom } from "../build/lint.ts";
 import { FIRST_TEMPLATE, TEMPLATES, type TemplateId, templateById } from "../build/templates.ts";
 import { network } from "../config/networks.ts";
@@ -21,6 +21,8 @@ import { ask } from "../ui/ask.tsx";
 const PKG_NAME = /^[a-z][a-z0-9_]+$/u;
 /** Stands in for the namespace until a key is connected or one is typed. */
 const STAND_IN = "yourname";
+/** The sandbox takes a room only under its signer's own address (files.ts, ownAddressProblem): no namespace to type. */
+const OWN_ADDRESS_ONLY = network.key === "sandbox";
 
 const SEVERITY: Record<Finding["severity"], string> = { error: "Error", warning: "Warning", note: "Note" };
 
@@ -62,7 +64,7 @@ export function Workshop(): ReactNode {
   const area = useRef<HTMLTextAreaElement>(null);
   const ids = { ns: useId(), name: useId(), version: useId(), path: useId(), lint: useId() };
 
-  const namespace = ns.trim() !== "" ? ns.trim() : master ?? STAND_IN;
+  const namespace = ns.trim() !== "" && !OWN_ADDRESS_ONLY ? ns.trim() : master ?? STAND_IN;
   const path = roomPath(namespace, name.trim(), version);
   const pkg = packageName(path);
   const files = packageFiles(path, source);
@@ -71,7 +73,7 @@ export function Workshop(): ReactNode {
   const lagPath = useDeferredValue(path);
   const lagSource = useDeferredValue(source);
   const report = useMemo(() => lintRoom(packageFiles(lagPath, lagSource), { path: lagPath, signer: master }), [lagPath, lagSource, master]);
-  const problem = pathProblem(path);
+  const problem = pathProblem(path) || (OWN_ADDRESS_ONLY ? ownAddressProblem(path, master) : "");
   const scene = sceneOf(source);
 
   const pick = async (next: TemplateId): Promise<void> => {
@@ -123,10 +125,17 @@ export function Workshop(): ReactNode {
         <div className="ws-path">
           <div className="field">
             <label className="field-label" htmlFor={ids.ns}>Namespace</label>
-            <input
-              id={ids.ns} className="field-input field-small" value={ns} placeholder={master ?? STAND_IN} spellCheck={false} autoComplete="off"
-              onChange={(e) => { setNs(e.target.value); }} aria-describedby={ids.path}
-            />
+            {OWN_ADDRESS_ONLY ? (
+              <input
+                id={ids.ns} className="field-input field-small" value={master ?? ""} placeholder="your address" readOnly spellCheck={false} autoComplete="off"
+                aria-describedby={ids.path}
+              />
+            ) : (
+              <input
+                id={ids.ns} className="field-input field-small" value={ns} placeholder={master ?? STAND_IN} spellCheck={false} autoComplete="off"
+                onChange={(e) => { setNs(e.target.value); }} aria-describedby={ids.path}
+              />
+            )}
           </div>
           <div className="field">
             <label className="field-label" htmlFor={ids.name}>Room name</label>
@@ -142,7 +151,9 @@ export function Workshop(): ReactNode {
         </div>
         <p id={ids.path} className={`field-msg ${problem === "" ? "" : "field-bad"}`}>
           <code>{path}</code>
-          {problem !== "" ? ` ${problem}.` : master === null && ns.trim() === "" ? " Your address is the namespace once you connect a key: it is always yours." : ""}
+          {problem !== "" ? ` ${problem}.`
+            : OWN_ADDRESS_ONLY ? ` On the sandbox a room goes under its signer's own address${master === null ? ", yours once you connect a key" : ""}: the sandbox refuses any other namespace.`
+              : master === null && ns.trim() === "" ? " Your address is the namespace once you connect a key: it is always yours." : ""}
         </p>
       </Step>
 

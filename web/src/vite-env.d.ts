@@ -1,7 +1,8 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
-  readonly VITE_WARREN_NETWORK?: "onyx" | "mainnet" | "local";
+  readonly VITE_WARREN_NETWORK?: "onyx" | "mainnet" | "local" | "sandbox";
+  /** The node's JSON-RPC; required for a sandbox build, whose /health and /faucet sit beside it. */
   readonly VITE_RPC_URL?: string;
   readonly VITE_GNOWEB_URL?: string;
   /** The same client built for Onyx, linked from a build whose network needs a wallet (config/site.ts). */

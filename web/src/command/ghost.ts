@@ -90,6 +90,7 @@ function whoLines(ctx: GhostContext): LineInit[] {
 
 function sourceLines(ctx: GhostContext): LineInit[] {
   const url = sourceUrl(ctx.net, ctx.room.path);
+  if (url === null && ctx.net.gnowebUrl === null) return [sys(`This room is ${ctx.room.path}. ${ctx.net.label} runs no gnoweb, so there is no page of its code to link to.`)];
   if (url === null) return [sys("This room's path is not one Warren can link to.")];
   const tokens: Token[] = [{ text: `This room is ${ctx.room.path} — read its code at ` }, { text: url, act: { href: url } }];
   return [sys(joinText(tokens), tokens)];

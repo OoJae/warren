@@ -9,7 +9,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useId, useState } from "react";
 import { Link } from "wouter";
 import { direction } from "../command/grammar.ts";
-import { WORLD_PATH, network } from "../config/networks.ts";
+import { type Network, WORLD_PATH, network } from "../config/networks.ts";
 import { usePlay } from "../session/store.ts";
 import { cleanTitle } from "../text/sanitize.ts";
 import { Badge } from "../ui/Badge.tsx";
@@ -99,7 +99,8 @@ function Watch(props: { sub: Submission }): ReactNode {
     queryKey: keys.room(sub.path),
     queryFn: () => reads.room(sub.path),
     enabled: live,
-    refetchInterval: (q) => (q.state.data?.listed === true ? false : 15_000),
+    // the sandbox's lister lists a room within seconds: look sooner there
+    refetchInterval: (q) => (q.state.data?.listed === true ? false : network.key === "sandbox" ? 4_000 : 15_000),
   });
   const board = boardUrl(sub.path);
   return (
@@ -126,6 +127,16 @@ function Watch(props: { sub: Submission }): ReactNode {
   );
 }
 
+/** Why a registered room is not listed yet, and what lists it, on this page's network. */
+export function unlistedNote(code: boolean, net: Network = network): string {
+  if (net.key === "sandbox") {
+    return "The sandbox's lister lists a room within seconds if the Workshop's code check finds no errors in its deployed code; nobody reads the code. If the check finds an error, it stays unlisted. A way in can be dug once it is listed: this page offers it then.";
+  }
+  return code
+    ? "Its code runs in visitors' transactions, so it waits unlisted until the stewards have read it and list it. A way in can be dug once it is listed: this page offers it then."
+    : "A room with no code is listed at once; this one is not yet. Check back soon.";
+}
+
 function Registered(props: { room: Room }): ReactNode {
   const { room } = props;
   const code = room.handler || room.describe;
@@ -135,13 +146,7 @@ function Registered(props: { room: Room }): ReactNode {
         The world knows it: <Link href={roomRoute(room.slug)}><bdi>{cleanTitle(room.title)}</bdi></Link>,{" "}
         {room.listed ? "listed." : "unlisted for now."}
       </p>
-      {room.listed ? <Dig room={room} /> : (
-        <p className="note">
-          {code
-            ? "Its code runs in visitors' transactions, so it waits unlisted until the stewards have read it and list it. A way in can be dug once it is listed: this page offers it then."
-            : "A room with no code is listed at once; this one is not yet. Check back soon."}
-        </p>
-      )}
+      {room.listed ? <Dig room={room} /> : <p className="note">{unlistedNote(code)}</p>}
     </div>
   );
 }

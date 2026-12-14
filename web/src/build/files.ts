@@ -71,6 +71,18 @@ export function pathProblem(path: string): string {
   return "";
 }
 
+/**
+ * Why the sandbox would refuse `path` from `signer`, or "": its proxy takes a
+ * deploy only under the signer's own address (gno.land/r/<address>/…), since
+ * it has no name registry to say who owns a name. Nothing to say before a key
+ * is connected (signer null).
+ */
+export function ownAddressProblem(path: string, signer: string | null): string {
+  if (signer === null) return "";
+  const ns = splitRoomPath(path)?.namespace ?? "";
+  return ns === signer ? "" : `on the sandbox a room goes under your own address: gno.land/r/${signer}/…`;
+}
+
 /** gnomod.toml as the Workshop writes it: the module and the current gno version, nothing else. */
 export function modFile(path: string): string {
   return `module = "${path}"\ngno = "0.9"\n`;

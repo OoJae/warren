@@ -185,6 +185,62 @@ b {
   color: var(--white);
 }
 
+/* the Warren sandbox (tools/sandbox): its own colour, never a network's */
+.net-sandbox .net-dot {
+  background: var(--gold);
+  box-shadow: 0 0 0 2px var(--dwood);
+}
+
+/* the sandbox's strip under the top bar: one line, BANNER_H (SandboxBanner.tsx) high */
+.app.has-banner {
+  --banner-h: 28px;
+}
+
+.sandbox-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: var(--banner-h);
+  padding: 0 16px;
+  overflow: hidden;
+  background: var(--ink);
+  border-bottom: 2px solid var(--dwood);
+  color: var(--parch);
+  font-size: var(--t-micro);
+  white-space: nowrap;
+}
+
+.sandbox-tag {
+  flex-shrink: 0;
+  color: var(--gold);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+.sandbox-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sandbox-short {
+  display: none;
+}
+
+.sandbox-resetting,
+.sandbox-down,
+.sandbox-reset {
+  border-bottom-color: var(--ember);
+}
+
+.sandbox-reload.btn {
+  flex-shrink: 0;
+  min-height: 20px;
+  margin-left: auto;
+  padding: 0 10px;
+  line-height: 18px;
+}
+
 /* one line high: a count that does not fit wraps to a second line, out of sight */
 .counts {
   display: flex;
@@ -519,7 +575,7 @@ b {
   gap: var(--gap);
   padding: var(--gap);
   /* One screen: the terminal scrolls inside, the prompt stays in view. */
-  height: calc(100dvh - var(--topbar-h) - 2px);
+  height: calc(100dvh - var(--topbar-h) - var(--banner-h, 0px) - 2px);
   min-height: 560px;
   grid-template-rows: minmax(0, 1fr);
   max-width: 1720px;
@@ -2418,6 +2474,15 @@ b {
   .net {
     margin-right: auto;
   }
+  .sandbox-banner {
+    padding: 0 8px;
+  }
+  .sandbox-long {
+    display: none;
+  }
+  .sandbox-short {
+    display: inline;
+  }
   .settings {
     display: none;
   }
@@ -2428,7 +2493,7 @@ b {
     gap: 8px;
     min-height: 0;
     /* --vvh: the visual viewport, so the prompt rides above the keyboard */
-    height: calc(var(--vvh, 100dvh) - var(--topbar-h) - 2px);
+    height: calc(var(--vvh, 100dvh) - var(--topbar-h) - var(--banner-h, 0px) - 2px);
   }
   .terminal {
     --lh-term: 1.36;

@@ -185,6 +185,24 @@ jobs:
           fi
           echo "$out" | grep -F "VITE_WARREN_NETWORK is required"
 
+      - name: Build the client for the sandbox
+        working-directory: web
+        env:
+          VITE_WARREN_NETWORK: sandbox
+          VITE_RPC_URL: https://sandbox.invalid
+        run: npx vite build --outDir "$RUNNER_TEMP/sandbox" --emptyOutDir
+
+      - name: A sandbox client build without an RPC URL fails
+        working-directory: web
+        env:
+          VITE_WARREN_NETWORK: sandbox
+        run: |
+          if out=$(npx vite build --outDir "$RUNNER_TEMP/no-rpc" --emptyOutDir 2>&1); then
+            echo "vite build succeeded for the sandbox without VITE_RPC_URL"
+            exit 1
+          fi
+          echo "$out" | grep -F "VITE_RPC_URL is required for a sandbox build"
+
       - name: Unit tests
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm test

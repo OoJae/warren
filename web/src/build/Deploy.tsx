@@ -8,7 +8,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useId, useMemo, useState } from "react";
 import { WarrenTxError, gnot } from "@warren/session-signer/core";
-import { network } from "../config/networks.ts";
+import { SANDBOX_MAX_TX_GAS, network, reviewsRooms } from "../config/networks.ts";
 import { messageOf } from "../session/start.ts";
 import { usePlay } from "../session/store.ts";
 import type { DeployCost, PlayControl } from "../session/types.ts";
@@ -42,7 +42,7 @@ async function preflight(path: string, signer: string, namespace: string): Promi
     claSigned(rpc, signer),
     pkgMeta(rpc, path).catch(() => null),
   ]);
-  return { policy, parks: policy === "inert" || (policy === null && network.key !== "local"), mayDeploy, cla, meta };
+  return { policy, parks: policy === "inert" || (policy === null && reviewsRooms(network)), mayDeploy, cla, meta };
 }
 
 /** Why the chain would refuse this deploy before it runs a line of it, or null. */
@@ -142,7 +142,7 @@ export function DeploySection(props: {
   const [error, setError] = useState<Failure | null>(null);
   const [marked, setMarked] = useState<number | null>(null);
   const ids = { cost: useId() };
-  const parks = pre.data?.parks ?? network.key !== "local";
+  const parks = pre.data?.parks ?? reviewsRooms(network);
   const current = costed !== null && costed.sig === sig ? costed : null;
   const nums = deployNumbers(current?.cost ?? null, files, parks);
   const stop = props.blocked ?? (pre.data ? refusal(pre.data, path, namespace) : null);
@@ -170,7 +170,9 @@ export function DeploySection(props: {
         title: "Deploy this room?",
         lines: [
           `Your burner key signs it and becomes the room's owner.${p.mark !== null ? ` One line changes first: // resubmitted ${String(p.mark)}.` : ""}`,
-          parks ? "The network parks it for review; the deposit is taken when it is enabled, up to the cap." : "It goes live at once, and its init registers the room.",
+          parks ? "The network parks it for review; the deposit is taken when it is enabled, up to the cap."
+            : network.key === "sandbox" ? "It goes live at once, and its init registers the room. The sandbox's lister lists it within seconds if the code check finds no errors in it."
+              : "It goes live at once, and its init registers the room.",
         ],
         facts: [["Path", path], ["Fee", `${gnot(current?.cost?.feeUgnot ?? n.fee)} GNOT`], ["Deposit cap", `${amountText(n.cap)} GNOT`]],
         yes: "Deploy",
@@ -213,6 +215,9 @@ export function DeploySection(props: {
         </>
       ) : null}
       <div><dt>Cap</dt><dd>{amountText(nums.cap)} GNOT <span className="muted">the most its storage may take</span></dd></div>
+      {network.key === "sandbox" ? (
+        <div><dt>Gas cap</dt><dd>{SANDBOX_MAX_TX_GAS.toLocaleString("en")} <span className="muted">the most gas the sandbox lets one transaction ask for</span></dd></div>
+      ) : null}
     </dl>
   );
 
@@ -241,7 +246,9 @@ export function DeploySection(props: {
                 <dd>
                   {pre.data.parks
                     ? `${network.label} parks new packages until its approvers enable them.`
-                    : `${network.label} deploys packages at once.`}
+                    : network.key === "sandbox"
+                      ? `The ${network.label} deploys packages at once, under the signer's own address only.`
+                      : `${network.label} deploys packages at once.`}
                   {pre.data.mayDeploy === true ? ` This key may deploy under ${namespace}.` : ""}
                   {pre.data.cla === true ? " Contributor agreement: nothing more to sign." : ""}
                 </dd>
