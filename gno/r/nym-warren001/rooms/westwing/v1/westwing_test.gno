@@ -3,7 +3,9 @@
 // who own one room each (fixtures/nook, fixtures/attic). The east wing's
 // test plays the rules of digging in full; this one plays the west wing's
 // own words. The test is a package of its own (westwing_test), so that it
-// can act as the admin, who digs the Threshold's exits.
+// can act as the admin, who digs the Threshold's exits. The hall is
+// fixtures/hall, a stand-in with the Portal Hall's title and owner (see the
+// east wing's test).
 package westwing_test
 
 import (
@@ -12,8 +14,8 @@ import (
 
 	"gno.land/p/nym-warren001/kittest/v1"
 	_ "gno.land/r/nym-warren001/fixtures/attic/v1"
+	_ "gno.land/r/nym-warren001/fixtures/hall/v1"
 	_ "gno.land/r/nym-warren001/fixtures/nook/v1"
-	_ "gno.land/r/nym-warren001/rooms/portalhall/v1"
 	_ "gno.land/r/nym-warren001/rooms/westwing/v1"
 	world "gno.land/r/nym-warren001/world/v1"
 )
@@ -22,8 +24,8 @@ import (
 const owner = "g1h32vs2xsguxu3pr7cayzdsgpwjhuxnhlvh882s"
 
 const closed = `
-` + owner + `> @dig portalhall north threshold
-` + owner + `> @dig portalhall west westwing east
+` + owner + `> @dig hall north threshold
+` + owner + `> @dig hall west westwing east
 erin> @dig westwing attic attic out
   !you can only dig from a room you own, or from an open room to a room you own
 `
@@ -101,16 +103,16 @@ func play(cur realm, t *testing.T, script string) {
 func TestTranscript(cur realm, t *testing.T) {
 	// The admin owns the Threshold. Under gno test the admin is the empty
 	// address, which a test can act as only before its first SetRealm.
-	world.Dig(cross(cur), "threshold", "south", "portalhall", "")
+	world.Dig(cross(cur), "threshold", "south", "hall", "")
 	play(cur, t, closed)
-	for _, r := range []string{"portalhall", "westwing"} {
+	for _, r := range []string{"hall", "westwing"} {
 		testing.SetRealm(testing.NewUserRealm(kittest.Addr(owner)))
 		world.SetOpen(cross(cur), r, true)
 	}
 	play(cur, t, open)
 	r := world.RoomJSON("westwing")
 	for _, want := range []string{`"owner":"` + owner + `"`, `"open":true`, `"listed":true`, `"handler":true`, `"describe":false`,
-		`"exits":[{"dir":"east","to":"gno.land/r/nym-warren001/rooms/portalhall/v1","slug":"portalhall"},` +
+		`"exits":[{"dir":"east","to":"gno.land/r/nym-warren001/fixtures/hall/v1","slug":"hall"},` +
 			`{"dir":"attic","to":"gno.land/r/nym-warren001/fixtures/attic/v1","slug":"attic"},` +
 			`{"dir":"nook","to":"gno.land/r/nym-warren001/fixtures/nook/v1","slug":"nook"}]`} {
 		if !strings.Contains(r, want) {

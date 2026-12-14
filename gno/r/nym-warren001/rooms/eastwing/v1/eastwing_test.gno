@@ -3,7 +3,9 @@
 // too, and opened to builders. dana and erin are builders who own one
 // room each (fixtures/nook, fixtures/attic). The test is a package of its
 // own (eastwing_test), so that it can act as the admin, who digs the
-// Threshold's exits.
+// Threshold's exits. The hall is fixtures/hall, a stand-in with the Portal
+// Hall's title and owner: importing rooms/portalhall here would deploy it
+// before its own tests do. The hall's portal echoes are its own tests' to play.
 package eastwing_test
 
 import (
@@ -13,13 +15,13 @@ import (
 	"gno.land/p/nym-warren001/kittest/v1"
 	_ "gno.land/r/nym-warren001/fixtures/attic/v1"
 	_ "gno.land/r/nym-warren001/fixtures/bare/v1"
+	_ "gno.land/r/nym-warren001/fixtures/hall/v1"
 	_ "gno.land/r/nym-warren001/fixtures/nook/v1"
 	_ "gno.land/r/nym-warren001/fixtures/study/v1"
 	_ "gno.land/r/nym-warren001/rooms/commons/v1"
 	_ "gno.land/r/nym-warren001/rooms/eastwing/v1"
 	_ "gno.land/r/nym-warren001/rooms/library/v1"
 	_ "gno.land/r/nym-warren001/rooms/observatory/v1"
-	_ "gno.land/r/nym-warren001/rooms/portalhall/v1"
 	_ "gno.land/r/nym-warren001/rooms/tinker/v1"
 	_ "gno.land/r/nym-warren001/rooms/westwing/v1"
 	world "gno.land/r/nym-warren001/world/v1"
@@ -32,10 +34,10 @@ const owner = "g1h32vs2xsguxu3pr7cayzdsgpwjhuxnhlvh882s"
 // The hall's owner digs both wings in, with their ways back. Until the
 // wing is opened, it is its owner's alone.
 const closed = `
-` + owner + `> @dig portalhall north threshold
+` + owner + `> @dig hall north threshold
 ` + owner + `> @dig library up observatory down
-` + owner + `> @dig portalhall east eastwing west
-` + owner + `> @dig portalhall west westwing east
+` + owner + `> @dig hall east eastwing west
+` + owner + `> @dig hall west westwing east
 dana> @dig eastwing nook nook out
   !you can only dig from a room you own, or from an open room to a room you own
 `
@@ -52,7 +54,6 @@ alice> e
   open to the stars like the hall itself
   Exits: west
 bob> look
-  » The east portal flares and hums, and alice steps through it.
 alice> help
   This room: read, enter, touch.
 alice> read signpost
@@ -72,7 +73,7 @@ alice> look
 alice> read
   Below, in chalk: one portal is open in this wing. @exits shows where it leads.
 alice> @exits
-  west → The Portal Hall (portalhall)
+  west → The Portal Hall (hall)
   nook → Dana's Nook (nook)
 
 # Every way of naming a portal goes through it.
@@ -105,7 +106,7 @@ alice> e
 # hall and the other wing each give dana one more.
 dana> @dig eastwing nook2 nook
   !you already have an exit from eastwing; an open room gives each builder one
-dana> @dig portalhall nook nook
+dana> @dig hall nook nook
 dana> @dig westwing nook nook
 erin> @dig eastwing attic attic out
 alice> read signpost
@@ -182,14 +183,14 @@ func TestTranscript(cur realm, t *testing.T) {
 	// address, which a test can act as only before its first SetRealm.
 	// The launch layout (tools/launch.sh), so that the wings land where they
 	// will on the chain.
-	for _, d := range []struct{ dir, to string }{{"north", "commons"}, {"east", "library"}, {"west", "tinker"}, {"south", "portalhall"}} {
+	for _, d := range []struct{ dir, to string }{{"north", "commons"}, {"east", "library"}, {"west", "tinker"}, {"south", "hall"}} {
 		world.Dig(cross(cur), "threshold", d.dir, d.to, "")
 	}
 	play(cur, t, closed)
 	// The wings land beside the hall, in cells the launch layout leaves free.
 	for _, c := range []struct{ slug, at string }{
 		{"commons", `"x":0,"y":-1,"placed":true`}, {"library", `"x":1,"y":0,"placed":true`}, {"tinker", `"x":-1,"y":0,"placed":true`},
-		{"observatory", `"x":1,"y":-1,"placed":true`}, {"portalhall", `"x":0,"y":1,"placed":true`},
+		{"observatory", `"x":1,"y":-1,"placed":true`}, {"hall", `"x":0,"y":1,"placed":true`},
 		{"eastwing", `"x":1,"y":1,"placed":true`}, {"westwing", `"x":-1,"y":1,"placed":true`},
 	} {
 		if j := world.RoomJSON(c.slug); !strings.Contains(j, c.at) {
@@ -198,7 +199,7 @@ func TestTranscript(cur realm, t *testing.T) {
 	}
 	// The launch opens the hall and each wing once they are dug in (kittest
 	// has no directive for SetOpen, which only a room's owner may call).
-	for _, r := range []string{"portalhall", "eastwing", "westwing"} {
+	for _, r := range []string{"hall", "eastwing", "westwing"} {
 		if got := try(cur, owner, func() { world.SetOpen(cross(cur), r, true) }); got != "ok" {
 			t.Fatalf("SetOpen(%s): %s", r, got)
 		}

@@ -32,7 +32,7 @@ func main(cur realm) {
 // done
 
 // Gas:
-// 4062412
+// 4071241
 
 // Storage:
 // gno.land/r/g1qxrget3ve4rcvg89m4cl39r5h6waxr5xy624ee/undercroft: 1555

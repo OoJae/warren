@@ -34,7 +34,7 @@ func main(cur realm) {
 // The hatch knows your feet: Undercroft remembers you, 0 steps taken. It swings open on a stair going down.
 
 // Gas:
-// 7637721
+// 7646550
 
 // Storage:
 // gno.land/r/g1qxrget3ve4rcvg89m4cl39r5h6waxr5xy624ee/undercroft: 1555
