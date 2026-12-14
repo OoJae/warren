@@ -25,6 +25,29 @@ function player(name: string): { key: string; address: string } {
   return p;
 }
 
+/**
+ * At `width`, nothing in the top bar runs past the window or out of its own
+ * box (the counts and the wordmark hide what does not fit on purpose), and
+ * the page does not scroll sideways once the scene has fitted itself to the
+ * new width (it does so on its next resize callback).
+ */
+async function barFits(page: Page, width: number): Promise<void> {
+  await page.setViewportSize({ width, height: 800 });
+  const at = String(width);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth), { message: at }).toBeLessThanOrEqual(width);
+  const bar = await page.locator(".topbar").evaluate((el) => {
+    const shown = [...el.children].filter((c) => getComputedStyle(c).display !== "none");
+    return {
+      right: Math.max(...shown.map((c) => c.getBoundingClientRect().right)),
+      spill: shown.filter((c) => !c.matches(".counts, .wordmark") && c.scrollWidth > c.clientWidth + 1).map((c) => c.className),
+      lantern: (el.querySelector(".wordmark")?.clientWidth ?? 0) >= (el.querySelector(".wordmark-icon")?.getBoundingClientRect().width ?? 1),
+    };
+  });
+  expect(bar.right, at).toBeLessThanOrEqual(width);
+  expect(bar.spill, at).toEqual([]);
+  expect(bar.lantern, at).toBe(true);
+}
+
 async function type(page: Page, line: string): Promise<void> {
   const input = page.locator("#command");
   await input.fill(line);
@@ -85,14 +108,29 @@ test("the testnet builds: the join hint says free, and only the Onyx build names
   await page.keyboard.press("Escape");
   // the label never pushes the Play button off the top bar: on a small phone (the network's short
   // name), a tablet held upright, and the narrowest desktop layout
-  for (const [width, short] of [[360, true], [768, false], [800, false], [1024, false]] as const) {
-    await page.setViewportSize({ width, height: 800 });
+  for (const [width, short] of [[320, true], [360, true], [375, true], [768, false], [800, false], [1024, false]] as const) {
+    await barFits(page, width);
     await expect(page.locator(short ? ".net-short" : ".net-long"), String(width)).toBeVisible();
     await expect(page.locator(".net-code"), String(width)).toBeVisible();
-    const play = await page.getByRole("button", { name: "Play", exact: true }).boundingBox();
-    expect(play ? play.x + play.width : Infinity, String(width)).toBeLessThanOrEqual(width);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth), String(width)).toBeLessThanOrEqual(width);
+    await expect(page.getByRole("button", { name: "Play", exact: true }), String(width)).toBeVisible();
   }
+  // and at 360 px the wordmark keeps its name beside them (it wraps out of sight only when short of room)
+  await page.setViewportSize({ width: 360, height: 800 });
+  expect(await page.locator(".wordmark").evaluate((el) => {
+    const text = el.querySelector(".wordmark-text")?.getBoundingClientRect();
+    return text !== undefined && text.bottom <= el.getBoundingClientRect().bottom && text.right <= el.getBoundingClientRect().right;
+  })).toBe(true);
+
+  // a returning player's Continue button is wider than Play (here with the longest name there is):
+  // the counts give way, the name shows from 1024 px, and the button keeps its room
+  await page.evaluate(() => { localStorage.setItem("warren.burner.onyx-1", "abcdefghijklmnop"); });
+  await page.reload();
+  const go = page.getByRole("button", { name: "Continue playing as abcdefghijklmnop" });
+  for (const width of [320, 360, 375, 768, 800, 1023, 1024, 1100]) {
+    await barFits(page, width);
+    expect((await go.innerText()).replace(/\s+/g, " ").trim(), String(width)).toBe(width >= 1024 ? "Continue as abcdefghijklmnop" : "Continue");
+  }
+  await page.evaluate(() => { localStorage.removeItem("warren.burner.onyx-1"); });
 });
 
 test("the Threshold, built into the world, has no code check and reads no package files", async ({ page }) => {
@@ -146,6 +184,21 @@ for (const dpr of [1, 2]) {
     }
   });
 }
+
+test("the session chip keeps to the top bar at every width", async ({ page }) => {
+  const keys = process.env["WARREN_E2E_KEYS"] ?? "";
+  await installMockWallet(page, { rpc, chainId: "dev", keysHome: keys, gnokey: GNOKEY }, player("fox"));
+  await page.goto("/room/commons");
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await page.getByRole("button", { name: "Play as mock" }).click();
+  const chip = page.locator(".chip");
+  await expect(chip).toContainText("fox");
+  await expect(page.locator(".counts b").first()).toBeVisible();
+  for (const width of [320, 360, 375, 768, 800, 1024, 1100, 1280]) {
+    await barFits(page, width);
+    await expect(chip.locator(".chip-name"), String(width)).toBeVisible();
+  }
+});
 
 test("the Warden's options are buttons that choose them", async ({ page }) => {
   test.setTimeout(120_000);
