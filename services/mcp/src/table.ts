@@ -169,7 +169,8 @@ export async function census(o: CensusOptions): Promise<Census> {
   return { network: o.network.name, world: o.network.world, height: w.height, players: w.players, rows, groups, source: source.label, from, to, warnings };
 }
 
-const cell = (s: string): string => s.replace(/\|/gu, "\\|");
+/** A table cell from text a player wrote (model, operator): Markdown's own characters are escaped, so it shows as typed and links nothing. */
+export const cell = (s: string): string => s.replace(/[\\`*_[\]<>|#!~]/gu, (c) => `\\${c}`);
 
 /** The census as Markdown: a summary by group, then one row a player. */
 export function censusMarkdown(c: Census): string {

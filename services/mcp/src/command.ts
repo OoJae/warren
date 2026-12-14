@@ -33,13 +33,28 @@ export type Verdict =
 
 const no = (reason: string): Verdict => ({ ok: false, reason });
 
-/** The verb as the world's grammar would read it, lower case; "say"/"emote" for the ' and : forms. */
+// grammar's norm: a word with its trailing . , ! ? ; : cut off, in lower case.
+const norm = (w: string): string => w.replace(/[.,!?;:]+$/u, "").toLowerCase();
+
+/**
+ * The verb as the world's grammar reads it (grammar.Parse and firstWord):
+ * "say"/"emote" for the ' " and : forms, otherwise the first word that is
+ * more than punctuation, so "... drop chart" is a drop, as it is to the world.
+ */
 export function verbOf(line: string): { verb: string; rest: string } {
   const first = line[0];
   if (first === "'" || first === '"') return { verb: "say", rest: line.slice(1) };
   if (first === ":") return { verb: "emote", rest: line.slice(1) };
-  const m = /^(\S+)\s*([\s\S]*)$/u.exec(line);
-  return { verb: (m?.[1] ?? "").replace(/[.,!?;]+$/u, "").toLowerCase(), rest: m?.[2] ?? "" };
+  let s = line;
+  for (;;) {
+    const m = /^\s*(\S+)([\s\S]*)$/u.exec(s);
+    if (m === null) return { verb: "", rest: "" };
+    const w = m[1] ?? "";
+    s = m[2] ?? "";
+    const v = norm(w);
+    if (v !== "") return { verb: v, rest: s };
+    if (w.includes("?")) return { verb: "?", rest: s };
+  }
 }
 
 /** Check one command an agent wants to send. */
@@ -50,7 +65,7 @@ export function checkCommand(input: unknown): Verdict {
   if (/[\r\n]/u.test(line)) return no("one command at a time: no line breaks");
   if (byteLength(line) > MAX_RAW) return no(`the world reads at most ${MAX_RAW} bytes of a command`);
   const { verb, rest } = verbOf(line);
-  const next = rest.trim().split(/\s+/u)[0]?.toLowerCase() ?? "";
+  const next = norm(rest.trim().split(/\s+/u)[0] ?? "");
   if (verb === "give" || verb === "drop" || (verb === "put" && next === "down")) {
     return no(`"${verb}" moves what the player holds; the world allows it only from the main key, and this server never sends it`);
   }
