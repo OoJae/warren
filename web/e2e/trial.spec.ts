@@ -165,11 +165,15 @@ test.describe("on a phone", () => {
     const reply = trialLines(page).filter({ hasText: "The Warden looks up from a ledger thick with names." });
     await expect(reply).toHaveCount(1);
     // the run's first line (the banner) shows the tag, above its text
+    // both boxes in one frame: the log scrolls as the reply's lines arrive, so two reads could see it at two scroll positions
     const first = trialLines(page).first();
-    const tag = await first.locator(".trial-tag").boundingBox();
-    const text = await first.locator(".body").boundingBox();
-    expect(tag?.width ?? 0).toBeGreaterThan(20);
-    expect((tag?.y ?? 0) + (tag?.height ?? 0)).toBeLessThanOrEqual((text?.y ?? 0) + 1);
+    const at = await first.evaluate((el) => {
+      const tag = el.querySelector(".trial-tag")?.getBoundingClientRect();
+      const text = el.querySelector(".body")?.getBoundingClientRect();
+      return { tagWidth: tag?.width ?? 0, tagBottom: tag?.bottom ?? Infinity, textTop: text?.top ?? 0 };
+    });
+    expect(at.tagWidth).toBeGreaterThan(20);
+    expect(at.tagBottom).toBeLessThanOrEqual(at.textTop + 1);
     // later lines of the run: the text has the line's width; the tag is still there for screen readers
     const line = await reply.boundingBox();
     const body = await reply.locator(".body").boundingBox();
