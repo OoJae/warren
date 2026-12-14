@@ -13,7 +13,8 @@
 //     code: it refused what the room's code returned (a reply or text that
 //     breaks the room contract) or a call the room's code made back into
 //     the world. The room's code is at fault, but it did not panic, and
-//     nothing it asked for was applied;
+//     nothing it asked for was applied. The visitor's command failed all
+//     the same, so rejections count toward a verdict (analyze.ts);
 //   - "refused": a VM panic raised by the world itself, not under a room;
 //   - "other": anything else (an unpaid fee, a malformed call).
 
@@ -28,44 +29,81 @@ export interface Failure {
   readonly ugnot?: number;
   /** for "panic" and "rejected": the realm the stack shows the world calling, if the trace shows it */
   readonly realm?: string;
+  /**
+   * for "rejected": the slug of the room whose reply or describe text the
+   * world refused, as the world itself wrote it ("warren: room <slug>: ..."),
+   * when the world raised the panic in callRoom or lookLines. No room frame
+   * is on the stack then, so this is how such a refusal finds its room.
+   */
+  readonly slug?: string;
 }
 
 const esc = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
- * The realm whose code the world was running when it panicked: the frame
- * just inside the world's last call into a room. The last such call in the
- * log is the real one; any earlier is text inside the panic value.
+ * The VM's frames under the panic, innermost first: what follows
+ * "panic: <value>", up to the blank line that ends them. The chain sets the
+ * error to that same value, so the value is skipped whole however many
+ * lines it has. A room cannot make its own panic's value end where another
+ * frame begins: its own frame comes right after the value, and no frame has
+ * "panic: " in it. null for an unknown layout.
  */
-export function roomFrame(log: string, world: string): string | null {
-  const lines = log.split("\n");
-  const call = new RegExp(`^\\(\\*${esc(world)}\\.turn\\)\\.(callRoom|lookLines) at ${esc(world)}/[^/\\s]+\\.gno:\\d+`);
-  for (let i = lines.length - 1; i > 0; i--) {
-    if (!call.test(lines[i] ?? "")) continue;
-    const m = /^.+ at (gno\.land\/[a-z0-9_./-]+)\/[^/\s]+\.gno:\d+$/.exec(lines[i - 1] ?? "");
-    const realm = m?.[1];
-    return realm !== undefined && realm !== world ? realm : null;
-  }
-  return null;
+function frames(log: string, error: string): string[] | null {
+  if (error === "") return null;
+  const head = `\npanic: ${error}\n`;
+  const at = log.lastIndexOf(head);
+  if (at < 0) return null;
+  const rest = log.slice(at + head.length);
+  const end = rest.indexOf("\n\n");
+  return (end < 0 ? rest : rest.slice(0, end)).split("\n");
 }
 
 /**
- * Whether the world itself raised the panic: whether the frame where it was
- * raised, the first after "panic: <value>", is in the world's own code. The
- * VM prints the value, then the frames, innermost first, and the chain sets
- * the error to that same value, so the value is skipped whole however many
- * lines it has. A room cannot make its own panic pass: its own frame comes
- * right after the value, and no frame has "panic: " in it, so the value
- * cannot be made to end where a world frame begins. An unknown layout
- * reads as false.
+ * The realm whose code the world was running when it panicked: the frame
+ * just inside the world's innermost call into a room (callRoom for a
+ * handler, lookLines for a describe func). Calls nest: a room's reply that
+ * moves its player runs the next room's describe func inside callRoom.
+ * When the value cannot be skipped (an unknown layout), the last call in
+ * the log is taken: any earlier is text inside the panic value.
  */
+export function roomFrame(log: string, world: string, error = ""): string | null {
+  const call = new RegExp(`^\\(\\*${esc(world)}\\.turn\\)\\.(callRoom|lookLines) at ${esc(world)}/[^/\\s]+\\.gno:\\d+`);
+  const realmOf = (line: string): string | null => {
+    const realm = /^.+ at (gno\.land\/[a-z0-9_./-]+)\/[^/\s]+\.gno:\d+$/.exec(line)?.[1];
+    return realm !== undefined && realm !== world ? realm : null;
+  };
+  const fs = frames(log, error);
+  if (fs !== null) {
+    const i = fs.findIndex((l) => call.test(l));
+    return i > 0 ? realmOf(fs[i - 1] ?? "") : null;
+  }
+  const lines = log.split("\n");
+  for (let i = lines.length - 1; i > 0; i--) if (call.test(lines[i] ?? "")) return realmOf(lines[i - 1] ?? "");
+  return null;
+}
+
+/** The frame where the panic was raised: the first under the value. null for an unknown layout. */
+function raisedAt(log: string, error: string): string | null {
+  return frames(log, error)?.[0] ?? null;
+}
+
+/** Whether the world itself raised the panic: the frame where it was raised is in the world's own code. An unknown layout reads as false. */
 export function raisedByWorld(log: string, error: string, world: string): boolean {
-  if (error === "") return false;
-  const head = `\npanic: ${error}\n`;
-  const at = log.lastIndexOf(head);
-  if (at < 0) return false;
-  const first = log.slice(at + head.length).split("\n", 1)[0] ?? "";
-  return new RegExp(`^.+ at ${esc(world)}/[^/\\s]+\\.gno:\\d+$`).test(first);
+  const first = raisedAt(log, error);
+  return first !== null && new RegExp(`^.+ at ${esc(world)}/[^/\\s]+\\.gno:\\d+$`).test(first);
+}
+
+/**
+ * The room the world named when it refused, in its own call into that room,
+ * what the room's code returned: callRoom (a reply) or lookLines (a describe
+ * func's text) raised the panic itself, and every panic those two raise is
+ * "warren: room " + the room's slug + ": ...". The value is the world's
+ * text here, not the room's: the frame shows the world raised it.
+ */
+export function rejectedRoom(log: string, error: string, world: string): string | null {
+  const first = raisedAt(log, error);
+  if (first === null || !new RegExp(`^\\(\\*${esc(world)}\\.turn\\)\\.(callRoom|lookLines) at ${esc(world)}/[^/\\s]+\\.gno:\\d+$`).test(first)) return null;
+  return /^warren: room ([a-z0-9-]+): /.exec(error)?.[1] ?? null;
 }
 
 /** Whether the log shows the world calling into room code at all. */
@@ -85,9 +123,10 @@ export function classify(tx: Tx, world: string): Failure {
     return { kind: "other" };
   }
   if (throughRoom(tx.log, world)) {
-    const kind = raisedByWorld(tx.log, tx.error, world) ? "rejected" : "panic";
-    const realm = roomFrame(tx.log, world);
-    return realm !== null ? { kind, realm } : { kind };
+    const realm = roomFrame(tx.log, world, tx.error);
+    if (!raisedByWorld(tx.log, tx.error, world)) return realm !== null ? { kind: "panic", realm } : { kind: "panic" };
+    const slug = rejectedRoom(tx.log, tx.error, world);
+    return { kind: "rejected", ...(realm !== null ? { realm } : {}), ...(slug !== null ? { slug } : {}) };
   }
   return { kind: "refused" };
 }

@@ -1,0 +1,33 @@
+{
+ "capturedFrom": "gnodev v1.8.1, chain-id dev, launched by web/e2e/support/dev-node.ts. A test room whose describe func returns 1,100 bytes (its source is \"room\" below, not part of the repository) was deployed at gno.land/r/nym-warren001/e2e/wordy/v1, listed by the stewards and dug from the portal hall; a player in the portal hall walked into it, broadcast with -simulate skip. The world refused the describe text in lookLines, under the portal hall handler applying the move.",
+ "room": "// Package wordy is a test room for the warden: its describe func returns\n// more than kit.MaxDescribe bytes, so the world refuses every look in the\n// room and every arrival.\npackage wordy\n\nimport (\n\t\"strings\"\n\n\t\"gno.land/p/nym-warren001/kit/v1\"\n\tworld \"gno.land/r/nym-warren001/world/v1\"\n)\n\nfunc init(cur realm) {\n\tworld.RegisterRoom(cross(cur), kit.Spec{\n\t\tOwner: cur.Previous().Address(),\n\t\tTitle: \"The Wordy Room\",\n\t\tBlurb: \"A room that says too much.\",\n\t\tScene: \"bg=brick;floor=wood\",\n\t}, describe, nil)\n}\n\nfunc describe(cur realm, ctx kit.Ctx) string {\n\treturn strings.Repeat(\"word \", 220) // 1,100 bytes\n}\n",
+ "txs": [
+  {
+   "command": "wordy",
+   "tx": {
+    "hash": "xd2G6mUWEkTjFIlBgjNBPjd/FPa/2L/XW5y+vTRiPTk=",
+    "height": 392,
+    "index": 0,
+    "success": false,
+    "gasWanted": 60000000,
+    "gasUsed": 9401665,
+    "msgs": [
+     {
+      "kind": "call",
+      "caller": "g1h66q2pjrgvqkwzuvzvtwnjv7ff78ue0vfcgsy3",
+      "send": "",
+      "maxDeposit": "500000ugnot",
+      "pkgPath": "gno.land/r/nym-warren001/world/v1",
+      "func": "Do",
+      "args": [
+       "wordy"
+      ]
+     }
+    ],
+    "events": [],
+    "error": "warren: room wordy: describe returned more than 1024 bytes",
+    "log": "msg:0,success:false,log:--= Error =--\nData: errors.FmtError{format:\"warren: room wordy: describe returned more than 1024 bytes\", args:[]interface {}(nil)}\nMsg Traces:\n    0  gno/tm2/pkg/errors/errors.go:103 - VM panic: warren: room wordy: describe returned more than 1024 bytes\nStacktrace:\npanic: warren: room wordy: describe returned more than 1024 bytes\n(*gno.land/r/nym-warren001/world/v1.turn).lookLines at gno.land/r/nym-warren001/world/v1/world.gno:1299\n(*gno.land/r/nym-warren001/world/v1.turn).arrivalLines at gno.land/r/nym-warren001/world/v1/world.gno:1783\n(*gno.land/r/nym-warren001/world/v1.turn).travel at gno.land/r/nym-warren001/world/v1/world.gno:1194\n(*gno.land/r/nym-warren001/world/v1.turn).callRoom at gno.land/r/nym-warren001/world/v1/world.gno:1685\n(anonymous) at gno.land/r/nym-warren001/world/v1/world.gno:837\n(*gno.land/r/nym-warren001/world/v1.turn).dispatch at gno.land/r/nym-warren001/world/v1/world.gno:1102\nDo at gno.land/r/nym-warren001/world/v1/world.gno:802\n\n\nStack Trace:\n... 32 more lines elided,events:[]"
+   }
+  }
+ ]
+}

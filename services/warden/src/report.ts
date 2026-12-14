@@ -94,7 +94,12 @@ export function renderMarkdown(rep: WardenReport, nameOf: (a: string) => string 
     `- Normal command: ${mgas(rep.norm.gas)} gas (${rep.norm.fallback ? `fallback: only ${String(rep.norm.sample)} successful commands` : `median of ${String(rep.norm.sample)}`}); heavy at ${mgas(rep.heavyAt)}`,
   );
   L.push(
-    `- Thresholds: siphon at ${gnot(t.siphon.minUgnot)} charged to visitors; gas bomb at ${String(t.gasBomb.minTxs)} commands over ${String(t.gasBomb.factor)}x the norm and ${mgas(t.gasBomb.minGas)}; panicky at ${String(t.panics.minPanics)} panics and ${String(Math.round(t.panics.minRate * 100))}% of commands; stateless after ${String(t.stateless.minCommands)} visitor commands`,
+    `- Thresholds: siphon at ${gnot(t.siphon.minUgnot)} charged to visitors; gas bomb at ${String(t.gasBomb.minTxs)} commands over ${String(t.gasBomb.factor)}x the norm and ${mgas(t.gasBomb.minGas)}; panicky at ${String(t.panics.minPanics)} panics and ${String(Math.round(t.panics.minRate * 100))}% of commands; broken at the same, panics and rejections together; stateless after ${String(t.stateless.minCommands)} visitor commands`,
+  );
+  L.push(
+    t.demonstrations.length > 0
+      ? `- Rejections by design (they count toward no verdict): ${t.demonstrations.map((p) => `\`${mdText(p, 80)}\``).join(", ")}`
+      : "- Rejections by design: none (every rejected command counts)",
   );
   for (const n of rep.notes) L.push(`- Note: ${mdText(n, 300)}`);
   L.push("");
@@ -134,6 +139,15 @@ export function renderMarkdown(rep: WardenReport, nameOf: (a: string) => string 
       for (const c of r.panics) L.push(`- ${cmdLine(c, nameOf)}`);
       L.push("");
     }
+    if (r.verdicts.includes("broken")) {
+      const also = r.panicCount > 0 ? `, and its code panicked in ${String(r.panicCount)} more` : "";
+      L.push(
+        `**Broken.** The world rejected what the room's code returned (a reply that breaks the room contract, describe text over its limit, or a call back into the world) in ${String(r.rejectedCount)} of ${plural(r.commands, "command")}${also}. Nothing a rejected reply asked for was applied, but each of those commands failed, and from gnoweb or gnokey still paid its fee:`,
+        "",
+      );
+      for (const c of [...r.rejections, ...r.panics].sort((a, b) => a.height - b.height)) L.push(`- ${cmdLine(c, nameOf)}`);
+      L.push("");
+    }
     if (r.flag) {
       L.push("Flag it (any joined player's key; a steward's to act on it):", "", "```sh", r.flag.gnokey, "```", "");
       L.push(`Or on gnoweb: <${r.flag.gnoweb}>`, "");
@@ -153,12 +167,12 @@ export function renderMarkdown(rep: WardenReport, nameOf: (a: string) => string 
     const failed = `${String(f.panic)}/${String(f.rejected)}/${String(f.deposit)}/${String(f.gas)}/${String(f.refused)}/${String(f.other)}`;
     const paid = r.charged.bytes > 0 ? `${bytes(r.charged.bytes)}, ${gnot(r.charged.ugnot)}` : r.attempted.bytes > 0 ? `0 (${bytes(r.attempted.bytes)} refused by caps)` : "0";
     L.push(
-      `| ${mdText(r.slug, 40)} | ${String(r.commands)} | ${String(r.visitors)} | ${failed} | ${r.gas.median ? mgas(r.gas.median) : "-"} | ${r.gas.max ? mgas(r.gas.max) : "-"} | ${paid} | ${storageBadge(r)} | ${r.verdicts.join(", ") || "-"} |`,
+      `| ${mdText(r.slug, 40)} | ${String(r.commands)} | ${String(r.visitors)} | ${failed} | ${r.gas.median ? mgas(r.gas.median) : "-"} | ${r.gas.max ? mgas(r.gas.max) : "-"} | ${paid} | ${storageBadge(r)} | ${findings(r)} |`,
     );
   }
   L.push("");
   L.push(
-    "Failed: **panic**, the room's code panicked; **rejected**, the world refused what the room's code handed it (a reply or a call back into the world), so nothing was applied, and it does not count toward panicky; **refused**, the world refused the player (not joined, no such exit, ...).",
+    "Failed: **panic**, the room's code panicked; **rejected**, the world refused what the room's code handed it (a reply, describe text or a call back into the world), so nothing was applied, but the command failed: rejections count toward **broken**, except in a room listed as a demonstration (rejections by design); **refused**, the world refused the player (not joined, no such exit, ...).",
   );
   L.push("");
   L.push(
@@ -166,6 +180,13 @@ export function renderMarkdown(rep: WardenReport, nameOf: (a: string) => string 
   );
   L.push("");
   return L.join("\n");
+}
+
+/** The Findings column: the verdicts, and a demonstration's rejections, which count toward none. */
+function findings(r: RoomFindings): string {
+  const out: string[] = [...r.verdicts];
+  if (r.demonstration && r.rejectedCount > 0) out.push(`${plural(r.rejectedCount, "rejection")} by design`);
+  return out.join(", ") || "-";
 }
 
 function storageBadge(r: RoomFindings): string {

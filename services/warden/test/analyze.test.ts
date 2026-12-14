@@ -138,12 +138,20 @@ const join_ = (addr: string, name: string, spawn: string): Tx =>
   tx(addr, "", { func: "Join", events: [ev("Join", "name", name), ev("Enter", "room", spawn, "name", name, "from", "")] });
 const enter = (addr: string, name: string, from: string, to: string): Tx => tx(addr, "go", { events: [ev("Enter", "room", to, "name", name, "from", from)] });
 
+// A failed command's log in the layout the chain writes (gallery-refusals.json):
+// the panic value, then the VM's frames, innermost first.
+const vmLog = (value: string, frames: string): string =>
+  `--= Error =--\nMsg Traces:\n    0  errors.go:103 - VM panic: ${value}\nStacktrace:\npanic: ${value}\n${frames}\n\nStack Trace:\n    0  errors.go:88`;
+const failed = (caller: string, cmd: string, value: string, frames: string): Tx => tx(caller, cmd, { ok: false, error: value, log: vmLog(value, frames) });
+const W = WORLD_PATH;
+
 const OWNER = "g1owner00000000000000000000000000000000";
 const A = "g1aaaa";
 const B = "g1bbbb";
 const SPAWN = "gno.land/r/test/spawn/v1";
 const BOMB = "gno.land/r/test/bomb/v1";
 const TILL = "gno.land/r/test/till/v1";
+const TRAP = "gno.land/r/test/trap/v1";
 
 describe("on synthetic traffic", () => {
   it("finds a gas bomb: commands far above the median, out-of-gas failures among them", () => {
@@ -205,6 +213,70 @@ describe("on synthetic traffic", () => {
     expect(rep.a.playerName(A)).toBeUndefined();
   });
 
+  // The world refusing what a room's code returns, in the layout the chain
+  // writes: raised in callRoom, with no room frame on the stack.
+  const refusedReply = (caller: string, slug: string): Tx =>
+    failed(caller, "poke", `warren: room ${slug}: too many lines`, `(*${W}.turn).callRoom at ${W}/world.gno:1526\n(anonymous) at ${W}/world.gno:837\n(*${W}.turn).dispatch at ${W}/world.gno:1102\nDo at ${W}/world.gno:802`);
+
+  it("flags a room whose replies the world refuses as broken, as it would one that panics", () => {
+    n = 0;
+    const txs: Tx[] = [register(SPAWN, "spawn", OWNER), register(BOMB, "bomb", OWNER), join_(A, "ann", SPAWN), enter(A, "ann", SPAWN, BOMB)];
+    for (let i = 0; i < 10; i++) txs.push(refusedReply(A, "bomb"));
+    const rep = analyse(txs);
+    const bomb = rep.rooms.find((r) => r.path === BOMB);
+    expect(bomb?.failures).toEqual({ panic: 0, rejected: 10, deposit: 0, gas: 0, refused: 0, other: 0 });
+    expect(bomb?.verdicts).toEqual(["broken"]);
+    expect(reasonOf(bomb ?? (undefined as never))).toBe("warden: broken: 10/11 cmds rejected by the world");
+    const md = renderMarkdown(buildReport(rep, { generatedAt: "t", network: NETWORKS.local, source: "test", from: 1, to: 15 }), () => "");
+    expect(md).toContain("**Broken.** The world rejected what the room's code returned");
+    expect(md).toContain("-func Propose -args unlist -args bomb");
+  });
+
+  it("flags panics and rejections together, where neither alone crosses a threshold", () => {
+    n = 0;
+    const panic = (): Tx => failed(A, "poke", "boom", `handle at ${BOMB}/r.gno:9\n(*${W}.turn).callRoom at ${W}/world.gno:1519\nDo at ${W}/world.gno:802`);
+    const txs: Tx[] = [register(SPAWN, "spawn", OWNER), register(BOMB, "bomb", OWNER), join_(A, "ann", SPAWN), enter(A, "ann", SPAWN, BOMB)];
+    txs.push(panic(), panic(), refusedReply(A, "bomb"), refusedReply(A, "bomb"));
+    for (let i = 0; i < 4; i++) txs.push(tx(A, "look"));
+    const bomb = analyse(txs).rooms.find((r) => r.path === BOMB);
+    expect([bomb?.panicCount, bomb?.rejectedCount, bomb?.commands]).toEqual([2, 2, 9]);
+    expect(bomb?.verdicts).toEqual(["broken"]);
+    expect(reasonOf(bomb ?? (undefined as never))).toBe("warden: broken: 2/9 cmds rejected by the world, 2 panicked");
+  });
+
+  it("finds a describe func over its limit in the room the players walk into, not the one they stand in", () => {
+    // recorded: the world refused the describe text in lookLines, inside the
+    // portal hall's callRoom applying the move; no room frame is on the stack
+    const captured = JSON.parse(readFileSync(join(import.meta.dirname, "fixtures", "describe-refusal.json"), "utf8")) as { txs: { tx: Tx }[] };
+    const arrival = captured.txs[0]?.tx;
+    if (arrival === undefined) throw new Error("describe-refusal.json has no tx");
+    expect(classify(arrival, W)).toEqual({ kind: "rejected", slug: "wordy" });
+    const VIS = arrival.msgs[0]?.kind === "call" ? arrival.msgs[0].caller : "";
+    n = 0;
+    const PORTAL = "gno.land/r/nym-warren001/rooms/portalhall/v1";
+    const WORDY = "gno.land/r/nym-warren001/e2e/wordy/v1";
+    const txs: Tx[] = [register(PORTAL, "portalhall", OWNER), register(WORDY, "wordy", OWNER), join_(VIS, "vis", PORTAL)];
+    for (let i = 0; i < 6; i++) txs.push(tx(VIS, "look"));
+    for (let i = 0; i < 4; i++) txs.push({ ...arrival, hash: `${arrival.hash}#${String(i)}`, height: 100 + i });
+    const rep = analyse(txs);
+    const wordy = rep.rooms.find((r) => r.path === WORDY);
+    expect([wordy?.commands, wordy?.failures.rejected, wordy?.verdicts]).toEqual([4, 4, ["broken"]]);
+    expect(wordy?.rejections.every((c) => c.via === "trace")).toBe(true);
+    const portal = rep.rooms.find((r) => r.path === PORTAL);
+    expect([portal?.verdicts, portal?.failures.rejected]).toEqual([[], 0]);
+    // the same when the describe func panics itself: its frame is the one
+    // just inside the innermost call into a room (lookLines, nested in the
+    // portal hall's callRoom)
+    n = 0;
+    const own: Tx[] = [register(PORTAL, "portalhall", OWNER), register(TRAP, "trap", OWNER), join_(A, "ann", PORTAL)];
+    const nested = `describe at ${TRAP}/trap.gno:31\n(*${W}.turn).lookLines at ${W}/world.gno:1296\n(*${W}.turn).arrivalLines at ${W}/world.gno:1783\n(*${W}.turn).travel at ${W}/world.gno:1194\n(*${W}.turn).callRoom at ${W}/world.gno:1685\n(anonymous) at ${W}/world.gno:837\nDo at ${W}/world.gno:802`;
+    for (let i = 0; i < 3; i++) own.push(failed(A, "trap", "trap", nested));
+    expect(roomFrame(vmLog("trap", nested), W, "trap")).toBe(TRAP);
+    const owned = analyse(own);
+    expect(owned.rooms.find((r) => r.path === TRAP)?.verdicts).toEqual(["panicky"]);
+    expect(owned.rooms.find((r) => r.path === PORTAL)?.verdicts).toEqual([]);
+  });
+
   it("names a room panicky only past both thresholds", () => {
     n = 0;
     const panic = (room: string): Tx =>
@@ -251,12 +323,13 @@ describe("failures", () => {
   it("reads the world refusing a room's reply, or a call from its code, as rejected, not as the room's panic", () => {
     const kinds = gallery.txs.map((g) => [g.command, classify(g.tx, WORLD_PATH)]);
     expect(kinds).toEqual([
-      ["teleport", { kind: "rejected" }],
-      ["steal", { kind: "rejected" }],
-      ["hoard", { kind: "rejected" }],
-      ["paint door purple", { kind: "rejected" }],
-      ["flood", { kind: "rejected" }],
-      ["heist", { kind: "rejected" }],
+      // the world refused the reply in callRoom, and named the room as it did
+      ["teleport", { kind: "rejected", slug: "checks" }],
+      ["steal", { kind: "rejected", slug: "checks" }],
+      ["hoard", { kind: "rejected", slug: "checks" }],
+      ["paint door purple", { kind: "rejected", slug: "checks" }],
+      ["flood", { kind: "rejected", slug: "checks" }],
+      ["heist", { kind: "rejected", slug: "checks" }],
       // the world refused UpdateRoom, called from the room's handler: the trace names the room
       ["reenter", { kind: "rejected", realm: CHECKS }],
     ]);
@@ -272,6 +345,9 @@ describe("failures", () => {
       `warren: room bomb: too many grants\nStacktrace:\npanic: warren: room bomb: too many grants\n(*${WORLD_PATH}.turn).callRoom at ${WORLD_PATH}/world.gno:1526`,
       `warren: refused while a room's code is running\nUpdateRoom at ${WORLD_PATH}/build.gno:199`,
       `x\npanic: x\nUpdateRoom at ${WORLD_PATH}/build.gno:199`,
+      // a value that names another room as the world would
+      "warren: room commons: too many lines",
+      `warren: room commons: too many lines\npanic: warren: room commons: too many lines\n(*${WORLD_PATH}.turn).callRoom at ${WORLD_PATH}/world.gno:1526`,
     ]) {
       expect(classify(real(value, room), WORLD_PATH)).toEqual({ kind: "panic", realm: BOMB });
     }
@@ -282,19 +358,32 @@ describe("failures", () => {
     expect(raisedByWorld("anything", "", WORLD_PATH)).toBe(false);
   });
 
-  it("does not count rejected commands toward panicky, and reports them", () => {
+  it("counts the Gallery's rejections as by design, and would flag them as broken in any other room", () => {
     n = 0;
     const VIS = gallery.txs[0]?.tx.msgs[0]?.kind === "call" ? gallery.txs[0].tx.msgs[0].caller : "";
     const txs: Tx[] = [register(SPAWN, "spawn", OWNER), register(CHECKS, "checks", OWNER), join_(VIS, "vis", SPAWN), enter(VIS, "vis", SPAWN, CHECKS)];
     txs.push(tx(VIS, "take ticket"), ...gallery.txs.map((g) => g.tx), tx(VIS, "forge"));
+    // the Gallery is a demonstration by default
+    expect(DEFAULT_THRESHOLDS.demonstrations).toEqual([CHECKS]);
     const rep = analyse(txs);
     const checks = rep.rooms.find((r) => r.path === CHECKS);
     expect(checks?.failures).toEqual({ panic: 0, rejected: 7, deposit: 0, gas: 0, refused: 0, other: 0 });
-    expect(checks?.panicCount).toBe(0);
+    expect([checks?.panicCount, checks?.rejectedCount, checks?.demonstration]).toEqual([0, 7, true]);
     expect(checks?.verdicts).toEqual([]);
     const md = renderMarkdown(buildReport(rep, { generatedAt: "t", network: NETWORKS.local, source: "test", from: 1, to: 9 }), () => "");
     expect(md).toContain("| checks | 10 | 1 | 0/7/0/0/0/0 |");
+    expect(md).toMatch(/\| checks \| 10 \| 1 \| 0\/7\/0\/0\/0\/0 \|.* \| 7 rejections by design \|/);
+    expect(md).toContain("- Rejections by design (they count toward no verdict): `gno.land/r/nym-warren001/checks/v1`");
     expect(md).toContain("**rejected**, the world refused what the room's code handed it");
+    expect(md).toContain("## Flagged rooms (0)");
+    // without the exemption, the same traffic is a broken room
+    const strict = analyse(txs, mergeThresholds({ demonstrations: [] }));
+    const flagged = strict.rooms.find((r) => r.path === CHECKS);
+    expect(flagged?.verdicts).toEqual(["broken"]);
+    expect(reasonOf(flagged ?? (undefined as never))).toBe("warden: broken: 7/10 cmds rejected by the world");
+    const smd = renderMarkdown(buildReport(strict, { generatedAt: "t", network: NETWORKS.local, source: "test", from: 1, to: 9 }), () => "");
+    expect(smd).toContain("- Rejections by design: none (every rejected command counts)");
+    expect(smd).toContain("## Flagged rooms (1)");
   });
 
   it("reads a describe func's panic (lookLines) as the room's", () => {
@@ -311,6 +400,11 @@ describe("thresholds and text", () => {
     expect(t.evidence).toBe(3);
     expect(() => mergeThresholds({ siphon: { minBytes: 1 } })).toThrow(/siphon.minBytes/);
     expect(() => mergeThresholds({ panics: { minRate: -1 } })).toThrow(/>= 0/);
+    expect(mergeThresholds({}).demonstrations).toEqual(DEFAULT_THRESHOLDS.demonstrations);
+    expect(mergeThresholds({ demonstrations: [] }).demonstrations).toEqual([]);
+    expect(mergeThresholds({ demonstrations: ["gno.land/r/x/show/v1"] }).demonstrations).toEqual(["gno.land/r/x/show/v1"]);
+    expect(() => mergeThresholds({ demonstrations: "gno.land/r/x/show/v1" })).toThrow(/demonstrations/);
+    expect(() => mergeThresholds({ demonstrations: ["checks"] })).toThrow(/realm paths/);
   });
 
   it("escapes players' words for Markdown and quotes for the shell", () => {

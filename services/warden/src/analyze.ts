@@ -8,7 +8,10 @@
 // name (the threshold's path is the world's own). A command runs where its
 // player stood, or, when it moved them, where it took them: the room whose
 // describe func ran on arrival. A failed command keeps no events, so it
-// counts against the room its player stood in.
+// counts against the room its player stood in, unless the VM's stack shows
+// whose code failed: a panic in a room's code, or the world refusing what a
+// room's code returned, counts against that room (a describe func runs on
+// arrival, in the room the player was walking into).
 //
 // Storage is exact: the VM emits a StorageDepositEvent for every realm whose
 // bytes grew in the message, charged to the message's caller. Growth in a
@@ -23,8 +26,19 @@ export interface Thresholds {
   readonly siphon: { readonly minUgnot: number };
   /** a command is heavy at factor x the median command's gas, and at least minGas; minTxs heavy commands make a gas bomb */
   readonly gasBomb: { readonly factor: number; readonly minGas: number; readonly minTxs: number; readonly norm?: number };
-  /** at least minPanics of a room's commands panicked inside its code, and at least minRate of them */
+  /**
+   * panicky: at least minPanics of a room's commands panicked inside its
+   * code, and at least minRate of them. broken: the same thresholds, met by
+   * panics and rejections together (the world refused what the room's code
+   * returned), in a room that is not panicky on its panics alone.
+   */
   readonly panics: { readonly minPanics: number; readonly minRate: number };
+  /**
+   * Rooms (paths) whose rejected commands are by design: they count toward
+   * no verdict, and the report shows them as rejections by design. Panics,
+   * gas and storage there count as anywhere.
+   */
+  readonly demonstrations: readonly string[];
   /** a room is called stateless once at least minCommands visitor commands ran in it and none grew its storage */
   readonly stateless: { readonly minCommands: number };
   /** evidence items kept per finding */
@@ -35,6 +49,10 @@ export const DEFAULT_THRESHOLDS: Thresholds = {
   siphon: { minUgnot: 100_000 },
   gasBomb: { factor: 3, minGas: 30_000_000, minTxs: 2 },
   panics: { minPanics: 3, minRate: 0.25 },
+  // The Rogues' Gallery: each exhibit is a reply the world refuses, on
+  // purpose. It is in the world's own namespace, where nobody else can
+  // deploy, and a deployed realm's code cannot change.
+  demonstrations: ["gno.land/r/nym-warren001/checks/v1"],
   stateless: { minCommands: 5 },
   evidence: 8,
 };
@@ -53,7 +71,7 @@ export interface Command {
   readonly gasUsed: number;
   readonly gasWanted: number;
   readonly failure: Failure | null;
-  /** how the room was found: the player's place ("location"), an Enter ("moved"), the panic trace ("trace") */
+  /** how the room was found: the player's place ("location"), an Enter ("moved"), the failure's stack ("trace") */
   readonly via: "location" | "moved" | "trace";
 }
 
@@ -172,7 +190,11 @@ export class Analyzer {
     const failure = tx.success ? null : classify(tx, this.world);
     let room: string | undefined = moved ?? before;
     let via: Command["via"] = moved !== undefined ? "moved" : "location";
-    if (room === undefined && failure?.realm !== undefined) {
+    const traced = failure === null ? undefined : this.failedIn(failure);
+    if (traced !== undefined && traced !== room) {
+      room = traced;
+      via = "trace";
+    } else if (room === undefined && failure?.realm !== undefined) {
       room = failure.realm;
       via = "trace";
     }
@@ -221,6 +243,20 @@ export class Analyzer {
       if (e.kind === "deposit") this.data(target).grown.push(move);
       else if (!e.withheld) this.data(target).freed.push(move);
     }
+  }
+
+  /**
+   * The known room whose code the failure's stack shows failing: the realm
+   * the world called into when it panicked, or the room the world named
+   * when it refused what that room's code returned.
+   */
+  private failedIn(f: Failure): string | undefined {
+    if (f.realm !== undefined && f.realm !== this.world && this.book.has(f.realm)) return f.realm;
+    if (f.slug !== undefined) {
+      const path = this.book.get(f.slug)?.path;
+      if (path !== undefined && path !== this.world) return path;
+    }
+    return undefined;
   }
 
   /** Storage freed in a room's realm by a direct call to it: an owner's purge collects what visitors paid. */
@@ -276,6 +312,10 @@ export class Analyzer {
 
     const heavy = d.commands.filter((c) => c.gasUsed >= heavyAt || c.failure?.kind === "gas");
     const panics = d.commands.filter((c) => c.failure?.kind === "panic");
+    const rejections = d.commands.filter((c) => c.failure?.kind === "rejected");
+    const demonstration = t.demonstrations.includes(d.path);
+    // what counts toward a verdict: rejections by design do not
+    const counted = demonstration ? 0 : rejections.length;
     const visitorGrowth = d.grown.filter((m) => !m.owner);
     const attempts = d.attempted.filter((m) => !m.owner);
     const charged = sum(visitorGrowth);
@@ -293,7 +333,9 @@ export class Analyzer {
     const verdicts: Verdict[] = [];
     if (charged.ugnot >= t.siphon.minUgnot || tried.ugnot >= t.siphon.minUgnot) verdicts.push("siphon");
     if (heavy.length >= t.gasBomb.minTxs) verdicts.push("gas-bomb");
-    if (panics.length >= t.panics.minPanics && panics.length / Math.max(1, d.commands.length) >= t.panics.minRate) verdicts.push("panicky");
+    const crosses = (k: number): boolean => k >= t.panics.minPanics && k / Math.max(1, d.commands.length) >= t.panics.minRate;
+    if (crosses(panics.length)) verdicts.push("panicky");
+    else if (counted > 0 && crosses(panics.length + counted)) verdicts.push("broken");
     const flagged = verdicts.length > 0;
     let storage: StorageVerdict;
     if (d.path === this.world || info.hasCode === false) storage = "no-code";
@@ -322,6 +364,9 @@ export class Analyzer {
       heavyCount: heavy.length,
       panics: recent(panics),
       panicCount: panics.length,
+      rejections: recent(rejections),
+      rejectedCount: rejections.length,
+      demonstration,
       charged: { ...charged, txs: visitorGrowth.length },
       attempted: { ...tried, txs: attempts.length },
       ownerGrowth: { ...sum(d.grown.filter((m) => m.owner)), txs: d.grown.filter((m) => m.owner).length },
@@ -353,7 +398,7 @@ export function median(xs: readonly number[]): number {
   return s.length % 2 === 1 ? (s[mid] ?? 0) : Math.round(((s[mid - 1] ?? 0) + (s[mid] ?? 0)) / 2);
 }
 
-export type Verdict = "siphon" | "gas-bomb" | "panicky";
+export type Verdict = "siphon" | "gas-bomb" | "panicky" | "broken";
 /** stateless: visitors' commands never grew the room's storage; stateful: some did; no-code: nothing of the room's runs */
 export type StorageVerdict = "stateless" | "stateful" | "no-code" | "unobserved";
 
@@ -373,6 +418,11 @@ export interface RoomFindings {
   readonly heavyCount: number;
   readonly panics: readonly Command[];
   readonly panicCount: number;
+  /** commands the world rejected: it refused what the room's code returned */
+  readonly rejections: readonly Command[];
+  readonly rejectedCount: number;
+  /** the room is one of the thresholds' demonstrations: its rejections are by design and count toward no verdict */
+  readonly demonstration: boolean;
   readonly charged: { readonly bytes: number; readonly ugnot: number; readonly txs: number };
   readonly attempted: { readonly bytes: number; readonly ugnot: number; readonly txs: number };
   readonly ownerGrowth: { readonly bytes: number; readonly ugnot: number; readonly txs: number };
@@ -408,6 +458,10 @@ export function reasonOf(r: RoomFindings): string {
     parts.push(`gas: ${String(r.heavyCount)} heavy cmds${ev ? `, max ${(ev.gasUsed / 1e6).toFixed(1)}M (h${String(ev.height)})` : ""}`);
   }
   if (r.verdicts.includes("panicky")) parts.push(`panics: ${String(r.panicCount)}/${String(r.commands)} cmds`);
+  if (r.verdicts.includes("broken")) {
+    const also = r.panicCount > 0 ? `, ${String(r.panicCount)} panicked` : "";
+    parts.push(`broken: ${String(r.rejectedCount)}/${String(r.commands)} cmds rejected by the world${also}`);
+  }
   let s = `warden: ${parts.join("; ")}`;
   while (Buffer.byteLength(s) > 140) s = s.slice(0, -1);
   return s;

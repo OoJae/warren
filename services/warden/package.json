@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Watches Warren's world traffic and reports rooms that abuse their visitors: gas bombs, deposit siphons, rooms that panic, and which rooms are stateless. Read-only: it never holds a key.",
+  "description": "Watches Warren's world traffic and reports rooms that abuse their visitors: gas bombs, deposit siphons, rooms that panic or whose replies the world keeps refusing, and which rooms are stateless. Read-only: it never holds a key.",
   "license": "MIT",
   "bin": {
     "warren-warden": "./src/cli.ts"

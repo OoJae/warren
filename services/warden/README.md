@@ -6,23 +6,26 @@ It reads `gno.land/r/nym-warren001/world/v1` by default (`--world` for another),
 
 ## What it finds
 
-Every world call (`Do`, `Join`, `Tip`, `Flag`, ...) is read with its gas, its result and the chain's own storage events. A command is placed in a room from the world's events: where the player stood (`Join`, `Enter`, `Leave`), where they walked to, or, for a panic, the frame in the VM's stack trace that called into room code.
+Every world call (`Do`, `Join`, `Tip`, `Flag`, ...) is read with its gas, its result and the chain's own storage events. A command is placed in a room from the world's events: where the player stood (`Join`, `Enter`, `Leave`) or where they walked to. A failed command that failed in a room's code is placed in that room, from the VM's stack: the frame just inside the world's innermost call into room code, or, when the world refused what a room's code returned, the room the world named. So a describe func that breaks on arrival counts against the room being entered, not the one the player stood in.
 
 | Finding | What it means | Evidence |
 |---|---|---|
 | **siphon** | Visitors' commands grew the room realm's storage, and the storage deposit for it was charged to them: the deposit goes to whoever signs. The warden sums the bytes and GNOT per payer, and counts commands that a visitor's `-max-deposit` cap stopped (those still show what the room tried to take). Growth the room's owner paid for in their own room does not count. | tx hash and height of each charge, payer table |
 | **gas-bomb** | Commands into the room used far more gas than a normal command: at least `factor` times the median successful `Do` and at least `minGas`, or ran out of gas. `minTxs` such commands flag the room. | the heaviest commands, with gas used of gas wanted |
 | **panicky** | The room's own code (its handler or describe func) panicked on at least `minPanics` commands, and on at least `minRate` of its commands. The panic value is the room's text, so the warden reads the real stack frames, not the message. A command the world rejected (below) is not a panic. | each panic's tx |
+| **broken** | The world rejected what the room's code returned (below) often enough to cross the same `panics` thresholds, counting rejections and the room's own panics together, in a room that is not panicky on its panics alone. Nothing a rejected reply asked for is applied, but the command fails as it would on a panic: the visitor's command is lost and, sent from gnoweb or gnokey, still pays its fee. A describe func that returns more than 1,024 bytes is one: every look in the room and every arrival fails. Rooms listed in `demonstrations` are exempt: their rejections are by design. | each rejected command's tx |
 | stateless / stateful | **stateless**: at least `minCommands` visitor commands ran the room's code and none grew its storage. **stateful**: some did, below the siphon threshold. **no code**: the room has no handler or describe func. **unobserved**: too little traffic to say. | |
 
 Failed commands are split into panic (room code), rejected (the world refused what the room's code handed it), deposit (a cap refused the storage), gas, refused (the world said no to the player: not joined, no exit, ...) and other.
 
-A command is **rejected** when the world itself raised the panic inside its call into the room: the room's code returned a reply that breaks the room contract (too many lines, an exit the room does not have, a scene state its picture cannot show, ...), or called back into the world while it ran. Nothing the room asked for was applied. The warden tells this from a panic by the frame where the panic was raised, the first after `panic: <value>` in the VM's trace, read past the whole value (the chain's error is that same value): a world frame there is the world's refusal, a room frame the room's panic. A room cannot fake it, since its own frame always follows its own panic's value. The Rogues' Gallery (`gno/r/nym-warren001/checks/v1`) is a room built of such replies; `test/fixtures/gallery-refusals.json` is its seven refusals recorded on gnodev.
+A command is **rejected** when the world itself raised the panic inside its call into the room: the room's code returned a reply that breaks the room contract (too many lines, an exit the room does not have, a scene state its picture cannot show, ...), returned describe text over its limit, or called back into the world while it ran. Nothing the room asked for was applied. The warden tells this from a panic by the frame where the panic was raised, the first after `panic: <value>` in the VM's trace, read past the whole value (the chain's error is that same value): a world frame there is the world's refusal, a room frame the room's panic. A room cannot fake it, since its own frame always follows its own panic's value. When the world raised it in `callRoom` or `lookLines` themselves, no room frame is on the stack, and the room is the one the world named: every panic those two raise reads `warren: room <slug>: ...`.
+
+Rejected commands count toward **broken**, except in the rooms listed in `demonstrations`, which the report shows as rejections by design. The default list holds one room, the Rogues' Gallery (`gno/r/nym-warren001/checks/v1`): each of its exhibits is a reply the world refuses, on purpose, it sits in the world's own namespace, where nobody else can deploy, and a deployed realm's code cannot change. `test/fixtures/gallery-refusals.json` is its seven refusals recorded on gnodev.
 
 ## Output
 
 - Markdown (`--md FILE`, else stdout): flagged rooms first, with payers, evidence (full tx hashes), the `Flag` command, a gnoweb link that opens the `Flag` form filled in, and the stewards' `Propose("unlist", ...)` call; then a table of every room.
-- JSON (`--json FILE`): the same, per room: commands, visitors, failures by kind, gas median/max/ratio, storage charged/attempted/owner-paid/freed, payers, panics, heavy commands, verdicts, the flag calls.
+- JSON (`--json FILE`): the same, per room: commands, visitors, failures by kind, gas median/max/ratio, storage charged/attempted/owner-paid/freed, payers, panics, rejections (and whether the room is a demonstration), heavy commands, verdicts, the flag calls.
 
 Players' words (command text, names, room titles, panic values) are escaped in the Markdown and capped.
 
@@ -93,21 +96,24 @@ A JSON file (`--config`), each key optional; unknown keys are refused. The defau
   "siphon": { "minUgnot": 100000 },
   "gasBomb": { "factor": 3, "minGas": 30000000, "minTxs": 2 },
   "panics": { "minPanics": 3, "minRate": 0.25 },
+  "demonstrations": ["gno.land/r/nym-warren001/checks/v1"],
   "stateless": { "minCommands": 5 },
   "evidence": 8
 }
 ```
 
-`gasBomb.norm` fixes the normal command's gas instead of the median (with fewer than 10 successful commands the median is not trusted and 10M is used). `evidence` is how many evidence items each finding keeps. See `examples/thresholds.json`.
+`gasBomb.norm` fixes the normal command's gas instead of the median (with fewer than 10 successful commands the median is not trusted and 10M is used). `panics` sets both panicky and broken. `demonstrations` replaces the default list of rooms whose rejections are by design; `[]` makes every rejection count. `evidence` is how many evidence items each finding keeps. See `examples/thresholds.json`.
 
 ## Limits
 
 - The siphon finding needs the chain's storage events (`StorageDepositEvent` / `StorageUnlockEvent`, one per realm per message). gnodev v1.8.1 and Onyx emit them, and both indexers serve them.
 - Storage charged to a realm that is a room counts for that room. Storage charged to another realm (a package the room writes to) counts for the room the command ran in.
 - Commands are placed in rooms from the world's events since the first height read. Reading from a later height, players who joined earlier are placed by their next move or panic; until then their commands count as "not placed in a room".
-- Rejected commands are checked on gnodev over JSON-RPC only, where a failed transaction's error is the panic value itself. From an indexer whose error text differed, a rejection would read as a panic, as it did before the split.
+- Rejected commands are checked on gnodev over JSON-RPC only, where a failed transaction's error is the panic value itself. From an indexer whose error text differed, a rejection would read as a panic, and a panic or rejection would be placed by the old rule (the last call into room code in the log, else where the player stood). Either way it still counts toward a verdict.
 - Gas bombs are tested on synthetic traffic only: no room on the local chain is one, and a test room cannot be registered without the owner key it names.
 
 ## Tests
 
-`npm test` runs on recorded traffic from a local gnodev (`../feed/test/fixtures/gnodev-world.json`: the e2e story, two hoards in the hog, the liar's panics, tips and a flag; `test/fixtures/gallery-refusals.json`: the Rogues' Gallery's refused commands) and synthetic transactions.
+`npm test` runs on recorded traffic from a local gnodev (`../feed/test/fixtures/gnodev-world.json`: the e2e story, two hoards in the hog, the liar's panics, tips and a flag; `test/fixtures/gallery-refusals.json`: the Rogues' Gallery's refused commands; `test/fixtures/describe-refusal.json`: a walk into a test room whose describe text is over the limit, with the room's source) and synthetic transactions.
+
+On a local chain (`node:dev`, then `tools/rooms-measure/measure.mts`, then three walks into that test room), the report flagged the test room as broken (3 of 3 commands rejected, placed in it, not in the portal hall the walks started from) and showed the Gallery's 7 rejections as by design; with `"demonstrations": []` it flagged the Gallery as broken (7 of 13).
