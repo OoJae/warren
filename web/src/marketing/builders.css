@@ -1,1 +1,604 @@
-/* /builders (docs/brand.md): classes prefixed bd- */
+/* /builders (docs/brand.md): classes prefixed bd-. Scoped under .bd, because
+   this file loads before marketing.css. Six colours, gold for the one
+   primary action; stepped corners, no rounding, blur, gradient or shadow;
+   pixel art at whole-number scales. */
+
+.bd {
+  --bd-step: polygon(0 4px, 4px 4px, 4px 0, calc(100% - 4px) 0, calc(100% - 4px) 4px, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 4px calc(100% - 4px), 0 calc(100% - 4px));
+}
+
+.bd p {
+  margin: 0;
+}
+
+.bd dl,
+.bd dd {
+  margin: 0;
+}
+
+.bd ul,
+.bd ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bd figure {
+  margin: 0;
+}
+
+/* ------------------------------------------------------------------ head */
+
+.bd .bd-head {
+  display: grid;
+  grid-template-columns: minmax(0, 6fr) minmax(0, 6fr);
+  align-items: center;
+  gap: clamp(32px, 5vw, 96px);
+}
+
+.bd-head-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 24px;
+}
+
+.bd .bd-head .mk-h1 {
+  max-width: 12ch;
+}
+
+.bd-glance {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px 28px;
+  width: 100%;
+  max-width: 720px;
+  margin-top: 16px;
+}
+
+.bd-glance > div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 16px;
+  border-top: 2px solid var(--shadow);
+}
+
+.bd-glance dd {
+  font-family: var(--font-pixel);
+  font-size: var(--t-big);
+  line-height: 1;
+  color: var(--white);
+  -webkit-font-smoothing: none;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.bd-head-pic {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: clamp(12px, 2vw, 24px);
+  background: var(--shadow);
+  clip-path: var(--bd-step);
+}
+
+.bd-head-pic figcaption code {
+  font-size: inherit;
+  color: var(--parch);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+/* a scene's box: it keeps its place, and the picture sits in it at a whole scale */
+.bd-head-stage,
+.bd-room-pic {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  overflow: hidden;
+}
+
+.bd-head-stage img,
+.bd-room-pic img {
+  display: block;
+  max-width: none;
+  image-rendering: pixelated;
+}
+
+/* -------------------------------------------------------------- sections */
+
+/* .mk-wrap (marketing.css, loaded after this file) sets no vertical padding: these must outrank it */
+.bd .bd-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+  padding-top: clamp(56px, 7vw, 112px);
+  padding-bottom: clamp(56px, 7vw, 112px);
+  border-top: 2px solid var(--shadow);
+}
+
+.bd-sec-head {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 5fr) minmax(0, 5fr);
+  gap: 24px;
+  align-items: baseline;
+}
+
+.bd-sec-head > p:not(.mk-label) {
+  max-width: 56ch;
+}
+
+.bd-note {
+  max-width: 88ch;
+  font-size: 0.95rem;
+  color: var(--lstone);
+}
+
+.bd .bd-note a {
+  color: var(--parch);
+}
+
+/* ------------------------------------------------------------- templates */
+
+.bd-tpls {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.bd-tpl {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  padding: clamp(20px, 2vw, 28px);
+  background: var(--shadow);
+  clip-path: var(--bd-step);
+}
+
+.bd-tpl > p {
+  flex: 1;
+}
+
+/* the seventh, scenery, takes the row's last two places */
+.bd-tpl:last-child {
+  grid-column: span 2;
+}
+
+.bd-tpl-icon {
+  flex: none;
+}
+
+.bd-facts {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  padding-top: 14px;
+  border-top: 2px solid var(--ink);
+}
+
+.bd-facts > div {
+  display: grid;
+  grid-template-columns: 7.5em minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+}
+
+.bd-facts dd {
+  font-size: 0.95rem;
+  color: var(--white);
+  overflow-wrap: anywhere;
+}
+
+.bd .bd-facts code {
+  font-size: var(--t-micro);
+  line-height: 1.6;
+  color: var(--parch);
+}
+
+/* ----------------------------------------------------------------- steps */
+
+.bd-steps {
+  display: flex;
+  flex-direction: column;
+}
+
+.bd-step {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: clamp(24px, 4vw, 64px);
+  align-items: start;
+  padding: clamp(32px, 4vw, 56px) 0;
+  border-top: 2px solid var(--shadow);
+}
+
+.bd-step:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.bd-step-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.bd-step-copy > p {
+  max-width: 52ch;
+}
+
+.bd-step-n {
+  font-family: var(--font-pixel);
+  font-size: var(--t-big);
+  line-height: 1;
+  color: var(--lstone);
+  -webkit-font-smoothing: none;
+}
+
+.bd-measure {
+  font-size: 0.95rem;
+  color: var(--parch);
+}
+
+.bd-measure .mk-label {
+  margin-right: 8px;
+}
+
+.bd-code {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.bd-code pre {
+  --tab: 4;
+  margin: 0;
+  padding: clamp(16px, 2vw, 24px);
+  font-family: var(--font-pixel);
+  font-size: var(--t-micro);
+  line-height: 1.6;
+  color: var(--parch);
+  background: var(--shadow);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: var(--tab);
+  -webkit-font-smoothing: none;
+  clip-path: var(--bd-step);
+}
+
+/* one block a line, so a wrapped line hangs under its own indent (Builders.tsx sets it) */
+.bd-code pre code > span {
+  display: block;
+  min-height: 1.6em;
+}
+
+.bd-code pre code {
+  font-size: inherit;
+  color: inherit;
+}
+
+.bd-code .bd-cm {
+  color: var(--lstone);
+}
+
+.bd-code figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  font-size: 0.9rem;
+  color: var(--lstone);
+}
+
+.bd .bd-code figcaption a,
+.bd .bd-proof a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+
+/* small mono on Departure Mono's own 11 px grid */
+.bd .bd-code figcaption code,
+.bd .bd-proof code,
+.bd .bd-room-owner code {
+  font-size: var(--t-micro);
+}
+
+.bd-cost {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: clamp(16px, 2vw, 24px);
+  background: var(--shadow);
+  clip-path: var(--bd-step);
+}
+
+.bd-cost dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.bd-cost dl > div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.bd-cost dd {
+  font-family: var(--font-pixel);
+  font-size: var(--t-title);
+  line-height: 1;
+  color: var(--white);
+  -webkit-font-smoothing: none;
+  white-space: nowrap;
+}
+
+.bd-cost > p:last-child {
+  font-size: 0.95rem;
+  color: var(--parch);
+}
+
+/* ------------------------------------------------------------ guarantees */
+
+.bd-safe {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(24px, 4vw, 64px);
+}
+
+.bd-safe-col {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.bd-safe-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.bd-safe-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 20px 0 8px;
+  border-top: 2px solid var(--shadow);
+}
+
+.bd-proof {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: 0 14px;
+}
+
+.bd-proof-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+}
+
+.bd .bd-proof a code {
+  color: var(--parch);
+}
+
+.bd-limit {
+  max-width: 88ch;
+  padding: clamp(16px, 2vw, 24px);
+  background: var(--shadow);
+  clip-path: var(--bd-step);
+}
+
+/* ---------------------------------------------------------------- rooms */
+
+.bd-status {
+  font-family: var(--font-pixel);
+  font-size: var(--t-body);
+  color: var(--lstone);
+  -webkit-font-smoothing: none;
+}
+
+.bd-rooms {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.bd-room {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 12px 0;
+  background: var(--shadow);
+  clip-path: var(--bd-step);
+}
+
+.bd-room-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 8px 16px;
+}
+
+.bd-room-h {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  font-weight: 400;
+  line-height: 1.1;
+  color: var(--white);
+}
+
+.bd .bd-room-a {
+  text-decoration-color: var(--shadow);
+}
+
+/* the whole card is the link: its box covers the card */
+.bd-room-a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.bd .bd-room-a:hover,
+.bd .bd-room:hover .bd-room-a {
+  text-decoration-color: var(--gold);
+}
+
+/* the card's clip-path drops outlines, so focus is a gold rule drawn inside it */
+.bd .bd-room-a:focus-visible {
+  outline: none;
+}
+
+.bd-room::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  z-index: 1;
+  border: 2px solid transparent;
+  pointer-events: none;
+}
+
+.bd-room:has(.bd-room-a:focus-visible)::before {
+  border-color: var(--gold);
+}
+
+.bd-room-owner {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.bd .bd-room-owner code {
+  color: var(--parch);
+}
+
+/* --------------------------------------------------------------- the end */
+
+.bd .bd-end {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  align-items: end;
+  gap: 40px clamp(32px, 5vw, 96px);
+}
+
+.bd-end-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 24px;
+}
+
+.bd-end-copy > p:not(.mk-label) {
+  max-width: 56ch;
+}
+
+.bd-cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 32px;
+  margin-top: 8px;
+}
+
+.bd-more {
+  display: flex;
+  flex-direction: column;
+}
+
+.bd-more li {
+  border-top: 2px solid var(--shadow);
+}
+
+.bd-more li:last-child {
+  border-bottom: 2px solid var(--shadow);
+}
+
+.bd .bd-more a {
+  display: flex;
+  align-items: center;
+  min-height: 52px;
+  text-decoration: none;
+}
+
+.bd .bd-more a:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--gold);
+}
+
+/* ---------------------------------------------------------------- motion */
+
+@media (prefers-reduced-motion: no-preference) {
+  .bd .bd-room-a,
+  .bd .bd-more a {
+    transition: text-decoration-color var(--dur-swap) steps(2);
+  }
+}
+
+/* ---------------------------------------------------------- small screens */
+
+@media (max-width: 1100px) {
+  .bd-tpls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .bd-rooms {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 960px) {
+  .bd .bd-head,
+  .bd .bd-end {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bd-sec-head {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .bd-step {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bd-safe {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .bd-tpls,
+  .bd-rooms {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bd-tpl:last-child {
+    grid-column: auto;
+  }
+
+  .bd-glance {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .bd-glance dd {
+    font-size: var(--t-title);
+  }
+
+  .bd-cost dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bd-code pre {
+    --tab: 2;
+  }
+}
