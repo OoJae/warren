@@ -22,7 +22,7 @@ test("says what a room is, with the Workshop's seven templates and four steps", 
   await page.goto("/builders");
   await expect(page).toHaveTitle("Build a room · Warren");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Dig a room of your own.");
-  await expect(page.getByRole("img", { name: "An empty cave room, waiting for its builder." })).toBeVisible();
+  await expect(page.getByRole("img", { name: "An empty cave room with one lantern lit, waiting for its builder." })).toBeVisible();
 
   const templates = page.getByRole("list", { name: "The Workshop's seven templates" });
   await expect(templates.getByRole("listitem")).toHaveCount(7);
