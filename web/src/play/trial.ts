@@ -29,10 +29,16 @@ export const TRIAL_MAX_MESSAGES = 64;
 export const TRIAL_GAS = 600_000_000n;
 /** Simulation skips the minimum gas price, so the smallest valid fee does (a zero fee is refused as non-canonical). */
 export const TRIAL_FEE_UGNOT = 1n;
-/** Below this balance the trial is not offered: Join alone locks 0.25 GNOT, a whole quest about 0.8. */
-export const TRIAL_MIN_UGNOT = 1_000_000n;
+/**
+ * Below this balance the trial is not offered. The node charges a replay's
+ * storage deposits against the account (in the simulation only). Measured
+ * on Onyx: Join and one command lock 0.33 GNOT; Join and 20 commands (the
+ * whole Star Chart, then a wander through every launch room: 47 messages
+ * with the walking) 1.107 GNOT. The cap of 64 messages leaves some room.
+ */
+export const TRIAL_MIN_UGNOT = 1_500_000n;
 /** How long one request to the node may take before the trial gives up on it (one try, no retry). */
-export const TRIAL_TIMEOUT_MS = 8_000;
+export const TRIAL_TIMEOUT_MS = 10_000;
 
 export interface TrialExit { readonly dir: string; readonly to: string; readonly slug: string }
 /** What the guest's walking needs of RoomJSON (a Room fits). */
@@ -208,13 +214,15 @@ export function createTrial(d: TrialDeps): Trial {
     const refusal = (e: unknown, replayed: number, last: number): TrialAnswer => {
       // Join (message 0), the ante handler (null), the node, or a reply this trial cannot read
       if (!(e instanceof WarrenTxError) || e.failedMsg === null || e.failedMsg === 0) return fail("down");
+      // only the world's or a room's own refusal says something about the world; the rest (a deposit, gas, funds) does not
+      const theirs = e.code === "world-refusal" || e.code === "room-panic";
       if (e.failedMsg <= replayed) {
+        if (!theirs) return fail("down");
         // an earlier command no longer replays: the live world moved under the trial
         reset();
         return fail("reset");
       }
-      // only the command's own refusal, in the world's or the room's words, is an answer; the rest (a deposit, gas, funds) is not
-      if (e.failedMsg === last && (e.code === "world-refusal" || e.code === "room-panic")) return fail("refused", { error: e });
+      if (e.failedMsg === last && theirs) return fail("refused", { error: e });
       return fail("down");
     };
 

@@ -22,7 +22,7 @@ import { TRIAL_LABEL, trialState } from "./trial.ts";
 import type { Line, LineInit, Token } from "./types.ts";
 
 /** How long a trial command may take, loading included, before the visitor gets today's answer instead. */
-export const TRIAL_DEADLINE_MS = 15_000;
+export const TRIAL_DEADLINE_MS = 20_000;
 
 const joinText = (tokens: readonly Token[]): string => tokens.map((t) => t.text).join("");
 const trialLine = (l: LineInit): LineInit => ({ ...l, trial: true });

@@ -213,6 +213,16 @@ describe("the replay", () => {
     expect(u.used).toBe(0);
   });
 
+  it("does not start over when an earlier command fails for want of funds, gas or a deposit", async () => {
+    let broken = false;
+    const w = world({ fail: (cmd, i) => (broken && cmd === "look" && i === 1 ? new WarrenTxError({ code: "insufficient-funds", message: "out of GNOT", failedMsg: i }) : null) });
+    const t = trialOver(w);
+    await t.run("look", P("commons"));
+    broken = true;
+    expect(await t.run("inventory", P("commons"))).toMatchObject({ ok: false, why: "down", used: 1 });
+    expect(t.used).toBe(1);
+  });
+
   it("fails closed on anything that is not the room's answer", async () => {
     const cases: [string, WarrenTxError | Error][] = [
       ["network", new WarrenTxError({ code: "network", message: "Can't reach the network." })],
