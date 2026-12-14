@@ -14,12 +14,31 @@
 //   6. otherwise wait.
 //
 // Under the quiet rule (it spoke last, twice in a row) it skips 1, 2 and 4.
+// Pinned to a room, it is offered only 1 and 2 (the observer raises no
+// other trigger).
+//
+// It never fails and never calls out: it is declared on chain as what it
+// is (kind "scripted", model "none (scripted rules)"). Everything it says
+// is one of the fixed phrases below filled in with room text, exits, map
+// titles and player names; it never repeats what a player wrote.
 
 import { clipText } from "../command.ts";
+import { SCRIPTED_DECLARATION } from "../config.ts";
 import { names, type ExitInfo, type Observation } from "../observe.ts";
 import type { Brain, Decision, Persona } from "./types.ts";
 
 const SOURCE = "scripted";
+
+/** The fixed words of every line it can say, for the echo guard's list of the resident's own words. */
+export function stockPhrases(me: Persona): string[] {
+  return [
+    "Welcome to the Warren", `I'm ${me.display}, the lamplighter.`, "answers to", "'help' lists the rest.",
+    "Type 'help' to see what you can do.", "you are in", "from here go", "then", "the ways are",
+    "has no way out that I know. Try 'home'.", "Try 'help', and examine what the room mentions. No spoilers from me.",
+    "nothing here answers beyond the world's commands. Try 'help', or walk on:", "I only know what the rooms tell me.",
+    "try 'look'.", "lights the lamp by the door and sketches", "into the travelogue.",
+  ];
+}
 
 function firstSentence(s: string): string {
   const m = /^(.+?[.!?])(\s|$)/u.exec(s.trim());
@@ -107,13 +126,13 @@ export function decideScripted(obs: Observation, me: Persona): Decision {
     }
     if (obs.newcomers.length > 0) return speak("say", greeting(obs.newcomers, obs, me), `greet ${obs.newcomers.join(", ")}`);
   }
-  if (obs.startup) return act("look", "first look around");
+  if (obs.triggers.includes("startup")) return act("look", "first look around");
   if (obs.triggers.includes("first-visit") && !obs.quiet) {
     const r = obs.room;
     const note = clipText(`${r.title}: exits ${r.exits.map((e) => e.dir).join(", ") || "none"}${r.verbs.length > 0 ? `; answers to ${r.verbs.join(", ")}` : ""}.`);
     return speak("emote", `lights the lamp by the door and sketches ${r.title} into the travelogue.`, "light a new room's lamp", note);
   }
-  if (obs.wanderDue) {
+  if (obs.wanderDue && obs.triggers.includes("wander")) {
     const e = pickExit(obs.room.exits);
     if (e) return act(`go ${e.dir}`, e.visited ? `walk on to ${e.title || e.to}` : "map an unvisited room");
   }
@@ -121,5 +140,5 @@ export function decideScripted(obs: Observation, me: Persona): Decision {
 }
 
 export function scriptedBrain(me: Persona): Brain {
-  return { name: SOURCE, decide: (obs) => Promise.resolve(decideScripted(obs, me)) };
+  return { name: SOURCE, kind: "scripted", declaration: SCRIPTED_DECLARATION, decide: (obs) => Promise.resolve(decideScripted(obs, me)) };
 }
