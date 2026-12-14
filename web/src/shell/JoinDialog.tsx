@@ -3,7 +3,7 @@
 // in the same approval. A world refusal shows here, before any pop-up.
 
 import { type ReactNode, useEffect, useState } from "react";
-import { gnot } from "@warren/session-signer/core";
+import { WarrenTxError, gnot } from "@warren/session-signer/core";
 import { network } from "../config/networks.ts";
 import { usePlay } from "../session/store.ts";
 import { join, messageOf } from "../session/start.ts";
@@ -14,6 +14,7 @@ import { Dialog } from "../ui/Dialog.tsx";
 import { reads } from "../world/client.ts";
 import { nameProblem } from "../world/validate.ts";
 import { GrantTerms } from "./GrantTerms.tsx";
+import { TwinNote } from "./Twin.tsx";
 
 type Check =
   | { readonly s: "idle" }
@@ -22,9 +23,17 @@ type Check =
   | { readonly s: "ok"; readonly cost: CostPreview }
   | { readonly s: "refused"; readonly why: string };
 
-function costText(c: CostPreview): string {
+/**
+ * What joining costs, as one statement: this Join's gas and deposit, then a
+ * whole quest as measured. Most of the deposit comes back on Leave: the
+ * world's gas goldens store 2,524 B for a Join and 296 B for a Join then a
+ * Leave (gno/p/nym-warren001/worldgas/v1/filetests, z_gas_join and
+ * z_gas_leave). The quest is the Star Chart played on Onyx on 14 December
+ * 2026, Join included (README, "A tour with receipts").
+ */
+export function costText(c: CostPreview): string {
   const est = c.estimate ? "about " : "";
-  return `Joining stores ${est}${bytes(c.bytes)}: a ${gnot(c.depositUgnot)} GNOT deposit, refunded if you leave, plus ${est}${gnot(c.feeUgnot)} GNOT gas. Capped at 0.5 GNOT.${c.estimate ? " (An estimate: this account has not signed anything yet.)" : ""}`;
+  return `Joining costs ${est}${gnot(c.feeUgnot)} GNOT in gas and locks a ${est}${gnot(c.depositUgnot)} GNOT deposit for the ${bytes(c.bytes)} it stores, most of which comes back if you leave; the whole Star Chart quest, Join included, took 0.26 GNOT in fees and 1.15 GNOT of deposits on the Onyx testnet.${c.estimate ? " (An estimate: this account has not signed anything yet.)" : ""}`;
 }
 
 export function JoinDialog(): ReactNode {
@@ -36,6 +45,8 @@ export function JoinDialog(): ReactNode {
   const [choice, setChoice] = useState<GrantChoice>(GRANT_DEFAULT);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // the Join failed for want of GNOT (mainnet then offers the testnet twin)
+  const [broke, setBroke] = useState(false);
   const sessions = control?.grantsSessions ?? false;
   const n = name.trim().toLowerCase();
   const why = n === "" ? "" : nameProblem(n);
@@ -64,8 +75,9 @@ export function JoinDialog(): ReactNode {
     if (!control || check.s !== "ok" || busy) return;
     setBusy(true);
     setError(null);
+    setBroke(false);
     join(control, name.trim().toLowerCase(), useSession && sessions ? choice : null)
-      .catch((e: unknown) => { setError(messageOf(e)); })
+      .catch((e: unknown) => { setError(messageOf(e)); setBroke(e instanceof WarrenTxError && e.action === "faucet"); })
       .finally(() => { setBusy(false); });
   };
 
@@ -117,6 +129,8 @@ export function JoinDialog(): ReactNode {
         {sessions ? <p className="muted small">One approval in Adena joins you and grants the session together.</p> : null}
       </form>
       {error ? <p className="dialog-error" role="alert">{error}</p> : null}
+      {/* an estimate: the chain could not simulate for this account (it has never signed, or holds too little GNOT) */}
+      {broke || (check.s === "ok" && check.cost.estimate) ? <TwinNote /> : null}
     </Dialog>
   );
 }
