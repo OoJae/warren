@@ -42,6 +42,7 @@ export function notOpen(...errors: readonly unknown[]): boolean {
 /** R7: the world is not deployed on this network yet. Every page says so the same way. */
 export function NotOpen(): ReactNode {
   const twin = twinHref("/");
+  const gnoweb = worldHomeUrl(network);
   return (
     <div className="page page-narrow nothing">
       <div className="nothing-art" aria-hidden="true"><span>⌂</span></div>
@@ -50,7 +51,7 @@ export function NotOpen(): ReactNode {
       {twin ? <p>Meanwhile you can play it on the Onyx testnet, free and without a wallet.</p> : null}
       <p className="nothing-actions">
         {twin ? <a className="btn btn-gold btn-m" href={twin}>Play on the testnet</a> : null}
-        <a className="btn btn-wood btn-m" href={worldHomeUrl(network)} target="_blank" rel="noopener noreferrer">Look on gnoweb ↗</a>
+        {gnoweb ? <a className="btn btn-wood btn-m" href={gnoweb} target="_blank" rel="noopener noreferrer">Look on gnoweb ↗</a> : null}
       </p>
     </div>
   );

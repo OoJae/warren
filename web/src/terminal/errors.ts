@@ -76,6 +76,8 @@ export function errorLines(e: WarrenTxError, ctx: ErrorContext = {}): LineInit[]
     }
     case "faucet": {
       if (network.faucetUrl) out.push(hint(`Free testnet GNOT: ${network.faucetUrl}`, [{ text: "Free testnet GNOT: " }, { text: network.faucetUrl, act: { href: network.faucetUrl } }]));
+      // the sandbox's own faucet, one click in the burner dialog: once per address between two nightly wipes
+      if (network.key === "sandbox") out.push(hint("Ask the sandbox's faucet: one drip per address between two nightly wipes.", [{ text: "Ask the " }, { text: "sandbox's faucet", act: { dialog: "burner" } }, { text: ": one drip per address between two nightly wipes." }]));
       // mainnet has no faucet: the testnet twin, where a throwaway key plays for free
       const twin = twinHref("/");
       if (twin !== null) out.push(hint("You can play free on the testnet instead, without a wallet.", [{ text: "You can " }, { text: "play free on the testnet", act: { href: twin } }, { text: " instead, without a wallet." }]));

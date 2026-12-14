@@ -1,5 +1,6 @@
 // Links built from validated parts only (docs/design-web.md §3.12). Chain
-// text is never linkified.
+// text is never linkified. Every gnoweb link is null on a network with no
+// gnoweb (the sandbox), and every caller then leaves it out.
 
 import type { Network } from "../config/networks.ts";
 import { isAddr, isName, isPath, isSlug } from "./validate.ts";
@@ -7,7 +8,7 @@ import { isAddr, isName, isPath, isSlug } from "./validate.ts";
 const PREFIX = "gno.land/";
 
 function realmUrl(net: Network, path: string): string | null {
-  if (!isPath(path) || !path.startsWith(PREFIX)) return null;
+  if (net.gnowebUrl === null || !isPath(path) || !path.startsWith(PREFIX)) return null;
   return `${net.gnowebUrl}/${path.slice(PREFIX.length)}`;
 }
 
@@ -34,13 +35,13 @@ export function journeyUrl(net: Network, name: string): string | null {
   return u !== null && isName(name) ? `${u}:journey/${name}` : null;
 }
 
-export function worldHomeUrl(net: Network): string {
+export function worldHomeUrl(net: Network): string | null {
   return realmUrl(net, net.worldPath) ?? net.gnowebUrl;
 }
 
 /** An account on gnoweb (its realms and balances). */
 export function accountUrl(net: Network, addr: string): string | null {
-  return isAddr(addr) ? `${net.gnowebUrl}/u/${addr}` : null;
+  return net.gnowebUrl !== null && isAddr(addr) ? `${net.gnowebUrl}/u/${addr}` : null;
 }
 
 /** In-app routes. */

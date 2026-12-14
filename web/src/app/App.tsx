@@ -1,8 +1,10 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { type ReactNode, Suspense, lazy } from "react";
 import { Route, Switch, useLocation } from "wouter";
+import { SANDBOX_BUILD } from "../sandbox/booted.ts";
 import { useSettings } from "../session/settings.ts";
 import { TopBar } from "../shell/TopBar.tsx";
+import { SandboxBanner } from "../shell/SandboxBanner.tsx";
 import { PlayDialog } from "../shell/PlayDialog.tsx";
 import { JoinDialog } from "../shell/JoinDialog.tsx";
 import { GrantDialog } from "../shell/GrantDialog.tsx";
@@ -56,9 +58,10 @@ export function App(): ReactNode {
   const pixelFont = useSettings((s) => s.pixelFont);
   return (
     <QueryClientProvider client={queryClient}>
-      <div className={`app ${pixelFont ? "" : "plain-terminal"}`}>
+      <div className={`app ${pixelFont ? "" : "plain-terminal"} ${SANDBOX_BUILD ? "has-banner" : ""}`}>
         <SkipLink />
         <TopBar />
+        {SANDBOX_BUILD ? <SandboxBanner /> : null}
         <main className="main" id="main" tabIndex={-1}>
           <Routes />
         </main>

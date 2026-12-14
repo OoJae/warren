@@ -3,25 +3,31 @@ import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 
-// src/config/networks.ts's endpoints, as origins (this file cannot import the app's modules)
-interface Net { rpc: string; indexer: string | null; gnoweb: string }
+// src/config/networks.ts's endpoints, as origins (this file cannot import the app's modules).
+// The sandbox's RPC is the build's VITE_RPC_URL (checkEnv requires it), and it runs no gnoweb and no indexer.
+interface Net { rpc: string; indexer: string | null; gnoweb: string | null }
 const NETS: Partial<Record<string, Net>> = {
   onyx: { rpc: "https://rpc.onyx.testnets.gno.land:443", indexer: "https://indexer.onyx.testnets.gno.land", gnoweb: "https://onyx.testnets.gno.land" },
   mainnet: { rpc: "https://rpc.gno.land:443", indexer: "https://indexer.gno.land", gnoweb: "https://gno.land" },
   local: { rpc: "http://127.0.0.1:26657", indexer: null, gnoweb: "http://127.0.0.1:8888" },
+  sandbox: { rpc: "", indexer: null, gnoweb: null },
 };
 const WORLD = "r/nym-warren001/world/v1";
 
 function netOf(key: string): Net {
   const n = NETS[key];
-  if (!n) throw new Error(`VITE_WARREN_NETWORK must be onyx, mainnet or local, not ${key}`);
+  if (!n) throw new Error(`VITE_WARREN_NETWORK must be onyx, mainnet, local or sandbox, not ${key}`);
   return n;
 }
 
-/** The no-JS fallback's link: the world's gnoweb page on this build's network. */
+/** The no-JS fallback's link: the world's gnoweb page on this build's network; on the sandbox, which has none, no link. */
 function noscriptLink(env: Record<string, string>, dev: boolean): Plugin {
   const net = netOf(env["VITE_WARREN_NETWORK"] ?? (dev ? "local" : "onyx"));
-  const gnoweb = env["VITE_GNOWEB_URL"] ?? net.gnoweb;
+  const gnoweb = net.gnoweb === null ? null : env["VITE_GNOWEB_URL"] ?? net.gnoweb;
+  if (gnoweb === null) {
+    const text = '<p class="noscript">Warren needs JavaScript to play. The Warren sandbox has no gnoweb pages to walk instead.</p>';
+    return { name: "warren-noscript", transformIndexHtml: (html) => html.replace(/<p class="noscript">[\s\S]*?<\/p>/u, text) };
+  }
   const url = `${new URL(gnoweb).origin}/${WORLD}`;
   return { name: "warren-noscript", transformIndexHtml: (html) => html.replace("%WARREN_GNOWEB_WORLD%", url) };
 }
@@ -83,7 +89,11 @@ function csp(env: Record<string, string>): Plugin {
  */
 function checkEnv(env: Record<string, string>, build: boolean): void {
   if (build && (env["VITE_WARREN_NETWORK"] ?? "") === "") {
-    throw new Error("VITE_WARREN_NETWORK is required for a production build: mainnet, onyx or local, as in `VITE_WARREN_NETWORK=onyx npm run build` (web/README.md, \"Configure the network\")");
+    throw new Error("VITE_WARREN_NETWORK is required for a production build: mainnet, onyx, local or sandbox, as in `VITE_WARREN_NETWORK=onyx npm run build` (web/README.md, \"Configure the network\")");
+  }
+  // the sandbox is hosted wherever its operator puts it: the build names it, and reads its chain id from it at boot
+  if (env["VITE_WARREN_NETWORK"] === "sandbox" && !/^https?:\/\/[^/@\s]+(?:\/\S*)?$/.test(env["VITE_RPC_URL"] ?? "")) {
+    throw new Error("VITE_RPC_URL is required for a sandbox build: the sandbox's address, as in `VITE_WARREN_NETWORK=sandbox VITE_RPC_URL=https://sandbox.example npm run build` (web/README.md, \"Build for the sandbox\")");
   }
   const twin = env["VITE_WARREN_TWIN_URL"] ?? "";
   if (twin !== "" && !/^https?:\/\/[^/@\s]+(?:\/\S*)?$/.test(twin)) {

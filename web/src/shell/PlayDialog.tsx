@@ -49,6 +49,8 @@ export function PlayDialog(): ReactNode {
   };
 
   const connecting = play.status === "connecting" || busy;
+  // Adena would need the sandbox as a custom network, and its chain id changes at every nightly wipe
+  const sandbox = network.key === "sandbox";
   // From the Workshop: the same wallets, to sign a deploy and a Dig; no Join asked for now.
   const build = play.purpose === "build";
   const title = build ? "Connect to build" : "Play in the Warren";
@@ -82,10 +84,17 @@ export function PlayDialog(): ReactNode {
     <li className="choice" key="burner">
       <div className="choice-text">
         {burner === null ? (
-          <>
-            <h3>Play on testnet without a wallet</h3>
-            <p>A throwaway key made in this browser, funded from the free testnet faucet. As safe as this tab, and only for {network.label}.</p>
-          </>
+          sandbox ? (
+            <>
+              <h3>Play without a wallet</h3>
+              <p>A throwaway key made in this browser, funded by the sandbox&apos;s faucet in one click. As safe as this tab, and only for the {network.label}.</p>
+            </>
+          ) : (
+            <>
+              <h3>Play on testnet without a wallet</h3>
+              <p>A throwaway key made in this browser, funded from the free testnet faucet. As safe as this tab, and only for {network.label}.</p>
+            </>
+          )
         ) : (
           <>
             <h3>Your key in this browser</h3>
@@ -93,7 +102,7 @@ export function PlayDialog(): ReactNode {
           </>
         )}
       </div>
-      <Button variant={adena && burner === null ? "wood" : "gold"} disabled={connecting} onClick={() => { play.openDialog("burner"); }}>
+      <Button variant={adena && burner === null && !sandbox ? "wood" : "gold"} disabled={connecting} onClick={() => { play.openDialog("burner"); }}>
         {burner === null ? "Make my key" : "Continue"}
       </Button>
     </li>
@@ -105,6 +114,11 @@ export function PlayDialog(): ReactNode {
           Your room is deployed by the key you connect here: it becomes the room&apos;s owner, and pays its storage on {network.label}.
           You can join and play with the same key later.
         </p>
+      ) : sandbox ? (
+        <p className="dialog-lede">
+          Join with a name, and every command you type becomes a transaction on the {network.label}, signed by a key this
+          page makes in your browser: no wallet, no pop-ups.
+        </p>
       ) : (
         <p className="dialog-lede">
           Join with a name, and every command you type becomes a transaction on {network.label}. Approve once; after that,
@@ -115,9 +129,9 @@ export function PlayDialog(): ReactNode {
         {/* mainnet: the testnet twin, first and gold when there is no Adena here to connect (as in a phone's browser) */}
         {!build && !adena ? <TwinChoice first /> : null}
         {/* without Adena installed (A9), or with a key in this browser already, the one-click way in comes first */}
-        {(adena && burner === null) || burnerChoice === null ? <>{adenaChoice}{burnerChoice}</> : <>{burnerChoice}{adenaChoice}</>}
+        {sandbox ? burnerChoice : (adena && burner === null) || burnerChoice === null ? <>{adenaChoice}{burnerChoice}</> : <>{burnerChoice}{adenaChoice}</>}
         {!build && adena ? <TwinChoice first={false} /> : null}
-        {mock?.available() && !build ? (
+        {mock?.available() && !build && !sandbox ? (
           <li className="choice choice-dev">
             <div className="choice-text">
               <h3>Dev mock wallet</h3>
@@ -134,6 +148,11 @@ export function PlayDialog(): ReactNode {
           <Button variant="ghost" onClick={play.closeDialog}>{build ? "Not now" : "Keep looking"}</Button>
         </li>
       </ul>
+      {sandbox ? (
+        <p className="muted small">
+          No wallets here: Adena would need the sandbox added as a network of its own, and its chain id changes at every nightly wipe.
+        </p>
+      ) : null}
       {play.error ? <p className="dialog-error" role="alert">{play.error}</p> : null}
     </Dialog>
   );

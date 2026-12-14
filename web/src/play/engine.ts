@@ -12,6 +12,8 @@ import type {
   CostPreview, DeployCost, DeployPackage, JoinResult, PlayControl, PlayHooks, SessionView,
 } from "../session/types.ts";
 import type { CommandSigner, MasterAccount, PlayMode, PlayPort } from "../wallet/types.ts";
+import { SANDBOX_BUILD } from "../sandbox/booted.ts";
+import { watchedFetch } from "../sandbox/store.ts";
 import { AdenaWallet } from "./adena.ts";
 import { BurnerWallet } from "./burner.ts";
 
@@ -24,7 +26,7 @@ let shared: { rpc: Rpc; vault: Promise<Vault> } | null = null;
 
 /** One RPC client and one vault per page. */
 function chain(net: Network): { rpc: Rpc; vault: Promise<Vault> } {
-  shared ??= { rpc: createRpc(net.rpcUrl), vault: openVault() };
+  shared ??= { rpc: createRpc(net.rpcUrl, SANDBOX_BUILD ? { fetch: watchedFetch(net.rpcUrl) } : {}), vault: openVault() };
   return shared;
 }
 

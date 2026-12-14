@@ -131,7 +131,7 @@ export function JoinDialog(): ReactNode {
             <GrantTerms choice={choice} onChoice={setChoice} />
           </>
         ) : (
-          <p className="grant-text">Your burner key signs the Join and every command after it, silently. Testnet GNOT only.</p>
+          <p className="grant-text">Your burner key signs the Join and every command after it, silently. {network.key === "sandbox" ? "Sandbox" : "Testnet"} GNOT only.</p>
         )}
         <div className="dialog-actions">
           <Button variant="gold" type="submit" disabled={!ready || busy}>

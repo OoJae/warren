@@ -64,9 +64,9 @@ The build talks to one network, chosen at build time:
 
 | variable | default | meaning |
 | --- | --- | --- |
-| `VITE_WARREN_NETWORK` | none: `vite build` fails without it (`local` in `vite dev`) | `mainnet` (chain `gnoland-1`), `onyx` (chain `onyx-1`) or `local` (chain `dev`) |
-| `VITE_RPC_URL` | mainnet: `https://rpc.gno.land:443`; Onyx: `https://rpc.onyx.testnets.gno.land:443`; local: `http://127.0.0.1:26657` | JSON-RPC endpoint (reads, simulation, broadcast) |
-| `VITE_GNOWEB_URL` | mainnet: `https://gno.land`; Onyx: `https://onyx.testnets.gno.land`; local: `http://127.0.0.1:8888` | links to room source and gnoweb pages |
+| `VITE_WARREN_NETWORK` | none: `vite build` fails without it (`local` in `vite dev`) | `mainnet` (chain `gnoland-1`), `onyx` (chain `onyx-1`), `local` (chain `dev`) or `sandbox` (the Warren sandbox, chain id read at boot: below) |
+| `VITE_RPC_URL` | mainnet: `https://rpc.gno.land:443`; Onyx: `https://rpc.onyx.testnets.gno.land:443`; local: `http://127.0.0.1:26657`; sandbox: none, required | JSON-RPC endpoint (reads, simulation, broadcast) |
+| `VITE_GNOWEB_URL` | mainnet: `https://gno.land`; Onyx: `https://onyx.testnets.gno.land`; local: `http://127.0.0.1:8888`; sandbox: ignored (it runs no gnoweb) | links to room source and gnoweb pages |
 | `VITE_WARREN_TWIN_URL` | none | for a mainnet build: the address of the same client built for Onyx (the testnet twin). It is linked where a visitor would otherwise stop: the Play dialog (first when there is no Adena, as in a phone's browser), the Join dialog when the account has no GNOT or too little to join, the terminal when it has none, the ghost's "type play" hint, and the not-open page. Unset: no link. An address that is not absolute `http(s)` fails the build |
 | `WARREN_APP_PORT` | `5181` | port of `vite dev` / `vite preview` |
 | `VITE_WARREN_TRIAL_ADDRESS` | unset (no trial) | the ghost trial's account on this build's network: a plain account holding at least 1.5 GNOT that never signs and never joins. Set, a ghost's command that would get the nudge to join is simulated as a guest of that account instead ([design-web §1.3](../docs/design-web.md)) |
@@ -101,6 +101,59 @@ themselves; `vite preview` sends them, for the network named by its own
 stays look-only.
 `npm run build` (with `VITE_WARREN_NETWORK` set) fails when the first paint
 grows past 160 KB of gzipped JS or the lazily loaded play chunk past 130 KB.
+
+## Build for the sandbox
+
+The Warren sandbox ([`tools/sandbox`](../tools/sandbox/README.md)) is a
+throwaway gnodev with the Warren launched on it, run by Warren's team: not a
+Gno.land network and not a testnet. It is wiped every night, runs no gnoweb
+and no indexer, has its own faucet, and lists a room as soon as the
+Workshop's code check finds no errors in it. It is hosted wherever its
+operator puts it, so the build takes its address:
+
+```sh
+VITE_WARREN_NETWORK=sandbox VITE_RPC_URL=https://<the sandbox> npm run build -w @warren/web
+```
+
+A sandbox build without `VITE_RPC_URL` (an absolute `http(s)` address)
+fails. The sandbox must list the client's origin in its
+`SANDBOX_FAUCET_ORIGINS`, or its faucet answers the page nothing (the
+browser blocks the answer). Its chain id changes at every start and every
+nightly wipe, so the build holds none: before the app starts, the page reads
+`<VITE_RPC_URL>/health` and keeps the chain id it names for the page's life.
+Until the sandbox answers that it is up, the page shows a plain notice
+("The sandbox cannot be reached", or "is being reset") with a Try again
+button, and tries again by itself.
+
+On a sandbox build:
+
+- a strip under the top bar says the chain is wiped nightly and when next
+  (from `/health`); "being reset" while `/health` says so or the RPC answers
+  503; and, once it runs another chain than the page booted on, "The
+  sandbox was reset. Reload to play on the new chain." with a Reload
+  button. It reads `/health` every minute, every 10 s during a reset;
+- Play offers the throwaway key only (Adena would need the sandbox added as
+  a network of its own, with a new chain id every night), and its funding
+  step has one button that asks the sandbox's faucet (`POST /faucet`) for a
+  drip and shows its answer. The key is kept per chain id, so after a wipe
+  the page offers a new key by itself;
+- no gnoweb link is shown anywhere (room code, ghost pages, journeys,
+  accounts);
+- the Workshop puts a room under the signer's own address,
+  `gno.land/r/<address>/…`, the only namespace the sandbox takes, and
+  states its gas cap (500,000,000 a transaction).
+
+To try one against a local sandbox:
+
+```sh
+SANDBOX_STATE_DIR=/tmp/sbx SANDBOX_LISTEN=127.0.0.1:18431 SANDBOX_RPC_PORT=28431 \
+  SANDBOX_FAUCET_ORIGINS=http://127.0.0.1:5431 node tools/sandbox/sandbox.ts
+# another terminal, once it says "seeded 7 rooms"
+cd web
+VITE_WARREN_NETWORK=sandbox VITE_RPC_URL=http://127.0.0.1:18431 npx vite build --outDir /tmp/sbx-web
+VITE_WARREN_NETWORK=sandbox VITE_RPC_URL=http://127.0.0.1:18431 WARREN_APP_PORT=5431 npx vite preview --outDir /tmp/sbx-web
+# → http://127.0.0.1:5431 (vite preview sends the CSP for the network in its own environment)
+```
 
 ## The session model
 

@@ -78,8 +78,8 @@ export function RoomPanel(props: { room: Room; visible: boolean; isSpawn: boolea
       <div className="badges">
         {props.isSpawn ? <Badge tone="gold" title="Where every newcomer arrives">Spawn</Badge> : null}
         {code ? (
-          <Badge tone="crystal" title="Its code runs in your transaction; Warren caps what it may store at your expense at 0.5 GNOT">
-            {room.listed ? "Has code · reviewed" : "Has code"}
+          <Badge tone="crystal" title={`Its code runs in your transaction; Warren caps what it may store at your expense at 0.5 GNOT${room.listed && network.key === "sandbox" ? ". On the sandbox a room is listed when the Workshop's code check finds no errors in it: nobody reads it" : ""}`}>
+            {room.listed ? (network.key === "sandbox" ? "Has code · listed by lint" : "Has code · reviewed") : "Has code"}
           </Badge>
         ) : <Badge tone="stone" title="No code: scenery only">Scenery</Badge>}
         {room.open ? <Badge tone="moss" title="Builders may dig a portal from here to a room of their own">Open to builders</Badge> : null}
