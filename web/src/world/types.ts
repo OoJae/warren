@@ -86,6 +86,14 @@ export interface Resident {
   readonly session: string;
   readonly declared: number;
 }
+/** One room of a player's record (PlayerJSON.progress), in the order they first came. */
+export interface Progress {
+  readonly room: string;
+  readonly visits: number;
+  readonly solved: boolean;
+  /** what the room keeps for them, "key=value" */
+  readonly flags: readonly string[];
+}
 export interface Player {
   readonly name: string;
   readonly address: string;
@@ -105,6 +113,12 @@ export interface Player {
   readonly joined: number;
   readonly last: number;
   readonly commands: number;
+  /**
+   * every room the player has been in: null when the world sends no
+   * `progress`, as the world on Onyx does (it runs 3b45dfc, from before the
+   * freeze pass added the field)
+   */
+  readonly progress: readonly Progress[] | null;
 }
 export interface World {
   readonly version: string;
