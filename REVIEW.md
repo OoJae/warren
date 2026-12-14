@@ -47,8 +47,10 @@ Upstream versions used here:
 
 The harness's own command, `cmd/auditpattern`, unmodified, with one record per
 rule. Each record lists 14 packages as fixtures, each wanting 0 hits: the 13
-launch packages (6 under `p/`, `world/v1`, `stewards/v1` and the five rooms)
-and `p/nym-warren001/worldgas/v1`, which is test-only. The harness also runs
+packages of the Onyx launch (6 under `p/`, `world/v1`, `stewards/v1` and the
+five rooms) and `p/nym-warren001/worldgas/v1`, which is test-only. The launch
+now has a 14th package, the front page `r/nym-warren001/home` (29
+transactions in all); it was not among the fixtures of this run. The harness also runs
 `gno test` in every fixture. Both versions were run on 14 December 2026 on this
 tree, last with the snippet below as written: master in bash, v1.8.1 in zsh,
 each with its own `GNOHOME` (a copy of the module cache), because other gno
@@ -582,8 +584,9 @@ What the code does not protect. Each item was checked in the code.
 
 Not done for this file: no review through the button itself (it sends the code
 to an outside service); no fuzzing of Render beyond `TestRenderFuzz`; the
-harness was run on the launch packages and `worldgas`, not on `attacks/`,
-`fixtures/`, the spikes or the probes.
+harness was run on the Onyx launch's 13 packages and `worldgas`, not on
+`home`, the packages built after the launch, `attacks/`, `fixtures/`, the
+spikes or the probes.
 
 ## Counts
 

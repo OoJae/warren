@@ -78,6 +78,8 @@ The launch's build and governance calls (`Dig`, `SetOpen`, `SetPolicy`, the stew
 | World, deploy gas without (`-T`) | 248,130,646 | 251,352,834 |
 | Whole launch, 28 transactions, test files included | 1,569,954,036 gas, 2.041 GNOT fees, 386,274 B | 1,580,738,499 gas, 2.055 GNOT fees, 389,426 B |
 
+The whole-launch row was measured on 14 December 2026, when the launch was 28 transactions. Later that day the front page `r/nym-warren001/home` joined it: the launch, reads included, is now 29 transactions, 1,696.9M gas, 2.21 GNOT in fees and 403,198 B stored (README, Costs).
+
 The world's non-test source grew from 168,660 to 171,031 bytes.
 
 ## What a read costs its caller
@@ -121,7 +123,7 @@ That makes 26 worldgas goldens and 2 attack-suite goldens. Filetests do not coun
 
 On 14 December 2026, with the reads, `passport/v1` and the Registry in one tree, `tools/ci/gno-test.sh` passed all 85 Gno packages, each in a process of its own.
 
-When the reads were added, the same day, these also passed: the whole Gno suite, `gno lint` and `gno fmt -diff`; `npm run build`, `npm test` (session-signer 113, web 201, feed 19, notifier 23, resident 82, warden 16) and `npm run lint`; the whole web e2e suite against a fresh chain launched from the tree (27 passed, and 14 skipped, the screenshot specs, which run only with `WARREN_SHOTS_DIR` set); the session-signer integration tests, 16 of 16, against a gnodev started with this world; and `tools/launch.sh -n local` twice on a fresh chain, 28 transactions and then none. The world was also compiled against what Onyx runs: Onyx's kit (which differs from this tree's), grammar, scene, kittest and mapsvg, fetched with `gno mod download -remote-overrides gno.land=https://rpc.onyx.testnets.gno.land:443`. `gno lint` was clean, and `TestTypedReads` and `TestReads` passed.
+When the reads were added, the same day, these also passed: the whole Gno suite, `gno lint` and `gno fmt -diff`; `npm run build`, `npm test` (session-signer 113, web 201, feed 19, notifier 23, resident 82, warden 16) and `npm run lint`; the whole web e2e suite against a fresh chain launched from the tree (27 passed, and 14 skipped, the screenshot specs, which run only with `WARREN_SHOTS_DIR` set); the session-signer integration tests, 16 of 16, against a gnodev started with this world; and `tools/launch.sh -n local` twice on a fresh chain, 28 transactions and then none (the launch then had 28; it now has 29, with the front page). The world was also compiled against what Onyx runs: Onyx's kit (which differs from this tree's), grammar, scene, kittest and mapsvg, fetched with `gno mod download -remote-overrides gno.land=https://rpc.onyx.testnets.gno.land:443`. `gno lint` was clean, and `TestTypedReads` and `TestReads` passed.
 
 ## Never run on a public chain
 

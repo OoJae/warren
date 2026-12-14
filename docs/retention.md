@@ -1,6 +1,6 @@
 # Retention: what we would measure, and how
 
-The hackathon names six retention checkpoints. This page says how each one would be measured for Warren from public chain data, with the team's own addresses and declared AI left out, and what the measure shows today. The tool is `tools/census/`, which sends GraphQL queries to a tx-indexer and nothing else. Its rules are in `count.mts`, with tests in `count.test.mts` and `indexer.test.mts`.
+This page says how each of six retention checkpoints would be measured for Warren from public chain data, with the team's own addresses and declared AI left out, and what the measure shows today. The tool is `tools/census/`, which sends GraphQL queries to a tx-indexer and nothing else. Its rules are in `count.mts`, with tests in `count.test.mts` and `indexer.test.mts`.
 
 Nothing here is a forecast. Where this page talks about the future, it says what is planned. It promises no numbers.
 

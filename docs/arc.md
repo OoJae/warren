@@ -1,9 +1,10 @@
 # The Lost Index and the Keystone Vault
 
 Four rooms that make a second quest after the Star Chart, and a room that
-counts realms. None of them is deployed. This file gives the calls that
-would deploy, list and dig them, what each room trusts, and what each
-command cost on a local chain.
+counts realms. All five are live on Onyx since 14 December 2026, listed by
+the stewards and dug in by `tools/extras.sh -n onyx arc`; none is on
+mainnet. This file gives the calls that deploy, list and dig them, what
+each room trusts, and what each command cost on a local chain.
 
 | Room | Path | Trusts | Gives |
 |---|---|---|---|

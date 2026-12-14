@@ -1319,9 +1319,10 @@ them. *As built (wave 4), the e2e world is the real launch:*
   `tools/launch.sh` says for a local node.
 - `launchWorld` runs `tools/launch.sh -n local -k test1 -H <keys> -T` with
   `WARREN_RPC`, `WARREN_WEB`, `WARREN_PASSFILE` (an empty file) and `GNOKEY`
-  set: 13 addpkg, the Threshold closed, the launch rooms listed, the layout
-  dug, the portal hall opened, the spawn set to the commons, and governance
-  handed to the stewards (design-core §15).
+  set: 14 addpkg (the front page `r/nym-warren001/home` last), the Threshold
+  closed, governance handed to the stewards, the launch rooms listed by the
+  council, the layout dug, the portal hall opened, and the spawn set to the
+  commons by the council (design-core §15).
 - `seedWorld` then adds what a builder and the stewards would: test1
   deploys the e2e rooms `lab`, `hog`, `crash` and `liar` at
   `gno.land/r/nym-warren001/e2e/<name>/v1`, and the stewards list them with

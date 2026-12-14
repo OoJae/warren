@@ -215,14 +215,16 @@ export async function stopNode(h: NodeHandle): Promise<void> {
 
 /**
  * True when tools/launch.sh stopped on a transaction whose own output says
- * it went through ("... failed:" followed by gnokey's "OK!"). tools/chain.sh
- * tests gnokey's output with `printf ... | grep -q '^OK!'` under
- * `set -o pipefail`: when grep exits on the match before printf has written
- * the rest, printf's write fails and the pipeline counts as failed. On this
- * machine that stopped 3 of 3 launches run from the sandbox, each at a
- * different addpkg; the same launch with a grep that reads all its input
- * went through. The launch is safe to run again (it skips what is done), so
- * the sandbox runs it again.
+ * it went through ("... failed:" followed by gnokey's "OK!"). An earlier
+ * tools/chain.sh tested gnokey's output with `printf ... | grep -q '^OK!'`
+ * under `set -o pipefail`: when grep exited on the match before printf had
+ * written the rest, printf's write failed and the pipeline counted as
+ * failed. On one machine that stopped 3 of 3 launches run from the sandbox,
+ * each at a different addpkg. tools/chain.sh now tests gnokey's output with
+ * here-strings and readers that read all their input, so it no longer
+ * misreads a passing transaction that way. This check stays as a guard: the
+ * launch is safe to run again (it skips what is done), so a run that still
+ * stops like this is run again.
  */
 export function misreadSuccess(out: string): boolean {
   return /failed:\n(?:[^\n]*\n){0,2}OK!\n/u.test(out);

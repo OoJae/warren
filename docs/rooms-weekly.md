@@ -1,6 +1,6 @@
 # Rooms: the weekly errand, the Portal Hall's wings, and windows
 
-Four rooms and one package, built after the launch. None is deployed yet.
+Four rooms and one package, built after the launch. All five are live on Onyx since 14 December 2026, placed by `tools/extras.sh -n onyx weekly` (the rooms listed by the stewards and dug in, both wings open); none is on mainnet.
 
 | Package | What it is |
 |---|---|
