@@ -333,6 +333,14 @@ func TestSeason(cur realm, t *testing.T) {
 		!strings.Contains(p, `"solved":true,"flags":["wk=8","streak=2"]`) {
 		t.Errorf("alice's record in the Almanac: %s", p)
 	}
+	// Where the Almanac and the Belfry land on the map after the launch
+	// layout: west of the Commons, and the Belfry by the map's search from
+	// "up" (the Portal Hall and its wings are not in the cells it tries).
+	for _, c := range []struct{ slug, at string }{{"almanac", `"x":-1,"y":-1,"placed":true`}, {"belfry", `"x":-2,"y":-2,"placed":true`}} {
+		if j := world.RoomJSON(c.slug); !strings.Contains(j, c.at) {
+			t.Errorf("%s is not at %s: %s", c.slug, c.at, j)
+		}
+	}
 	// The room keeps nothing of its own: everything above is in the world.
 	r := world.RoomJSON("almanac")
 	if !strings.Contains(r, `"firstSolvers":["alice","carol"]`) {

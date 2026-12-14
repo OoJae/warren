@@ -15,8 +15,12 @@ import (
 	_ "gno.land/r/nym-warren001/fixtures/bare/v1"
 	_ "gno.land/r/nym-warren001/fixtures/nook/v1"
 	_ "gno.land/r/nym-warren001/fixtures/study/v1"
+	_ "gno.land/r/nym-warren001/rooms/commons/v1"
 	_ "gno.land/r/nym-warren001/rooms/eastwing/v1"
+	_ "gno.land/r/nym-warren001/rooms/library/v1"
+	_ "gno.land/r/nym-warren001/rooms/observatory/v1"
 	_ "gno.land/r/nym-warren001/rooms/portalhall/v1"
+	_ "gno.land/r/nym-warren001/rooms/tinker/v1"
 	_ "gno.land/r/nym-warren001/rooms/westwing/v1"
 	world "gno.land/r/nym-warren001/world/v1"
 )
@@ -29,6 +33,7 @@ const owner = "g1h32vs2xsguxu3pr7cayzdsgpwjhuxnhlvh882s"
 // wing is opened, it is its owner's alone.
 const closed = `
 ` + owner + `> @dig portalhall north threshold
+` + owner + `> @dig library up observatory down
 ` + owner + `> @dig portalhall east eastwing west
 ` + owner + `> @dig portalhall west westwing east
 dana> @dig eastwing nook nook out
@@ -175,8 +180,22 @@ func try(cur realm, who string, f func()) string {
 func TestTranscript(cur realm, t *testing.T) {
 	// The admin owns the Threshold. Under gno test the admin is the empty
 	// address, which a test can act as only before its first SetRealm.
-	world.Dig(cross(cur), "threshold", "south", "portalhall", "")
+	// The launch layout (tools/launch.sh), so that the wings land where they
+	// will on the chain.
+	for _, d := range []struct{ dir, to string }{{"north", "commons"}, {"east", "library"}, {"west", "tinker"}, {"south", "portalhall"}} {
+		world.Dig(cross(cur), "threshold", d.dir, d.to, "")
+	}
 	play(cur, t, closed)
+	// The wings land beside the hall, in cells the launch layout leaves free.
+	for _, c := range []struct{ slug, at string }{
+		{"commons", `"x":0,"y":-1,"placed":true`}, {"library", `"x":1,"y":0,"placed":true`}, {"tinker", `"x":-1,"y":0,"placed":true`},
+		{"observatory", `"x":1,"y":-1,"placed":true`}, {"portalhall", `"x":0,"y":1,"placed":true`},
+		{"eastwing", `"x":1,"y":1,"placed":true`}, {"westwing", `"x":-1,"y":1,"placed":true`},
+	} {
+		if j := world.RoomJSON(c.slug); !strings.Contains(j, c.at) {
+			t.Errorf("%s is not at %s: %s", c.slug, c.at, j)
+		}
+	}
 	// The launch opens the hall and each wing once they are dug in (kittest
 	// has no directive for SetOpen, which only a room's owner may call).
 	for _, r := range []string{"portalhall", "eastwing", "westwing"} {
