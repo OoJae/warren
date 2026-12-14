@@ -5,14 +5,15 @@
 # the gas one call costs in each. Local chains only: it deploys with addpkg.
 #
 #   docs/field-notes/ab-gas.sh <rpc> <gnokey home> <key>
-#   docs/field-notes/ab-gas.sh http://127.0.0.1:35057 "$KEYS" test1
+#   docs/field-notes/ab-gas.sh http://127.0.0.1:26657 /tmp/warren-keys test1
 #
-# Start a chain with `npm run node:dev -w @warren/web` (README, "Run the web
-# client locally"); its keys directory holds test1 with an empty password.
-# Every number is a simulation of the call (gnokey -simulate only) after the
-# package is deployed, so each is the gas a real transaction would use. Run
-# it twice and the differences between rows repeat exactly; the absolute
-# numbers moved by 31 gas between our two runs, every row alike.
+# Start a chain with
+#   WARREN_RPC_PORT=26657 WARREN_KEYS_DIR=/tmp/warren-keys npm run node:dev -w @warren/web
+# (README, "Run the web client locally"); its keys directory holds test1
+# with an empty password. Every number is a simulation of the call (gnokey
+# -simulate only) after the package is deployed, so each is the gas a real
+# transaction would use. Two runs on 14 Dec 2026 against the same chain
+# printed the same numbers row for row.
 set -euo pipefail
 
 rpc=${1:?rpc}; home=${2:?gnokey home}; key=${3:?key}

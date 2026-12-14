@@ -7,7 +7,7 @@
 # council back as it found it at the end. Local chains only.
 #
 #   docs/field-notes/api-gas.sh <rpc> <gnokey home>
-#   docs/field-notes/api-gas.sh http://127.0.0.1:35057 "$KEYS"
+#   docs/field-notes/api-gas.sh http://127.0.0.1:26657 /tmp/warren-keys
 #
 # It expects the chain `npm run node:dev -w @warren/web` starts (README, "Run
 # the web client locally"): the Warren launched with test1 as admin, first

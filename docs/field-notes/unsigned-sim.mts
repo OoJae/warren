@@ -5,7 +5,7 @@
 // deploy or MsgRun, still needs a signature.)
 //
 //   node docs/field-notes/unsigned-sim.mts <rpc-url|onyx> <address> [command]
-//   node docs/field-notes/unsigned-sim.mts http://127.0.0.1:35057 g1vacx7q7fwr9m8vyz44kh9m87ewczvc86k53rjl look
+//   node docs/field-notes/unsigned-sim.mts onyx g14z37mthecrtj4ww63sjk6gdcddwls7gktaw5zp look   (the tour key, a joined player)
 //
 // The account must have signed one transaction before, so the chain holds
 // its public key, and hold enough ugnot to cover the probe's fee and any
