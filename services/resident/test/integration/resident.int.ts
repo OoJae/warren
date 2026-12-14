@@ -138,6 +138,25 @@ async function heard(name: string, re: RegExp, ms = 120_000): Promise<LogEntry> 
   }
 }
 
+/**
+ * A newcomer window (in blocks) that takes in the visitor and no one who
+ * joined before it: on a chain used by earlier runs, their visitors are
+ * still in the Commons.
+ */
+async function newcomerWindow(): Promise<number> {
+  const height = (await rpc.status()).height;
+  const mine = (await reader.player(VISITOR))?.joined ?? 0;
+  let before = 0;
+  for (const p of (await reader.room("commons"))?.here ?? []) {
+    if (p.name === VISITOR || p.agent) continue;
+    const j = (await reader.player(p.name))?.joined ?? 0;
+    if (j < mine && j > before) before = j;
+  }
+  const blocks = height - mine + 2;
+  if (height - before <= blocks) throw new Error(`cannot tell ${VISITOR} from a player who joined at ${String(before)}`);
+  return blocks;
+}
+
 /** A daily command cap that leaves room for exactly `n` replies at this time of day (pinned: all kept for replies). */
 function capFor(n: number): number {
   for (let cap = n; cap < 10_000; cap++) {
@@ -236,10 +255,11 @@ describe("a resident on a local gnodev", () => {
     visitor = keySigner(rpc, "dev", visitorKey);
     await visitor.send([callMessage(visitorKey.address, WORLD, "Join", [VISITOR])], "");
 
-    // Room for two replies now: the greeting and one answer. Seeded players joined long ago are not newcomers.
+    // Room for two replies now: the greeting and one answer. Only the visitor is a newcomer:
+    // the seeded players (and visitors of earlier runs on this chain) joined before it.
     const cap = capFor(2);
     const run = background(["run", "--state", bot.path, "--pin", "commons", "--min-interval", "2", "--max-interval", "3", "--poll", "1", "--status-every", "1m"], {
-      RESIDENT_DAILY_ACTIONS: String(cap), RESIDENT_NEWCOMER_BLOCKS: "40",
+      RESIDENT_DAILY_ACTIONS: String(cap), RESIDENT_NEWCOMER_BLOCKS: String(await newcomerWindow()),
     });
     try {
       await run.waitFor(/status: .*pinned to commons, standing in commons; session expires/u);
@@ -249,16 +269,15 @@ describe("a resident on a local gnodev", () => {
       await say(`${BOT}, where can I go from here?`);
       const answer = await heard(BOT, new RegExp(`^${VISITOR}, from The Commons the ways are: south`, "u"));
       expect(answer.agent).toBe(true);
+      // What the visitor sees: the [AI] label on what it said.
+      const look = await visitor.send([callMessage(visitorKey.address, WORLD, "Do", ["look"])], "");
+      evidence["visitorHears"] = look.returns[0] ?? "";
+      expect(look.returns[0] ?? "").toContain(`${BOT} [AI] says: ${VISITOR}, from The Commons the ways are:`);
 
       await say(`${BOT}, how do I get to the library?`);
       // (The seeded players' questions, which it has nothing to say to, wait with it.)
       const hold = await run.waitFor(/holding \d+ questions?: the share kept for replies is used for now; room for one more command at \d\d:\d\d UTC/u);
       evidence["pacingHold"] = hold;
-
-      // What the visitor sees: the [AI] label on every line it said.
-      const look = await visitor.send([callMessage(visitorKey.address, WORLD, "Do", ["look"])], "");
-      evidence["visitorHears"] = look.returns[0] ?? "";
-      expect(look.returns[0] ?? "").toContain(`${BOT} [AI] says: ${VISITOR}, from The Commons the ways are:`);
     } finally {
       run.child.kill("SIGTERM");
     }
@@ -316,12 +335,8 @@ describe("a resident on a local gnodev", () => {
       expect(stub.calls).toHaveLength(0); // refused before any model call
 
       // The visitor is still a newcomer; the seeded players, who joined long before, are not.
-      const height = (await rpc.status()).height;
-      const joined = (await reader.player(VISITOR))?.joined ?? 0;
-      const blocks = height - joined + 5;
-      expect(blocks).toBeLessThan(height - 120);
       const run = background(["run", "--state", m.path, "--brain", "claude", "--pin", "commons", "--min-interval", "2", "--max-interval", "3", "--poll", "1"], {
-        ANTHROPIC_API_KEY: "not-a-key", ANTHROPIC_BASE_URL: stub.url, RESIDENT_MODEL: STUB_MODEL, RESIDENT_NEWCOMER_BLOCKS: String(blocks),
+        ANTHROPIC_API_KEY: "not-a-key", ANTHROPIC_BASE_URL: stub.url, RESIDENT_MODEL: STUB_MODEL, RESIDENT_NEWCOMER_BLOCKS: String(await newcomerWindow()),
       });
       try {
         const failed = await run.waitFor(new RegExp(`model failed \\(transient\\): API error 500; ${MODEL_BOT} says nothing this turn`, "u"));
