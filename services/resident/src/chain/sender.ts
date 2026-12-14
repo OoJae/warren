@@ -133,6 +133,20 @@ const STOP_CODES: Readonly<Record<string, StopReason>> = {
   "insufficient-funds": "insufficient-funds",
 };
 
+// The fee each failed command paid when its transaction landed in a block and
+// failed there (the chain keeps the fee; it stores nothing, so no deposit).
+const feesPaid = new WeakMap<object, bigint>();
+
+/** What a command that failed inside a block paid in fees (0 if it never reached a block). */
+export function paidFee(e: unknown): bigint {
+  return typeof e === "object" && e !== null ? feesPaid.get(e) ?? 0n : 0n;
+}
+
+/** Note the fee a failed command's transaction paid in its block (a Sender does this before it throws). */
+export function notePaidFee(e: object, feeUgnot: bigint): void {
+  feesPaid.set(e, feeUgnot);
+}
+
 /** The StopError a chain refusal means, if it means the session cannot go on. */
 export function stopOf(e: unknown): StopError | null {
   if (e instanceof StopError) return e;
@@ -233,7 +247,13 @@ export function residentSender(o: SenderOptions): Sender {
     }
     const sendWith = async (s: SessionInfo): Promise<Receipt> => {
       const bytes = signTx(build("Do", [command], gasWanted, fee, maxDeposit), o.key, { chainId: o.chainId, accountNumber: s.accountNumber, sequence: s.sequence }, sessionAddress);
-      const out = await broadcast(o.rpc, bytes);
+      let out;
+      try {
+        out = await broadcast(o.rpc, bytes);
+      } catch (e) {
+        if (e instanceof WarrenTxError && e.hash !== null) notePaidFee(e, fee);
+        throw e;
+      }
       return {
         command, reply: out.returns[0] ?? "", hash: out.hash, height: out.height,
         gasSimulated: sim.gasUsed, gasWanted, gasUsed: out.gasUsed, feeUgnot: out.feeUgnot ?? fee, depositUgnot: out.depositUgnot,

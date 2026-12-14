@@ -4,7 +4,9 @@
 
 import { scriptedBrain, stockPhrases } from "../src/brain/scripted.ts";
 import { personaOf, type Brain } from "../src/brain/types.ts";
-import { OverBudget, type Budget, type Receipt, type Sender } from "../src/chain/sender.ts";
+import { WarrenTxError } from "@warren/session-signer";
+
+import { OverBudget, notePaidFee, type Budget, type Receipt, type Sender } from "../src/chain/sender.ts";
 import { parsePlayer, parseRoom, type LogEntry, type PlayerView, type RoomView, type WorldReader } from "../src/chain/world.ts";
 import { DEFAULT_LIMITS, type RunLimits } from "../src/config.ts";
 import type { LoopDeps } from "../src/loop.ts";
@@ -112,7 +114,11 @@ export class FakeSender implements Sender {
     }
     const e = this.actError(this.sent.length + 1);
     this.sent.push({ at: this.clock.now, command, ceiling: opts.maxSpendUgnot, cost });
-    if (e) return Promise.reject(e);
+    if (e) {
+      // As the real sender: a transaction that landed and failed paid its fee.
+      if (e instanceof WarrenTxError && e.hash !== null) notePaidFee(e, this.feeUgnot);
+      return Promise.reject(e);
+    }
     let reply = `You ${command}.`;
     const go = /^go (\w+)$/u.exec(command);
     if (go) {

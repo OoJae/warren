@@ -1,7 +1,7 @@
 import { WarrenTxError, type GasPrice, type SessionInfo } from "@warren/session-signer";
 import { describe, expect, it } from "vitest";
 
-import { PROBE_MAX, StopError, gasFor, residentSender, stopOf, type Sender } from "../src/chain/sender.ts";
+import { PROBE_MAX, StopError, gasFor, paidFee, residentSender, stopOf, type Sender } from "../src/chain/sender.ts";
 import { MASTER, SESSION_KEY, WORLD, decodeTx, fakeRpc, outcome, session, sim, type DecodedTx } from "./helpers.ts";
 
 const NOW = 1_800_000_000;
@@ -140,6 +140,18 @@ describe("the resident's sender", () => {
     await expect(r.sender.act("give lamp to ada")).rejects.toBe(refusal);
     expect(r.sent).toHaveLength(0);
     expect(stopOf(refusal)).toBeNull();
+  });
+
+  it("a command that landed and failed in its block paid its fee: the sender says how much", async () => {
+    const failed = new WarrenTxError({ code: "out-of-gas", message: "out of gas", hash: "aGFzaA==", height: 9 });
+    const r = rig({ simulate: () => Promise.resolve(sim(10_000_000n)), broadcast: () => Promise.reject(failed) });
+    const e: unknown = await r.sender.act("look").then(() => null, (x: unknown) => x);
+    expect(e).toBe(failed);
+    expect(paidFee(e)).toBe(12_000n); // 12M gas wanted at 1 ugnot per 1000 gas
+    // Refused before any block: nothing paid.
+    const refusal = new WarrenTxError({ code: "world-refusal", message: "no" });
+    const r2 = rig({ simulate: () => Promise.reject(refusal) });
+    expect(paidFee(await r2.sender.act("look").then(() => null, (x: unknown) => x))).toBe(0n);
   });
 
   it("maps the chain's session errors to a stop", () => {
