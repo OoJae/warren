@@ -322,13 +322,22 @@ func trim(s string) string {
 // overrides, word joiners and invisible operators, and the byte order mark
 // (the set the world drops on its own pages), and makes the line and
 // paragraph separators spaces. Printable ASCII, nearly all text, skips the
-// loop; other text costs one comparison a rune.
+// loop; other text costs a few comparisons a rune (about 0.3M gas for a
+// full alcove of it, in gno test).
 func visible(s string) string {
 	if s == "" || markdown.MatchCharsetN(s, printLo, printHi, printLo, printHi, 1, len(s)) {
 		return s
 	}
 	out, start := "", 0
 	for i, r := range s {
+		// Most runes are none of these: two comparisons rule them out.
+		if r < 0x2000 {
+			if r != 0xad && r != 0x061c && r != 0x180e {
+				continue
+			}
+		} else if r > 0x2069 && r != 0xfeff {
+			continue
+		}
 		rep := ""
 		switch {
 		case r == 0x2028 || r == 0x2029:
