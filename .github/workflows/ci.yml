@@ -8,8 +8,9 @@ name: ci
 #   gno        gno test, gno lint and gno fmt over gno/
 #   tiles      the generated sprite tables are current
 #   web        build, unit tests and lint of both npm workspaces
-#   e2e        the session signer's integration tests, then Playwright, each
-#              against a fresh local gnodev
+#   e2e        the launch rehearsal (tools/launch.sh stopped three times and
+#              resumed), the session signer's integration tests, then
+#              Playwright, each against a fresh local gnodev
 # Nothing here talks to Onyx or mainnet; .github/workflows/smoke.yml does,
 # read-only.
 
@@ -231,9 +232,20 @@ jobs:
             npx playwright install --with-deps chromium
           fi
 
+      # tools/launch.sh on a gnodev of its own (127.0.0.1:29857), stopped
+      # after five packages, after the Threshold is closed and between two of
+      # the council's proposals, then run to the end and once more: 28
+      # transactions in all, none twice, none from the last run, and the world
+      # as the launch leaves it (tools/ci/rehearse-launch.sh).
+      - name: Launch rehearsal, stopped and resumed
+        env:
+          WARREN_REHEARSAL_KEEP: "1"
+        run: tools/ci/rehearse-launch.sh
+
       # Session grants, limits, expiry and revocation, and the world refusing
       # a session key's Join, on a gnodev of its own (127.0.0.1:29657).
       - name: Session signer integration tests
+        if: ${{ !cancelled() }}
         run: npm run test:integration -w @warren/session-signer
 
       # Starts gnodev (127.0.0.1:29757), launches the Warren on it with
@@ -251,5 +263,6 @@ jobs:
           path: |
             web/test-results/
             /tmp/warren-gnodev-*/*.log
+            /tmp/warren-rehearsal-*/*.log
           if-no-files-found: ignore
           retention-days: 14
