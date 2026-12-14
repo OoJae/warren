@@ -222,7 +222,9 @@ export function lintRoom(files: readonly MemFile[], opts: LintOptions): LintRepo
     }
   }
   const mod = files.find((f) => f.name === "gnomod.toml");
-  if (mod && /^\s*private\s*=\s*true\b/mu.test(mod.body)) {
+  // [ \t]*, not \s*: with the m flag, \s also matches newlines, and a body of
+  // many blank lines made this quadratic (40K newlines took 0.68 s).
+  if (mod && /^[ \t]*private[ \t]*=[ \t]*true\b/mu.test(mod.body)) {
     add("error", "private", "gnomod.toml", 0, CITE.steward1, "gnomod.toml makes this a private package, which its owner may redeploy over: stewards list only code that stays as read.");
   }
   const sources = files.filter((f) => f.name.endsWith(".gno") && !f.name.endsWith("_test.gno") && !f.name.endsWith("_filetest.gno"));
