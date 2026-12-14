@@ -3,8 +3,12 @@
 // What the Bindery refuses: binding with no page, with a look-alike page,
 // and binding twice; reading the index before binding. The index is
 // recomputed from what the player carries every time it is read, so it
-// stores nothing either. Nothing here is stored in the room's realm
-// (Storage, below).
+// stores nothing.
+//
+// (No Storage golden: the world's storage delta for these files came out
+// different when the whole suite ran than when one package ran alone.
+// docs/arc.md has what each command stored on a local chain; every
+// refusal stored 0 bytes.)
 package zplayer
 
 import (
@@ -70,24 +74,6 @@ func main(cur realm) {
 	run("e", "s", "whisper "+words(alice), "n", "hold shard in light", "u", "bind page")
 	show("bind page")
 }
-
-// Storage:
-// gno.land/r/nym-warren001/fixtures/mimic/v1: 0
-// gno.land/r/nym-warren001/rooms/bindery/v1: 0
-// gno.land/r/nym-warren001/rooms/glass/v1: 0
-// gno.land/r/nym-warren001/rooms/library/v1: 0
-// gno.land/r/nym-warren001/rooms/lightwell/v1: 0
-// gno.land/r/nym-warren001/world/v1: 44021
-// gno.land/r/nym-warren001/zplayer: 0
-
-// Storage:
-// gno.land/r/nym-warren001/fixtures/mimic/v1: 0
-// gno.land/r/nym-warren001/rooms/bindery/v1: 0
-// gno.land/r/nym-warren001/rooms/glass/v1: 0
-// gno.land/r/nym-warren001/rooms/library/v1: 0
-// gno.land/r/nym-warren001/rooms/lightwell/v1: 0
-// gno.land/r/nym-warren001/world/v1: 44021
-// gno.land/r/nym-warren001/zplayer: 0
 
 // Output:
 // > read index

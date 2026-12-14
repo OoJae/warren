@@ -3,8 +3,12 @@
 // What the Lightwell refuses: a hand in the light, glass the player does not
 // carry, a look-alike lens, and a true lens held by someone with no reader's
 // mark (no card from the Archivist and no shard from the Glass Room; a
-// look-alike card does not count). Nothing here is stored in the room's
-// realm (Storage, below).
+// look-alike card does not count).
+//
+// (No Storage golden: the world's storage delta for these files came out
+// different when the whole suite ran than when one package ran alone.
+// docs/arc.md has what each command stored on a local chain; every
+// refusal stored 0 bytes.)
 package zplayer
 
 import (
@@ -62,15 +66,6 @@ func main(cur realm) {
 	run("e", "answer star", "n", "assemble lens", "s", "e", "buy card", "w", "s", "whisper "+words(bob), "n", "give shard to alice")
 	show("i", "hold lens in light")
 }
-
-// Storage:
-// gno.land/r/nym-warren001/fixtures/mimic/v1: 0
-// gno.land/r/nym-warren001/rooms/glass/v1: 0
-// gno.land/r/nym-warren001/rooms/library/v1: 0
-// gno.land/r/nym-warren001/rooms/lightwell/v1: 0
-// gno.land/r/nym-warren001/rooms/tinker/v1: 0
-// gno.land/r/nym-warren001/world/v1: 39316
-// gno.land/r/nym-warren001/zplayer: 0
 
 // Output:
 // > hold hand in light

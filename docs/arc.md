@@ -61,8 +61,8 @@ commons     --east--->  Keystone Vault
 - **The Archivist's Door.** It needs the Star Chart's chart. The Archivist asks three
   of twelve questions, chosen per player from sha256(room path | player
   address). Each question names the launch room that holds the answer in
-  plain text: the commons, the library, the tinker's workshop, the
-  observatory or the portal hall. The archive's test walks those rooms and
+  plain text: the commons, the library, the tinker's workshop or the
+  observatory. The archive's test walks those rooms and
   checks that every answer is in what they say (`pins` in `archive_test.gno`),
   against both this repository's launch rooms and Onyx's. `answer <words>`
   answers, and so does the answer typed alone.

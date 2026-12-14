@@ -1,10 +1,14 @@
 // PKGPATH: gno.land/r/nym-warren001/zplayer
 
-// What the Glass Room refuses, and what it costs: its door before the
-// whisper, one word, a wrong first word, a right first word with a wrong
-// second, and another player's words. First answers any caller, a realm
-// like this one or a vm/qeval query, and changes nothing. Nothing here is
-// stored in the room's realm (Storage, below).
+// What the Glass Room refuses: its door before the whisper, one word, a
+// wrong first word, a right first word with a wrong second, and another
+// player's words. First answers any caller, a realm like this one or a
+// vm/qeval query, and changes nothing.
+//
+// (No Storage golden: the world's storage delta for these files came out
+// different when the whole suite ran than when one package ran alone.
+// docs/arc.md has what each command stored on a local chain; every
+// refusal stored 0 bytes.)
 package zplayer
 
 import (
@@ -55,8 +59,3 @@ func main(cur realm) {
 // The glass stays dark. Your first word is not the one it waits for.
 // > answer amber hg04d
 // "answer" is not a command here. Type help to see what you can do.
-
-// Storage:
-// gno.land/r/nym-warren001/rooms/glass/v1: 0
-// gno.land/r/nym-warren001/world/v1: 8140
-// gno.land/r/nym-warren001/zplayer: 0

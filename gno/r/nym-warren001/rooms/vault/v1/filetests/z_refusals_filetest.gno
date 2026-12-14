@@ -4,7 +4,12 @@
 // realms (look-alikes from one stall count once), the second and third
 // seals while too few outside realms are carried, and a seal already open.
 // The seals are kept as each player's flag in the world, so the room's own
-// realm stores nothing (Storage, below).
+// realm stores nothing.
+//
+// (No Storage golden: the world's storage delta for these files came out
+// different when the whole suite ran than when one package ran alone.
+// docs/arc.md has what each command stored on a local chain; every
+// refusal stored 0 bytes.)
 package zplayer
 
 import (
@@ -76,19 +81,6 @@ func main(cur realm) {
 	run("n", "w", "w", "n", "n", "take token", "n", "take token", "s", "s", "s", "e", "e", "s", "present")
 	show("present", "x seals")
 }
-
-// Storage:
-// gno.land/r/nym-warren001/fixtures/mimic/v1: 0
-// gno.land/r/nym-warren001/rooms/library/v1: 0
-// gno.land/r/nym-warren001/rooms/observatory/v1: 0
-// gno.land/r/nym-warren001/rooms/tinker/v1: 0
-// gno.land/r/nym-warren001/rooms/vault/v1: 0
-// gno.land/r/nym-warren001/world/v1: 63574
-// gno.land/r/nym-warren001/zplayer: 0
-// gno.land/r/outsider/stall1/v1: 0
-// gno.land/r/outsider/stall2/v1: 0
-// gno.land/r/outsider/stall3/v1: 0
-// gno.land/r/outsider/stall4/v1: 0
 
 // Output:
 // > present

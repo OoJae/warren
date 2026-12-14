@@ -2,8 +2,12 @@
 
 // What the Archivist refuses: a player with no star chart, a chart from the
 // wrong room, the iron door before three answers, a wrong answer and an
-// empty one. Wrong answers change nothing, and nothing here is stored in the
-// room's realm (Storage, below).
+// empty one. Wrong answers change nothing.
+//
+// (No Storage golden: the world's storage delta for these files came out
+// different when the whole suite ran than when one package ran alone.
+// docs/arc.md has what each command stored on a local chain; every
+// refusal stored 0 bytes.)
 package zplayer
 
 import (
@@ -59,15 +63,6 @@ func main(cur realm) {
 	run("e", "answer star", "n", "assemble lens", "s", "u", "dial "+code+" on telescope", "d", "d")
 	show("answer nothing at all", "answer", "n")
 }
-
-// Storage:
-// gno.land/r/nym-warren001/fixtures/mimic/v1: 0
-// gno.land/r/nym-warren001/rooms/archive/v1: 0
-// gno.land/r/nym-warren001/rooms/library/v1: 0
-// gno.land/r/nym-warren001/rooms/observatory/v1: 0
-// gno.land/r/nym-warren001/rooms/tinker/v1: 0
-// gno.land/r/nym-warren001/world/v1: 36873
-// gno.land/r/nym-warren001/zplayer: 0
 
 // Output:
 // > talk to archivist

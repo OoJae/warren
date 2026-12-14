@@ -58,7 +58,7 @@ func owner(cur realm) address {
 func question(i int) (string, []string) {
 	switch i {
 	case 0:
-		return "Count the stone rabbits in the commons, the library and the portal hall. How many are there?", []string{"four", "4"}
+		return "Count the stone rabbits in the commons and the library. How many are there?", []string{"two", "2"}
 	case 1:
 		return "What is chalked on the lid of the tinker's toolbox?", []string{"tools stay"}
 	case 2:

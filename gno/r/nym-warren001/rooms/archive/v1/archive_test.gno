@@ -11,7 +11,6 @@ import (
 	_ "gno.land/r/nym-warren001/rooms/library/v1"
 	_ "gno.land/r/nym-warren001/rooms/lightwell/v1"
 	_ "gno.land/r/nym-warren001/rooms/observatory/v1"
-	_ "gno.land/r/nym-warren001/rooms/portalhall/v1"
 	_ "gno.land/r/nym-warren001/rooms/tinker/v1"
 	world "gno.land/r/nym-warren001/world/v1"
 )
@@ -25,7 +24,6 @@ g1h32vs2xsguxu3pr7cayzdsgpwjhuxnhlvh882s> @dig threshold east library west
 g1h32vs2xsguxu3pr7cayzdsgpwjhuxnhlvh882s> @dig library up observatory down
 g1h32vs2xsguxu3pr7cayzdsgpwjhuxnhlvh882s> @dig library north tinker south
 g1h32vs2xsguxu3pr7cayzdsgpwjhuxnhlvh882s> @dig tinker north commons south
-g1h32vs2xsguxu3pr7cayzdsgpwjhuxnhlvh882s> @dig commons north portalhall south
 g1h32vs2xsguxu3pr7cayzdsgpwjhuxnhlvh882s> @dig library down archive up
 g1h32vs2xsguxu3pr7cayzdsgpwjhuxnhlvh882s> @dig archive north lightwell south
 g1h32vs2xsguxu3pr7cayzdsgpwjhuxnhlvh882s> @dig library east mimic west
@@ -65,10 +63,6 @@ reader> drink
   tastes faintly of stone
 reader> x warden
   A red ledger of names is tucked under one arm
-reader> n
-  == The Portal Hall ==
-reader> x statues
-  Two stone rabbits guard the far corners
 `
 
 // quest is the Star Chart for alice, then the Archivist's three questions.
