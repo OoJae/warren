@@ -446,10 +446,12 @@ describe("pacing in the loop: people first, at any hour", () => {
     // Two replies to mallory 50 and 40 minutes ago: under the limit again in 10 minutes.
     s.store.memory.replies = { mallory: [START - 50 * 60_000, START - 40 * 60_000] };
     s.world.say("commons", { name: "mallory", text: "where can I go?" });
+    // Someone else is answered meanwhile: mallory's question is not swept up with that decision.
+    s.world.say("commons", { name: "ada", text: "how do I get to the library?" });
     await runResident(s.deps({ maxRuntimeMs: 30 * 60_000 }));
-    expect(s.sender.sent.map((x) => x.command.split(",")[0])).toEqual(["say mallory"]);
-    expect(s.sender.sent[0]?.at).toBeGreaterThanOrEqual(START + 10 * 60_000);
-    expect(s.sender.sent[0]?.at).toBeLessThan(START + 12 * 60_000);
+    expect(s.sender.sent.map((x) => x.command.split(",")[0])).toEqual(["say ada", "say mallory"]);
+    expect(s.sender.sent[1]?.at).toBeGreaterThanOrEqual(START + 10 * 60_000);
+    expect(s.sender.sent[1]?.at).toBeLessThan(START + 12 * 60_000);
     expect(s.lines.filter((l) => l.startsWith("mallory has had 2 replies in the last hour"))).toHaveLength(1);
   });
 
