@@ -1318,9 +1318,13 @@ transaction of session messages only), is in §8.1, *Adena mock as built*.
    stewards list it (`Propose("list")`) and the page offers the Dig; an exit
    the hall has already is refused in the page; the Dig lands both ways
    (`RoomJSON("portalhall")`); the room page's code check says *nothing
-   found*. Axe at four points. A second test deploys all seven templates, as
-   the Workshop writes them, with gnokey: each registers, owned by its
-   signer, and only Scenery is listed at once.
+   found*. Axe at four points. A second test deploys all seven templates
+   from the page with a burner, the default (Door, `cellar`) first: each
+   registers, owned by its signer, and only Scenery is listed at once. A
+   third takes the gnokey route: the files and the two commands the page
+   shows, run as given from one folder with `test1` for `YOUR_KEY`, deploy
+   the default template. A fourth deploys it through the Adena stand-in,
+   its files signed in name order.
 
 ## 7. Risks and open questions
 

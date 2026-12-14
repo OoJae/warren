@@ -210,8 +210,9 @@ Chromium:
   owned on chain, the stewards' listing, the Dig from the Portal Hall, and
   the room page's code check; then all seven templates deployed from the
   page with a burner, the default (Door, "cellar") first, each registering;
-  then the default template deployed through Adena (the stand-in), its
-  files signed in name order.
+  the default template deployed with gnokey from the files and commands the
+  page shows; then the default template deployed through Adena (the
+  stand-in), its files signed in name order.
 - `shots.spec.ts`, `play-shots.spec.ts`: screenshots at 1280 and 390 wide,
   only when `WARREN_SHOTS_DIR` is set.
 
