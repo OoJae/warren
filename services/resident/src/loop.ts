@@ -322,12 +322,13 @@ export async function runResident(d: LoopDeps): Promise<RunResult> {
       await readFailed("the session", e);
       continue;
     }
+    // A day before the session ends, and again an hour before (once, if both come at once).
     const left = budget.session.expiresAt - budget.now;
-    for (const [key, sec] of [["1d", 86_400], ["1h", 3600]] as const) {
-      if (budget.session.expiresAt > 0 && left < sec && !warned.has(key)) {
-        warned.add(key);
-        d.log(`the session expires in ${span(left)} (${iso(budget.session.expiresAt * 1000)}): grant a new one before then to keep ${d.name} running`);
-      }
+    const due = budget.session.expiresAt <= 0 ? null : left < 3600 ? "1h" : left < 86_400 ? "1d" : null;
+    if (due !== null && !warned.has(due)) {
+      warned.add(due);
+      warned.add("1d");
+      d.log(`the session expires in ${span(left)} (${iso(budget.session.expiresAt * 1000)}): grant a new one before then to keep ${d.name} running`);
     }
 
     let seen;

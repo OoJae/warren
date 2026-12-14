@@ -184,6 +184,9 @@ export function residentSender(o: SenderOptions): Sender {
     if (byAllowance < PROBE_MIN) {
       throw new StopError("spend-limit", `What is left of the session's allowance (${gnot(b.left)} GNOT) cannot pay for a command.`);
     }
+    const capped = byAllowance < PROBE_MAX && byAllowance <= byCeiling;
+    const spent = (): StopError =>
+      new StopError("spend-limit", `What is left of the session's allowance (${gnot(b.left)} GNOT) cannot pay for this command: it needs more gas than that buys.`);
     try {
       return await o.rpc.simulate(unsignedTx(build(func, args, gas, feeFor(gas, p) || 1n), o.key.pub, sessionAddress));
     } catch (e) {
@@ -193,6 +196,9 @@ export function residentSender(o: SenderOptions): Sender {
         const small = PROBE_MIN * 4n;
         return await o.rpc.simulate(unsignedTx(build(func, args, small, feeFor(small, p) || 1n), o.key.pub, sessionAddress));
       }
+      // Out of gas with all the gas the allowance can buy: the allowance is
+      // what is short, not the command (a stop, or a rest until it refills).
+      if (e instanceof WarrenTxError && e.code === "out-of-gas" && capped) throw spent();
       throw e;
     }
   }
