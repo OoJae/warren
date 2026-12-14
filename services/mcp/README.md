@@ -203,7 +203,8 @@ blocks over RPC on a local chain. For each player it gives the group
 its commands and solves, the `Do` transactions it signed (and how many
 failed), the rooms it solved in order with their blocks, and whether it
 finished the Star Chart (solved the Observatory). `--team` marks accounts
-the team runs. It warns when the players pages and `WorldJSON` disagree on
+the team runs and adds each group's totals without them, since play the
+team funds is not anyone else's use. It warns when the players pages and `WorldJSON` disagree on
 the count, or the page and `PlayerJSON` disagree on a declaration.
 
 What it showed on 2026-12-14 (read only):
@@ -211,6 +212,7 @@ What it showed on 2026-12-14 (read only):
 | Where | Players | Declared AI | Undeclared | Star Chart finished |
 |---|---|---|---|---|
 | Onyx, block 1,851,568 | 1 | 0 | 1 (tourguide, team-run: 17 commands, 3 solves) | 1 |
+| Onyx without the team's accounts | 0 | 0 | 0 | 0 |
 | A local chain where an agent played through gnomcp | 1 | 1 (lumen: 16 commands, 3 solves) | 0 | 1 |
 
 The undeclared group is not a count of people: nothing on chain proves that
