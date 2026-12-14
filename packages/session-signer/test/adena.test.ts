@@ -8,6 +8,7 @@ import {
   WarrenTxError, adenaSigner, callMessage, grantMessage, newSessionKey, toBase64,
   type AdenaContractOptions, type AdenaDoContractParams, type AdenaLike, type AdenaResponse,
 } from "../src/index.ts";
+import type { AdenaMessage } from "../src/types.ts";
 import { WORLD, fakeRpc, outcome, sim } from "./helpers.ts";
 
 const RPC_URL = "http://127.0.0.1:26657";
@@ -101,6 +102,20 @@ describe("adenaSigner", () => {
     const m = adenaSigner(adena(ok), { rpc: fakeRpc({}), chainId: "dev", rpcUrl: RPC_URL, address: other });
     await expect(m.send(msgs, "")).rejects.toThrow(RangeError);
     expect(() => adenaSigner(adena(ok), { rpc: fakeRpc({}), chainId: "dev", rpcUrl: RPC_URL, address: "nope" })).toThrow(RangeError);
+  });
+
+  it("never hands Adena a package whose files are out of order (Adena does not sort them, and the chain refuses)", async () => {
+    const a = adena(ok);
+    const m = adenaSigner(a, { rpc: fakeRpc({}), chainId: "dev", rpcUrl: RPC_URL, address: k.address });
+    const unsorted: AdenaMessage = {
+      type: "/vm.m_addpkg",
+      value: {
+        creator: k.address, send: "", max_deposit: "1ugnot",
+        package: { name: "cellar", path: `gno.land/r/${k.address}/cellar/v1`, files: [{ name: "gnomod.toml", body: "" }, { name: "cellar.gno", body: "package cellar\n" }] },
+      },
+    };
+    await expect(m.send([unsorted], "")).rejects.toThrow(/sorted by name/u);
+    expect(a.calls).toHaveLength(0);
   });
 
   it("previews the cost from the public key, when Adena shared it", async () => {

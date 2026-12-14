@@ -6,6 +6,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { addPackageMessage } from "@warren/session-signer";
 import { ReadError, type Rpc } from "../src/chain/rpc.ts";
 import { validate } from "../src/scene/scene.ts";
 import { DEPOSIT_FLOOR_UGNOT, GAS_ESTIMATE, depositCap, deployFee, deployGas, deployCommand, amountText } from "../src/build/deposit.ts";
@@ -193,6 +194,22 @@ describe("the files the Workshop writes", () => {
     const files = packageFiles(path, "package cellar\n");
     expect(files.map((f) => f.name)).toEqual(["gnomod.toml", "cellar.gno"]);
     expect(sourceBytes([...files, { name: "x_test.gno", body: "123" }, { name: "é.gno", body: "é" }])).toBe("package cellar\n".length + 2);
+  });
+
+  it("every template's files reach the deploy message sorted by name, whatever order the Workshop holds them in", () => {
+    // the chain refuses unsorted files: "cellar.gno" and "garden.gno" sort before "gnomod.toml"
+    for (const t of TEMPLATES) {
+      const path = roomPath(ME, t.name);
+      const files = packageFiles(path, t.source(t.name));
+      expect(files.map((f) => f.name), t.id).toEqual(["gnomod.toml", `${t.name}.gno`]);
+      const m = addPackageMessage(ME, path, t.name, files, "1000000ugnot");
+      if (m.type !== "/vm.m_addpkg") throw new Error(m.type);
+      const sent = m.value.package.files.map((f) => f.name);
+      expect(sent, t.id).toEqual([...sent].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
+      expect(sent, t.id).toHaveLength(2);
+    }
+    const first = addPackageMessage(ME, roomPath(ME, "cellar"), "cellar", packageFiles(roomPath(ME, "cellar"), "package cellar\n"), "1ugnot");
+    expect(first.type === "/vm.m_addpkg" ? first.value.package.files.map((f) => f.name) : []).toEqual(["cellar.gno", "gnomod.toml"]);
   });
 
   it("edits the Scene literal in place, and nothing else", () => {
