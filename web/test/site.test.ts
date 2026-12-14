@@ -88,10 +88,12 @@ describe("PlayerJSON progress (from the freeze pass)", () => {
 describe("the Join dialog's cost", () => {
   it("is one statement, with a whole quest as measured on Onyx", () => {
     const t = costText({ feeUgnot: 12_800n, depositUgnot: 247_500n, bytes: 2475, estimate: false });
-    expect(t).toMatch(/^Joining costs 0\.0128 GNOT in gas and locks a 0\.2475 GNOT deposit for the 2\.\d KB it stores/);
-    expect(t).toContain("0.26 GNOT in fees and 1.15 GNOT of deposits on the Onyx testnet");
+    expect(t).toMatch(/^Joining costs 0\.0128 GNOT in gas and locks 0\.2475 GNOT of deposit for the 2\.\d KB it stores, most of it returned if you leave;/);
+    expect(t).toContain("on the Onyx testnet the whole Star Chart quest, Join included, took 0.26 GNOT in fees and locked 1.15 GNOT of deposit.");
     expect(t.split(". ").length).toBe(1);
     expect(t).not.toContain("Capped");
-    expect(costText({ feeUgnot: 16_000n, depositUgnot: 247_100n, bytes: 2471, estimate: true })).toContain("about 0.016 GNOT");
+    const est = costText({ feeUgnot: 16_000n, depositUgnot: 247_100n, bytes: 2471, estimate: true });
+    expect(est).toContain("costs about 0.016 GNOT in gas and locks about 0.2471 GNOT of deposit");
+    expect(est).toMatch(/\(An estimate: this account has not signed anything yet\.\)$/);
   });
 });

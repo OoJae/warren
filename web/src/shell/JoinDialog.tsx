@@ -27,13 +27,14 @@ type Check =
  * What joining costs, as one statement: this Join's gas and deposit, then a
  * whole quest as measured. Most of the deposit comes back on Leave: the
  * world's gas goldens store 2,524 B for a Join and 296 B for a Join then a
- * Leave (gno/p/nym-warren001/worldgas/v1/filetests, z_gas_join and
- * z_gas_leave). The quest is the Star Chart played on Onyx on 14 December
- * 2026, Join included (README, "A tour with receipts").
+ * Leave, so Leave frees 2,228 B of the 2,524 (gno/p/nym-warren001/worldgas/
+ * v1/filetests, z_gas_join and z_gas_leave; gno test, not a live chain). The
+ * quest is the Star Chart played on Onyx on 14 December 2026: its first 18
+ * transactions, Join included (README, "A tour with receipts").
  */
 export function costText(c: CostPreview): string {
   const est = c.estimate ? "about " : "";
-  return `Joining costs ${est}${gnot(c.feeUgnot)} GNOT in gas and locks a ${est}${gnot(c.depositUgnot)} GNOT deposit for the ${bytes(c.bytes)} it stores, most of which comes back if you leave; the whole Star Chart quest, Join included, took 0.26 GNOT in fees and 1.15 GNOT of deposits on the Onyx testnet.${c.estimate ? " (An estimate: this account has not signed anything yet.)" : ""}`;
+  return `Joining costs ${est}${gnot(c.feeUgnot)} GNOT in gas and locks ${est}${gnot(c.depositUgnot)} GNOT of deposit for the ${bytes(c.bytes)} it stores, most of it returned if you leave; on the Onyx testnet the whole Star Chart quest, Join included, took 0.26 GNOT in fees and locked 1.15 GNOT of deposit.${c.estimate ? " (An estimate: this account has not signed anything yet.)" : ""}`;
 }
 
 export function JoinDialog(): ReactNode {
