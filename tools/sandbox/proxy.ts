@@ -12,8 +12,9 @@
 // reads, a smaller one for transactions (broadcasts and simulations), one
 // for the faucet, a cap on requests in flight (bodies being read included),
 // per client and in all, and a smaller one on requests that run code on the
-// node (vm/qeval, vm/qeval_json, vm/qrender, .app/simulate). A request is
-// charged one read and takes its slot before its body is read.
+// node (vm/qeval, vm/qeval_json, vm/qrender, .app/simulate), over which a
+// client's further ones wait for its earlier ones. A request is charged one
+// read and takes its slot before its body is read.
 //
 // The faucet takes requests from the sandbox's own page, from programs
 // (no Origin header) and from the origins in faucetOrigins, and refuses a
@@ -33,7 +34,7 @@ export interface ProxyLimits {
   readonly faucet: BucketSpec;
   readonly inflightPerClient: number;
   readonly inflightTotal: number;
-  /** requests holding a code-running query, in flight */
+  /** requests holding a code-running query, at the node at once; a client's further ones wait their turn */
   readonly heavyPerClient: number;
   readonly heavyTotal: number;
 }
@@ -100,6 +101,58 @@ function readBody(req: IncomingMessage, max: number): Promise<string> {
   });
 }
 
+/**
+ * Slots per key, where a request over its key's share waits for one of its
+ * key's own slots, in order, instead of being refused; refused only when
+ * every slot is taken. For code-running queries: a page that loads five
+ * reads at once gets all five answered a few milliseconds apart, and a
+ * client sending expensive queries gets only its share of the cores.
+ */
+class Turns {
+  private readonly held = new Map<string, number>();
+  private readonly waiting = new Map<string, (() => void)[]>();
+  private readonly perKey: number;
+  private readonly all: number;
+  private total = 0;
+
+  constructor(perKey: number, all: number) {
+    this.perKey = perKey;
+    this.all = all;
+  }
+
+  /** True once `key` holds a slot; false at once when every slot is taken. */
+  async take(key: string): Promise<boolean> {
+    const m = this.held.get(key) ?? 0;
+    if (m < this.perKey) {
+      if (this.total >= this.all) return false;
+      this.held.set(key, m + 1);
+      this.total++;
+      return true;
+    }
+    await new Promise<void>((ok) => {
+      const q = this.waiting.get(key) ?? [];
+      q.push(ok);
+      this.waiting.set(key, q);
+    });
+    // give() handed over a slot its key held
+    return true;
+  }
+
+  give(key: string): void {
+    const q = this.waiting.get(key);
+    const next = q?.shift();
+    if (q?.length === 0) this.waiting.delete(key);
+    if (next !== undefined) {
+      next();
+      return;
+    }
+    const m = (this.held.get(key) ?? 1) - 1;
+    if (m <= 0) this.held.delete(key);
+    else this.held.set(key, m);
+    this.total--;
+  }
+}
+
 /** Counts per key, for requests in flight. */
 class Slots {
   private readonly held = new Map<string, number>();
@@ -130,7 +183,7 @@ export function createProxy(o: ProxyOptions): Server {
   const writes = new Buckets(o.limits.writes);
   const faucetBuckets = new Buckets(o.limits.faucet);
   const inflight = new Slots();
-  const heavy = new Slots();
+  const heavy = new Turns(o.limits.heavyPerClient, o.limits.heavyTotal);
   const agent = new Agent({ keepAlive: true, maxSockets: 64 });
   let warnedNoXff = false;
 
@@ -268,11 +321,13 @@ export function createProxy(o: ProxyOptions): Server {
         return;
       }
       if (v.heavy > 0) {
-        if (!heavy.take(client, o.limits.heavyPerClient, o.limits.heavyTotal)) {
-          rpcError(res, 429, null, -32000, "too many code-running queries (vm/qeval, vm/qrender, .app/simulate) in flight; try again shortly", { "retry-after": "2" });
+        // over its share, a client waits for its own earlier queries; refused only when the node has all it takes
+        if (!(await heavy.take(client))) {
+          rpcError(res, 429, null, -32000, "the sandbox is running as many code-running queries (vm/qeval, vm/qrender, .app/simulate) as it takes; try again shortly", { "retry-after": "2" });
           return;
         }
         heavySlot = true;
+        if (req.socket.destroyed) return;
       }
       await forward(res, v.body, v.methods.includes("broadcast_tx_commit"));
     } finally {

@@ -19,6 +19,8 @@ let upPort = 0;
 let port = 0;
 const got: Got[] = [];
 let phase: Phase = "up";
+let running = 0;
+let maxRunning = 0;
 const drips: string[] = [];
 
 function listen(s: Server): Promise<number> {
@@ -61,7 +63,12 @@ before(async () => {
     void body(req).then(async (b) => {
       got.push({ method: req.method ?? "", url: req.url ?? "", body: b });
       // a query that runs code takes a while on a real node
-      if (b.includes(qevalPath)) await new Promise((r) => setTimeout(r, 300));
+      if (b.includes(qevalPath)) {
+        running++;
+        maxRunning = Math.max(maxRunning, running);
+        await new Promise((r) => setTimeout(r, 300));
+        running--;
+      }
       res.writeHead(200, { "content-type": "application/json" });
       let id: unknown = null;
       try {
@@ -241,14 +248,16 @@ describe("the proxy passes what clients need", () => {
 });
 
 describe("the proxy's limits", () => {
-  it("lets a client run at most two code-running queries at once, and passes other reads meanwhile", async () => {
+  it("runs at most two of a client's code-running queries at once, queues the rest, and passes other reads meanwhile", async () => {
     const before = got.length;
-    const rs = await Promise.all([1, 2, 3].map(async (i) => http("POST", "/", qeval(i))));
-    const statuses = rs.map((r) => r.status).sort();
-    assert.deepEqual(statuses, [200, 200, 429]);
-    assert.match(rs.find((r) => r.status === 429)?.text ?? "", /code-running/u);
-    assert.equal(got.length, before + 2);
-    const [q, s] = await Promise.all([http("POST", "/", qeval(4)), http("POST", "/", rpcBody("status"))]);
+    maxRunning = 0;
+    const started = Date.now();
+    const rs = await Promise.all([1, 2, 3, 4, 5].map(async (i) => http("POST", "/", qeval(i))));
+    assert.deepEqual(rs.map((r) => r.status), [200, 200, 200, 200, 200]);
+    assert.equal(maxRunning, 2);
+    assert.ok(Date.now() - started >= 900, "three rounds of two");
+    assert.equal(got.length, before + 5);
+    const [q, s] = await Promise.all([http("POST", "/", qeval(6)), http("POST", "/", rpcBody("status"))]);
     assert.equal(q.status, 200);
     assert.equal(s.status, 200);
   });
