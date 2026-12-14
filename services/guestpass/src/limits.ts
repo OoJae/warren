@@ -1,6 +1,9 @@
 // Who may have a pass, and when. A client is an IP address (an IPv6 one by
-// its /64), never stored as such: the pool keeps an HMAC of it under a salt
-// that lives in its state file, enough to count and refuse, not to name.
+// its /64), never stored as such: the pool keeps an HMAC of it, keyed by a
+// secret derived from the sponsor's treasury key (pool.ts clientSalt). The
+// ids are pseudonymous: the state file alone does not give an address back,
+// but whoever also holds the sponsor file could recover an IPv4 client by
+// trying all 2^32 addresses.
 
 import { createHmac } from "node:crypto";
 

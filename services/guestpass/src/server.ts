@@ -10,6 +10,9 @@
 // Refusals are JSON {"error": code, "message": text} with 400, 403, 404,
 // 409, 429 (with Retry-After) or 503. Logs name the route, the status and a
 // prefix of the client's HMAC id; never an address, a body or a token.
+//
+// A pass costs the team money and its accounts are not users: this service
+// is for the Onyx test network (config.ts refuses mainnet's chain id).
 
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { clientId } from "./limits.ts";
@@ -25,7 +28,7 @@ const MAX_BODY = 2048;
 
 const STATUS: Readonly<Record<PoolError["code"], number>> = {
   "bad-key": 400, "key-used": 409, "rate-limited": 429, "has-pass": 429, banned: 403, "daily-limit": 503, "below-floor": 503,
-  "pool-empty": 503, "not-found": 404, "bad-token": 403, busy: 409, chain: 503,
+  "pool-empty": 503, "not-found": 404, "bad-token": 403, busy: 503, chain: 503,
 };
 
 class HttpError extends Error {
@@ -72,13 +75,18 @@ const str = (o: unknown, k: string): string => {
   return typeof v === "string" ? v : "";
 };
 
-/** The client's address: the trusted header's first entry when one is configured, else the socket's. */
+/**
+ * The client's address: the trusted header's value when one is configured,
+ * else the socket's. Of a list (x-forwarded-for, or a header sent twice) the
+ * last entry is taken: the one the nearest proxy wrote. Earlier entries are
+ * whatever the client sent, and would let one client pose as many.
+ */
 export function clientAddress(req: IncomingMessage, trustHeader: string): string {
   if (trustHeader !== "") {
     const h = req.headers[trustHeader];
-    const v = (Array.isArray(h) ? h[0] : h) ?? "";
-    const first = v.split(",")[0]?.trim() ?? "";
-    if (first !== "") return first;
+    const v = (Array.isArray(h) ? h.join(",") : h) ?? "";
+    const last = v.split(",").map((x) => x.trim()).filter((x) => x !== "").at(-1) ?? "";
+    if (last !== "") return last;
   }
   return req.socket.remoteAddress ?? "unknown";
 }

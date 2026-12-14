@@ -21,6 +21,8 @@ export interface Chain {
   status(): Promise<{ readonly height: number; readonly time: number }>;
   /** ugnot; 0 for an address the chain has never seen. */
   balance(address: string): Promise<bigint>;
+  /** Whether the chain has an account at this address (it has received coins or signed). */
+  exists(address: string): Promise<boolean>;
   sessions(master: string): Promise<readonly SessionInfo[]>;
   player(address: string): Promise<PlayerBrief | null>;
   /** Sign `msgs` with `key` as one transaction and broadcast it. */
@@ -55,6 +57,9 @@ export function liveChain(rpcUrl: string, chainId: string, world: string, rpc: R
     },
     async balance(address) {
       return (await rpc.account(address))?.ugnot ?? 0n;
+    },
+    async exists(address) {
+      return (await rpc.account(address)) !== null;
     },
     sessions: (master) => rpc.sessions(master),
     async player(address) {

@@ -1,5 +1,6 @@
 // A chain in memory, enough for the pool's rules: balances, sessions (with
-// the 16-per-account limit), players, and the messages the pool sends.
+// the 16-per-account limit, and the refusal of a session key whose address
+// is an account already), players, and the messages the pool sends.
 // Every transaction costs a flat fee; Join stores 250,000 ugnot of deposit
 // and Leave refunds 230,000 of it, so a cycle burns something, as on chain.
 
@@ -30,6 +31,10 @@ export class FakeChain implements Chain {
 
   balance(a: string): Promise<bigint> {
     return Promise.resolve(this.balances.get(a) ?? 0n);
+  }
+
+  exists(a: string): Promise<boolean> {
+    return Promise.resolve(this.balances.has(a));
   }
 
   sessions(master: string): Promise<readonly SessionInfo[]> {
@@ -94,6 +99,7 @@ export class FakeChain implements Chain {
             const list = this.sessionsOf.get(from) ?? [];
             if (list.length >= 16) throw new Error("too many sessions: count=16, max=16");
             const pub = fromBase64(m.value.session_key.value).subarray(2);
+            if (this.balances.has(addressFromPubKey(pub))) throw new Error("session key address collides with existing account");
             list.push({
               address: addressFromPubKey(pub), master: from, accountNumber: "1", sequence: "0", expiresAt: Number(m.value.expires_at),
               spendLimit: BigInt(m.value.spend_limit.replace("ugnot", "")), spendPeriod: 0, spendUsed: 0n, spendReset: this.time,
