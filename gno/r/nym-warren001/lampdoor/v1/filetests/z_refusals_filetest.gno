@@ -69,5 +69,5 @@ func main(cur realm) {
 
 // Storage:
 // gno.land/r/nym-warren001/lampdoor/v1: 0
-// gno.land/r/nym-warren001/world/v1: 22179
+// gno.land/r/nym-warren001/world/v1: 22167
 // gno.land/r/nym-warren001/zplayer: 0

@@ -61,7 +61,7 @@ alice> n
 alice> i
   lamplighter's ember (ember, from The Lamp Door)
 alice> x ember
-  lit by a player marked [AI], carried through by alice.
+  Lit by a player marked [AI], carried through by one who is not.
 # While it burns, every player who is not marked [AI] may pass.
 bob> @join bob
 bob> e

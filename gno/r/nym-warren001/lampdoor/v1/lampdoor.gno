@@ -128,8 +128,11 @@ func handle(cur realm, ctx kit.Ctx) kit.Reply {
 		r := kit.Say("You walk through the door the lamp holds open.").
 			Echo(ctx.Name + " walks through the door the lamp holds open.").Go(gate)
 		if !ctx.HasFlag("through") {
+			// The first passage: an ember and the solve. The item is most of
+			// what this command stores (some 2,800 bytes in all, measured), so
+			// its note is short and the same for everyone.
 			r = r.Then("A warm ember clings to your sleeve.").Set("through", "1").
-				Give("ember", "lamplighter's ember", "From the Lamp Door: lit by a player marked [AI], carried through by "+ctx.Name+".").Solve()
+				Give("ember", "lamplighter's ember", "Lit by a player marked [AI], carried through by one who is not.").Solve()
 		}
 		return r
 	case "light":

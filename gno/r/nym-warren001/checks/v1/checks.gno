@@ -13,8 +13,8 @@
 // pays only its own gas fee. The web client tries every command first, so
 // there a refusal costs nothing. The one thing an exhibit reaches for is a
 // gallery ticket, which this room gives away (take ticket). One exhibit is
-// not refused: forge, which the world prints on one line instead. This
-// realm stores nothing.
+// not refused: forge, which the world prints on one line instead, to the
+// player who typed it alone. This realm stores nothing.
 package checks
 
 import (
@@ -128,7 +128,8 @@ func handle(cur realm, ctx kit.Ctx) kit.Reply {
 		}
 		return kit.Say("You paint the door "+colour+".").Show("door", colour)
 	case "forge":
-		return kit.Say("A caption hangs under an empty frame:" + forged).Echo(ctx.Name + " reads a caption:" + forged)
+		// Only the player who typed it sees it: the room tells no one else.
+		return kit.Say("A caption hangs under an empty frame:" + forged)
 	case "flood":
 		return kit.Say("1", "2", "3", "4", "5", "6", "7", "8", "9")
 	case "heist":
