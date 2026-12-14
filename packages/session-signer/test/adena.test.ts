@@ -196,6 +196,26 @@ describe("adenaSigner", () => {
       expect(params(unpriced)).toMatchObject({ gasWanted: 2_000_000, gasFee: 2_000 });
     });
 
+    it("shows the chain's refusal from its simulation, and never asks Adena to approve what the chain refused", async () => {
+      // a revoke of a session that is not there, or a grant past the account's limit, fails in the block: approved, it would cost its fee
+      const refusals = [
+        new WarrenTxError({ code: "session-missing", message: "This session was revoked or doesn't exist on this network.", action: "renew", detail: "/std.SessionNotFoundError" }),
+        new WarrenTxError({ code: "too-many-sessions", message: "Your account holds too many sessions.", action: "revoke-old", detail: "/std.SessionLimitError" }),
+        new WarrenTxError({ code: "insufficient-funds", message: "Your account is out of GNOT.", action: "faucet", detail: "/std.InsufficientFundsError" }),
+      ];
+      for (const refusal of refusals) {
+        const a = adena(ok);
+        const m = adenaSigner(a, { rpc: chain({ simulate: () => Promise.reject(refusal) }), chainId: "dev", rpcUrl: RPC_URL, address: k.address, pubKeyB64: toBase64(k.pub), pollMs: 1 });
+        await expect(m.send([revoke], ""), refusal.code).rejects.toBe(refusal);
+        expect(a.calls, refusal.code).toHaveLength(0);
+      }
+      // a failure that says nothing about the transaction (an error Warren does not read) still falls back
+      const a = adena(ok);
+      const odd = chain({ simulate: () => Promise.reject(new WarrenTxError({ code: "unknown", message: "Something went wrong." })) });
+      await adenaSigner(a, { rpc: odd, chainId: "dev", rpcUrl: RPC_URL, address: k.address, pubKeyB64: toBase64(k.pub), pollMs: 1 }).send([revoke], "");
+      expect(params(a)).toMatchObject({ gasWanted: 2_000_000, gasFee: 2_000 });
+    });
+
     it("never passes a zero fee (Adena would sign its 100,000 ugnot default instead)", async () => {
       const a = adena(ok);
       await adenaSigner(a, { rpc: chain({ gasPrice: () => Promise.resolve({ gas: 1000n, amount: 0n }) }), chainId: "dev", rpcUrl: RPC_URL, address: k.address, pollMs: 1 }).send([revoke], "");

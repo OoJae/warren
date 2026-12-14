@@ -17,7 +17,7 @@
 // when it carries none, which the chain refuses (twenty times under its
 // price). So this adapter prices those itself (sessionOnlyFee).
 
-import { WarrenTxError, mapAdenaFailure } from "./errors.ts";
+import { WarrenTxError, mapAdenaFailure, type TxErrorCode } from "./errors.ts";
 import { DEFAULT_GAS_PRICE, MAX_PRICE_MULTIPLE, gasWantedFor, priceMultiple } from "./gas.ts";
 import { isAddress } from "./keys.ts";
 import { encodeMessage, signerOf } from "./messages.ts";
@@ -82,6 +82,18 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
  */
 export const SESSION_ONLY_GAS_PER_MESSAGE = 2_000_000n;
 
+/**
+ * What a simulation can answer that the real transaction would get too: the
+ * chain's refusal of the transaction itself. Shown before Adena asks, as the
+ * other signers do, so nobody approves (and, past CheckTx, pays for) a
+ * transaction the chain has already refused. Any other simulation failure
+ * (no answer, an error Warren does not read) falls back to the fixed gas.
+ */
+const REFUSALS: ReadonlySet<TxErrorCode> = new Set<TxErrorCode>([
+  "session-expired", "session-missing", "too-many-sessions", "spend-limit", "not-allowed",
+  "insufficient-funds", "world-refusal", "room-panic", "deposit-cap",
+]);
+
 /** A transaction Adena 1.23 to 1.24 signs without simulating it: session grants and revokes, and nothing else. */
 export function sessionOnly(msgs: readonly AdenaMessage[]): boolean {
   return msgs.length > 0 && msgs.every((m) => m.type === "/auth.m_create_session" || m.type === "/auth.m_revoke_session");
@@ -135,21 +147,27 @@ export function adenaSigner(adena: AdenaLike, o: AdenaSignerOptions): MasterSign
    * gas from the chain's simulation (× 1.2 + 500k, at least 2M, as every
    * other command), else SESSION_ONLY_GAS_PER_MESSAGE a message; the fee at
    * the chain's gas price, never 0 (Adena would put its own default in).
+   * The price is read while the simulation runs, not after it: Adena's
+   * window opens only once both are in.
    */
   async function sessionOnlyFee(msgs: readonly AdenaMessage[]): Promise<{ gasWanted: number; gasFee: number }> {
-    let gas = SESSION_ONLY_GAS_PER_MESSAGE * BigInt(msgs.length);
-    if (o.pubKeyB64 !== undefined && o.pubKeyB64 !== null) {
-      try {
-        gas = gasWantedFor((await simulateUnsigned(o.rpc, msgs, o.pubKeyB64)).gasUsed);
-      } catch {
-        // best effort, as in Adena's own session screens: the chain gives its answer to the real transaction
-      }
-    }
-    const got: GasPrice = await o.rpc.gasPrice().catch(() => DEFAULT_GAS_PRICE);
+    const [gas, got] = await Promise.all([sessionOnlyGas(msgs), o.rpc.gasPrice().catch((): GasPrice => DEFAULT_GAS_PRICE)]);
     const price = got.gas > 0n ? got : DEFAULT_GAS_PRICE;
     if (priceMultiple(price) > MAX_PRICE_MULTIPLE) throw priceSpike(price);
     const fee = feeFor(gas, price);
     return { gasWanted: Number(gas), gasFee: Number(fee > 0n ? fee : 1n) };
+  }
+
+  async function sessionOnlyGas(msgs: readonly AdenaMessage[]): Promise<bigint> {
+    const fixed = SESSION_ONLY_GAS_PER_MESSAGE * BigInt(msgs.length);
+    if (o.pubKeyB64 === undefined || o.pubKeyB64 === null) return fixed;
+    try {
+      return gasWantedFor((await simulateUnsigned(o.rpc, msgs, o.pubKeyB64)).gasUsed);
+    } catch (e) {
+      if (e instanceof WarrenTxError && REFUSALS.has(e.code)) throw e;
+      // as in Adena's own session screens: the chain gives its answer to the real transaction
+      return fixed;
+    }
   }
 
   async function simulate(msgs: readonly AdenaMessage[]): Promise<Simulation> {
