@@ -301,7 +301,9 @@ async function run(args: string[]): Promise<number> {
     try {
       client = new Anthropic();
     } catch (e) {
-      throw new Error(`--brain claude needs Anthropic credentials (ANTHROPIC_API_KEY, or ant auth login): ${e instanceof Error ? e.message : String(e)}`, { cause: e });
+      // The model cannot be used, and a restart would not change that: exit 14, not 1.
+      log(`not starting (model-unavailable): the Anthropic client cannot be made (set ANTHROPIC_API_KEY, or sign in with \`ant auth login\`): ${e instanceof Error ? e.message.slice(0, 200) : String(e)}`);
+      return exitCode("model-unavailable");
     }
     brain = claudeBrain({
       create: sdkCreate(client), lookup: sdkLookup(client), config: { ...brainFromEnv(process.env), model }, persona, ...(pin !== undefined ? { prompt: { pinned: pin } } : {}),
