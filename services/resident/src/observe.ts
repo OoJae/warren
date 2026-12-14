@@ -53,10 +53,12 @@ export interface Memory {
   blocked: string[];
   /** Player name to when the resident replied to them (ms), within the last hour. */
   replies: Record<string, number[]>;
+  /** When a brain was last offered a walk (ms): one it turned down is not offered again until another quiet spell has passed. */
+  wanderOfferedAt: number;
 }
 
 export function emptyMemory(): Memory {
-  return { version: 1, greeted: {}, handled: [], history: [], rooms: {}, lastActionAt: 0, blocked: [], replies: {} };
+  return { version: 1, greeted: {}, handled: [], history: [], rooms: {}, lastActionAt: 0, blocked: [], replies: {}, wanderOfferedAt: 0 };
 }
 
 export interface Event {
@@ -225,8 +227,11 @@ export interface Seen {
 export interface Observer {
   /** Read the world and build an observation at chain height `height`. */
   look(mem: Memory, height: number): Promise<Seen>;
-  /** A brain has been shown `obs` and chose `command` ("" to wait): mark what that dealt with. */
-  consume(mem: Memory, obs: Observation, command: string): void;
+  /**
+   * A brain has been shown `obs` and chose `command` ("" to wait): mark what
+   * that dealt with. `answered` are the people a sent reply was for.
+   */
+  consume(mem: Memory, obs: Observation, command: string, answered?: readonly string[]): void;
   /** Record a command the resident sent and the world's answer. */
   record(mem: Memory, room: string, command: string, reply: string): void;
 }
@@ -356,7 +361,8 @@ export function observer(d: ObserverDeps): Observer {
         lastVisit: mem.rooms[e.slug]?.lastVisit ?? "", blocked: mem.blocked.includes(`${room.slug} ${e.dir}`),
       }));
       const idleSec = mem.lastActionAt === 0 ? Number.POSITIVE_INFINITY : (d.now() - mem.lastActionAt) / 1000;
-      const wanderDue = !pinned && idleSec >= d.limits.wanderAfterSec && exits.some((e) => !e.blocked);
+      const sinceOffer = (d.now() - mem.wanderOfferedAt) / 1000;
+      const wanderDue = !pinned && idleSec >= d.limits.wanderAfterSec && sinceOffer >= d.limits.wanderAfterSec && exits.some((e) => !e.blocked);
       const triggers: Trigger[] = [];
       if (startup && !pinned) triggers.push("startup");
       // Under the quiet rule questions and newcomers wait (unhandled) until someone else speaks.
@@ -395,7 +401,8 @@ export function observer(d: ObserverDeps): Observer {
       return { obs, player, room };
     },
 
-    consume(mem, obs, command) {
+    consume(mem, obs, command, answered = []) {
+      if (obs.triggers.includes("wander")) mem.wanderOfferedAt = d.now();
       const room = mem.rooms[obs.room.slug];
       if (!room) return;
       // A question or a newcomer stays pending while the resident is
@@ -403,7 +410,7 @@ export function observer(d: ObserverDeps): Observer {
       // once it waits, walks, or names them, they are dealt with (and never
       // offered to a brain again).
       const spoke = /^(say|emote) /u.exec(command) !== null;
-      const pending = (who: string): boolean => (spoke || obs.quiet) && !names(command, who);
+      const pending = (who: string): boolean => (spoke || obs.quiet) && !names(command, who) && !answered.includes(who);
       const keys = new Set(mem.handled);
       for (const e of obs.events) {
         if (e.kind === "say" && obs.questions.some((q) => q.name === e.name && q.text === e.text) && pending(e.name)) continue;

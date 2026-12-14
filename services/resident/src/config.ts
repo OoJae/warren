@@ -87,6 +87,13 @@ export interface RunLimits {
   readonly dailyActions: number;
   /** Fees and deposits per UTC day, on top of the session's own limit (ugnot). */
   readonly dailySpendUgnot: bigint;
+  /**
+   * Calls to a language model per UTC day, paced like the other two caps
+   * (a model brain only). A call that ends in no command (a wait, a dropped
+   * proposal, a failure) still counts: this bounds what the model costs
+   * whatever players say.
+   */
+  readonly dailyModelCalls: number;
   /** max_deposit of every command (ugnot). */
   readonly maxDepositUgnot: bigint;
   /** The most one command may pay in fees (ugnot). */
@@ -116,6 +123,7 @@ export const DEFAULT_LIMITS: RunLimits = {
   wanderAfterSec: 480,
   dailyActions: 120,
   dailySpendUgnot: 1_500_000n,
+  dailyModelCalls: 360,
   maxDepositUgnot: 100_000n,
   maxFeeUgnot: 50_000n,
   maxConsecutiveSays: 2,
@@ -154,6 +162,7 @@ export function limitsFromEnv(env: Env, base: RunLimits = DEFAULT_LIMITS): RunLi
     wanderAfterSec: num(env, "RESIDENT_WANDER_AFTER_S", base.wanderAfterSec, 0, 86_400),
     dailyActions: num(env, "RESIDENT_DAILY_ACTIONS", base.dailyActions, 0, 10_000),
     dailySpendUgnot: big(env, "RESIDENT_DAILY_SPEND_UGNOT", base.dailySpendUgnot),
+    dailyModelCalls: num(env, "RESIDENT_DAILY_MODEL_CALLS", base.dailyModelCalls, 0, 100_000),
     maxDepositUgnot: big(env, "RESIDENT_MAX_DEPOSIT_UGNOT", base.maxDepositUgnot),
     maxFeeUgnot: big(env, "RESIDENT_MAX_FEE_UGNOT", base.maxFeeUgnot),
     maxConsecutiveSays: num(env, "RESIDENT_MAX_CONSECUTIVE_SAYS", base.maxConsecutiveSays, 1, 16),

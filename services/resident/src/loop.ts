@@ -20,7 +20,7 @@ import type { PlayerView, RoomView, WorldReader } from "./chain/world.ts";
 import { clipText, cleanText, validateCommand } from "./command.ts";
 import { declarationMismatch, type RunLimits } from "./config.ts";
 import { echoOf, type EchoSources } from "./echo.ts";
-import { counted, nextDelayMs, paceWaitMs, poolLeft, today, type Pool } from "./limits.ts";
+import { calledModel, counted, nextDelayMs, paceWaitMs, poolLeft, today, type Pool } from "./limits.ts";
 import { names, noteReplies, observer, type Memory, type Observation } from "./observe.ts";
 import { travelogueMarkdown, type Counters, type Store } from "./store.ts";
 
@@ -117,9 +117,12 @@ export function statusLine(s: StatusInput): string {
   const day = `today ${String(c.actions)} of ${String(s.limits.dailyActions)} commands, ${gnot(spent)} of ${gnot(s.limits.dailySpendUgnot)} GNOT spent (${gnot(dayLeft)} left)`;
   const r = poolLeft(c, s.limits, "reply", s.now);
   const o = poolLeft(c, s.limits, "own", s.now);
-  const pools = `free now: replies ${String(r.actions)} commands / ${gnot(r.spendUgnot)} GNOT` +
-    (s.limits.replyReserve < 1 ? `, own ${String(o.actions)} / ${gnot(o.spendUgnot)} GNOT` : "");
-  return `status: ${who}; ${where}; ${session}; ${day}; ${pools}`;
+  const metered = s.brain.kind !== "scripted";
+  const calls = metered ? ` / ${String(r.calls)} model calls` : "";
+  const pools = `free now: replies ${String(r.actions)} commands / ${gnot(r.spendUgnot)} GNOT${calls}` +
+    (s.limits.replyReserve < 1 ? `, own ${String(o.actions)} / ${gnot(o.spendUgnot)} GNOT${metered ? ` / ${String(o.calls)} model calls` : ""}` : "");
+  const model = metered ? `; ${String(c.calls)} of ${String(s.limits.dailyModelCalls)} model calls today` : "";
+  return `status: ${who}; ${where}; ${session}; ${day}${model}; ${pools}`;
 }
 
 type Preflight = { readonly stop: RunResult } | { readonly budget: Budget; readonly player: PlayerView };
@@ -228,6 +231,8 @@ export async function runResident(d: LoopDeps): Promise<RunResult> {
   const costs: Record<Pool, bigint[]> = { reply: [], own: [] };
   const expected = (pool: Pool): bigint => costs[pool].reduce((a, b) => (b > a ? b : a), costs[pool].length > 0 ? 0n : TYPICAL_COMMAND_UGNOT);
 
+  // Model calls are counted and paced; asking the scripted brain costs nothing.
+  const metered = d.brain.kind !== "scripted";
   const status = (): string => statusLine({ name: d.name, brain: d.brain, pin: d.pin, here, budget, counters, limits: d.limits, now: d.now() });
   d.log(status());
 
@@ -341,11 +346,12 @@ export async function runResident(d: LoopDeps): Promise<RunResult> {
     }
 
     // Pacing, before any brain is asked: people from the share kept for them, the rest evenly.
+    // A model brain also needs a model call left on the pool's line.
     const forPeople = obs.triggers.includes("question") || obs.triggers.includes("newcomer");
     const pool: Pool = forPeople ? "reply" : "own";
     const free = poolLeft(counters, d.limits, pool, d.now());
-    if (free.actions < 1 || free.spendUgnot < expected(pool)) {
-      const until = d.now() + paceWaitMs(counters, d.limits, pool, d.now(), expected(pool));
+    if (free.actions < 1 || free.spendUgnot < expected(pool) || (metered && free.calls < 1)) {
+      const until = d.now() + paceWaitMs(counters, d.limits, pool, d.now(), expected(pool), metered);
       const key = `${pool}|${String(until)}`;
       if (holdNoted !== key) {
         holdNoted = key;
@@ -364,6 +370,11 @@ export async function runResident(d: LoopDeps): Promise<RunResult> {
     }
 
     const decision = await d.brain.decide(obs, d.signal);
+    if (metered) {
+      // Every call counts, whatever came of it: what the model costs is bounded by the day's line.
+      counters = calledModel(counters, pool);
+      await d.store.saveCounters(counters);
+    }
     if (aborted()) continue; // a model call cut short by a stop: not a failure
     if (decision.failure) {
       const f = decision.failure;
@@ -383,8 +394,8 @@ export async function runResident(d: LoopDeps): Promise<RunResult> {
     badRequests = 0;
 
     const proposed = decision.command.trim();
-    const settle = async (): Promise<void> => {
-      ob.consume(mem, obs, proposed);
+    const settle = async (answered: readonly string[] = []): Promise<void> => {
+      ob.consume(mem, obs, proposed, answered);
       if (decision.note !== "") addNote(mem, obs.room.slug, decision.note);
       await d.store.saveMemory(mem);
       await d.store.travelogue(travelogueMarkdown(d.name, mem, here));
@@ -417,9 +428,14 @@ export async function runResident(d: LoopDeps): Promise<RunResult> {
       continue;
     }
 
-    // Which pool pays: a say or emote to someone who asked or just arrived is a reply.
-    const to = [...new Set([...obs.questions.map((q) => q.name), ...obs.newcomers])].filter((n) => speaks && names(verdict.text, n));
-    const payer: Pool = to.length > 0 ? "reply" : "own";
+    // Which pool pays. A say or emote that names someone who asked or just
+    // arrived is a reply to them; so is a say made when people called for
+    // this decision (a model may greet without a name): then it answers all
+    // of them. Anything else (a look, a walk, lighting a lamp) is its own.
+    const people = [...new Set([...obs.questions.map((q) => q.name), ...obs.newcomers])];
+    const named = speaks ? people.filter((n) => names(verdict.text, n)) : [];
+    const payer: Pool = named.length > 0 || (forPeople && verdict.verb === "say") ? "reply" : "own";
+    const to = payer === "reply" ? (named.length > 0 ? named : people) : [];
     const room4 = poolLeft(counters, d.limits, payer, d.now());
     if (room4.actions < 1 || room4.spendUgnot <= 0n) {
       if (payer === "own") await settle(); // the brain chose its own errand over the people waiting: let it go
@@ -473,7 +489,7 @@ export async function runResident(d: LoopDeps): Promise<RunResult> {
       continue;
     }
 
-    await settle();
+    await settle(to);
     actions++;
     failures = 0;
     counters = counted(counters, receipt.feeUgnot + receipt.depositUgnot, payer);

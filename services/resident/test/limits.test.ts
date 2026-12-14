@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { DEFAULT_EXPIRES, DEFAULT_LIMITS, checkLimits, durationSec, limitsFromEnv, type RunLimits } from "../src/config.ts";
-import { allowance, counted, dayOf, dayShare, msUntilNextDay, nextDelayMs, paceWaitMs, poolLeft, today, zeroCounters } from "../src/limits.ts";
+import { allowance, calledModel, counted, dayOf, dayShare, msUntilNextDay, nextDelayMs, paceWaitMs, poolLeft, today, zeroCounters } from "../src/limits.ts";
 import { countersOf } from "../src/store.ts";
 
 const T = Date.parse("2026-12-13T23:59:30.000Z");
@@ -20,11 +20,14 @@ describe("daily counters", () => {
 
   it("count every transaction that landed, with what it cost, against its pool", () => {
     const c = counted(counted(zeroCounters("d"), 7_852n, "reply"), 3_000n);
-    expect(c).toEqual({ day: "d", actions: 2, spentUgnot: "10852", replyActions: 1, replySpentUgnot: "7852" });
+    expect(c).toEqual({ day: "d", actions: 2, spentUgnot: "10852", replyActions: 1, replySpentUgnot: "7852", calls: 0, replyCalls: 0 });
+    expect(calledModel(calledModel(c, "reply"), "own")).toMatchObject({ actions: 2, calls: 2, replyCalls: 1 });
   });
 
   it("read counters saved before the reply pool as all the resident's own", () => {
-    expect(countersOf({ day: "d", actions: 3, spentUgnot: "30000" })).toEqual({ day: "d", actions: 3, spentUgnot: "30000", replyActions: 0, replySpentUgnot: "0" });
+    expect(countersOf({ day: "d", actions: 3, spentUgnot: "30000" })).toEqual({ day: "d", actions: 3, spentUgnot: "30000", replyActions: 0, replySpentUgnot: "0", calls: 0, replyCalls: 0 });
+    expect(countersOf({ day: "d", actions: 3, spentUgnot: "30000", calls: 9, replyCalls: 4 })).toMatchObject({ calls: 9, replyCalls: 4 });
+    expect(countersOf({ day: "d", actions: 3, spentUgnot: "30000", calls: 2, replyCalls: 4 })).toMatchObject({ calls: 2, replyCalls: 0 });
     expect(countersOf({ day: "d", actions: 3, spentUgnot: "30000", replyActions: 9, replySpentUgnot: "1" })).toMatchObject({ replyActions: 0 });
     expect(countersOf({ day: "d", actions: -1, spentUgnot: "0" })).toBeNull();
     expect(countersOf(null)).toBeNull();
@@ -37,23 +40,23 @@ describe("pacing across the day", () => {
   const roaming: RunLimits = DEFAULT_LIMITS; // half kept for replies
 
   it("lets replies start a few hours ahead, then rise evenly until midnight, never past the day's cap", () => {
-    expect(allowance(pinned, "reply", MIDNIGHT)).toEqual({ actions: 15, spendUgnot: 187_500n }); // 3 h of 24 at once
-    expect(allowance(pinned, "reply", MIDNIGHT + 12 * H)).toEqual({ actions: 67, spendUgnot: 843_750n }); // 1/8 + 7/8 x 1/2
-    expect(allowance(pinned, "reply", MIDNIGHT + 21 * H)).toEqual({ actions: 106, spendUgnot: 1_335_937n });
-    expect(allowance(pinned, "reply", MIDNIGHT + 23 * H)).toEqual({ actions: 115, spendUgnot: 1_445_312n }); // still rising in the last hour
+    expect(allowance(pinned, "reply", MIDNIGHT)).toEqual({ actions: 15, spendUgnot: 187_500n, calls: 45 }); // 3 h of 24 at once
+    expect(allowance(pinned, "reply", MIDNIGHT + 12 * H)).toEqual({ actions: 67, spendUgnot: 843_750n, calls: 202 }); // 1/8 + 7/8 x 1/2
+    expect(allowance(pinned, "reply", MIDNIGHT + 21 * H)).toEqual({ actions: 106, spendUgnot: 1_335_937n, calls: 320 });
+    expect(allowance(pinned, "reply", MIDNIGHT + 23 * H)).toEqual({ actions: 115, spendUgnot: 1_445_312n, calls: 346 }); // still rising in the last hour
     expect(allowance(pinned, "reply", MIDNIGHT + 24 * H - 1)).toMatchObject({ actions: 119 });
   });
 
   it("spends the resident's own share evenly, and never touches what is kept for replies", () => {
-    expect(allowance(roaming, "own", MIDNIGHT)).toEqual({ actions: 0, spendUgnot: 0n });
-    expect(allowance(roaming, "own", MIDNIGHT + 12 * H)).toEqual({ actions: 30, spendUgnot: 375_000n });
-    expect(allowance(roaming, "reply", MIDNIGHT + 12 * H)).toEqual({ actions: 33, spendUgnot: 421_875n });
+    expect(allowance(roaming, "own", MIDNIGHT)).toEqual({ actions: 0, spendUgnot: 0n, calls: 0 });
+    expect(allowance(roaming, "own", MIDNIGHT + 12 * H)).toEqual({ actions: 30, spendUgnot: 375_000n, calls: 90 });
+    expect(allowance(roaming, "reply", MIDNIGHT + 12 * H)).toEqual({ actions: 33, spendUgnot: 421_875n, calls: 101 });
     // Own initiative used up its line: replies still have all of theirs.
     let c = zeroCounters("2026-12-14");
     for (let i = 0; i < 30; i++) c = counted(c, 12_500n, "own");
-    expect(poolLeft(c, roaming, "own", MIDNIGHT + 12 * H)).toEqual({ actions: 0, spendUgnot: 0n });
-    expect(poolLeft(c, roaming, "reply", MIDNIGHT + 12 * H)).toEqual({ actions: 33, spendUgnot: 421_875n });
-    expect(allowance(pinned, "own", MIDNIGHT + 12 * H)).toEqual({ actions: 0, spendUgnot: 0n }); // pinned: nothing of its own
+    expect(poolLeft(c, roaming, "own", MIDNIGHT + 12 * H)).toMatchObject({ actions: 0, spendUgnot: 0n });
+    expect(poolLeft(c, roaming, "reply", MIDNIGHT + 12 * H)).toMatchObject({ actions: 33, spendUgnot: 421_875n });
+    expect(allowance(pinned, "own", MIDNIGHT + 12 * H)).toEqual({ actions: 0, spendUgnot: 0n, calls: 0 }); // pinned: nothing of its own
   });
 
   it("the two shares never add up to more than the day's caps, at any minute", () => {
@@ -64,6 +67,7 @@ describe("pacing across the day", () => {
         const o = allowance(l, "own", at);
         expect(r.actions + o.actions).toBeLessThanOrEqual(l.dailyActions);
         expect(r.spendUgnot + o.spendUgnot).toBeLessThanOrEqual(l.dailySpendUgnot);
+        expect(r.calls + o.calls).toBeLessThanOrEqual(l.dailyModelCalls);
       }
     }
   });
@@ -109,6 +113,23 @@ describe("pacing across the day", () => {
     expect(c.actions).toBeLessThanOrEqual(pinned.dailyActions);
   });
 
+  it("paces model calls on the same line: a flood of calls waits for the line, not for midnight", () => {
+    // 01:00 UTC, pinned: the line allows 60 calls (45 at once, then 15 an hour). 60 were made.
+    let c = zeroCounters("2026-12-14");
+    for (let i = 0; i < 60; i++) c = calledModel(c, "reply");
+    const at = MIDNIGHT + H;
+    expect(allowance(pinned, "reply", at).calls).toBe(58);
+    expect(poolLeft(c, pinned, "reply", at).calls).toBe(0);
+    // No command was sent, so only the calls hold it back; without a model (needCall false) it could act now.
+    expect(paceWaitMs(c, pinned, "reply", at, 35_000n)).toBe(0);
+    const wait = paceWaitMs(c, pinned, "reply", at, 35_000n, true);
+    expect(wait).toBeGreaterThan(0);
+    expect(wait).toBeLessThan(15 * 60_000);
+    expect(poolLeft(c, pinned, "reply", at + wait).calls).toBeGreaterThanOrEqual(1);
+    // No model calls allowed at all: wait for the next day.
+    expect(paceWaitMs(zeroCounters("2026-12-14"), { ...pinned, dailyModelCalls: 0 }, "reply", at, 35_000n, true)).toBe(23 * H);
+  });
+
   it("dayShare is the part of the UTC day gone by", () => {
     expect(dayShare(MIDNIGHT)).toBe(0);
     expect(dayShare(MIDNIGHT + 6 * H)).toBe(0.25);
@@ -132,6 +153,8 @@ describe("limits from the environment", () => {
     expect(l).toMatchObject({ minIntervalSec: 40, maxIntervalSec: 90, dailyActions: 50, dailySpendUgnot: 500_000n, maxDepositUgnot: 20_000n, maxFeeUgnot: 50_000n });
     expect(limitsFromEnv({})).toEqual(DEFAULT_LIMITS);
     expect(limitsFromEnv({ RESIDENT_REPLY_RESERVE: "0.8", RESIDENT_REPLY_LEAD_S: "3600", RESIDENT_REPLIES_PER_PLAYER_HOUR: "2" })).toMatchObject({ replyReserve: 0.8, replyLeadSec: 3600, repliesPerPlayerHour: 2 });
+    expect(limitsFromEnv({ RESIDENT_DAILY_MODEL_CALLS: "100" })).toMatchObject({ dailyModelCalls: 100 });
+    expect(DEFAULT_LIMITS.dailyModelCalls).toBe(360);
     expect(() => limitsFromEnv({ RESIDENT_MIN_INTERVAL_S: "90", RESIDENT_MAX_INTERVAL_S: "30" })).toThrow(/below the minimum/u);
     expect(() => limitsFromEnv({ RESIDENT_DAILY_ACTIONS: "lots" })).toThrow(/RESIDENT_DAILY_ACTIONS/u);
     expect(() => limitsFromEnv({ RESIDENT_DAILY_SPEND_UGNOT: "-1" })).toThrow(/whole number/u);
