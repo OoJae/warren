@@ -12,7 +12,7 @@ import { checkCommand } from "./command.ts";
 import type { Caps, Network } from "./config.ts";
 import type { Guard } from "./guard.ts";
 import { toolError, type ServerSpec, type Tool, type ToolResult } from "./mcp.ts";
-import { count, describeRoom, fence, type PlayerView, type WorldReader } from "./reads.ts";
+import { count, describeRoom, describeUnlistedRoom, fence, shown, unlistedRoom, type PlayerView, type WorldReader } from "./reads.ts";
 import { StopError, stopOf, type Sender } from "./sender.ts";
 import type { AgentState } from "./state.ts";
 
@@ -96,17 +96,19 @@ export function buildServer(o: ServerOptions): ServerSpec {
   tools.push({
     name: "warren_world",
     title: "The world at a glance",
-    description: "The world's counts (rooms, players, items, block height) and one page of its rooms (100 a page): slug, title, listed or not, players present, visits and solves. Free.",
+    description: "The world's counts (rooms, players, items, block height) and one page of its rooms (100 a page): slug, title, listed or not, players present, visits and solves. An unlisted room shows its slug only, as the world's own pages do. Free.",
     inputSchema: { type: "object", properties: { page: { type: "integer", description: "Page of the room list, from 1.", minimum: 1, maximum: 1000 } }, additionalProperties: false },
     annotations: READ,
     async handler(args) {
       const page = typeof args["page"] === "number" ? args["page"] : 1;
-      const [w, rooms] = await Promise.all([reader.worldView(), reader.rooms(page)]);
+      const [w, all] = await Promise.all([reader.worldView(), reader.rooms(page)]);
+      // An unlisted room's title is its author's words, which the world withholds until it is listed.
+      const rooms = all.map((r) => (shown(r, w.spawn) ? r : { slug: r.slug, path: r.path, listed: false, here: r.here, visits: r.visits, solves: r.solves }));
       const lines = [
         `${w.path} on ${network.name}: ${count(w.rooms, "room")}, ${count(w.players, "player")}, ${count(w.items, "item")}, block ${String(w.height)}.`,
         `Newcomers arrive in ${w.spawn}.${w.successor ? ` The world has moved to ${w.successor}.` : ""}`,
         `Rooms, page ${String(page)}:`,
-        ...rooms.map((r) => `- ${r.slug}: ${r.title}${r.listed ? "" : " (unlisted)"} · ${String(r.here)} here · ${count(r.visits, "visit")} · ${count(r.solves, "solve")}`),
+        ...rooms.map((r) => `- ${r.slug}: ${"title" in r ? r.title : "(unlisted)"} · ${String(r.here)} here · ${count(r.visits, "visit")} · ${count(r.solves, "solve")}`),
       ];
       return text(`${DATA_NOTE}\n${fence(lines.join("\n"))}`, { world: w, rooms, page });
     },
@@ -115,7 +117,7 @@ export function buildServer(o: ServerOptions): ServerSpec {
   tools.push({
     name: "warren_room",
     title: "Read a room",
-    description: "One room by slug (e.g. commons, library): its description, exits, its own verbs, who is there, what is on the floor and its recent log. Free.",
+    description: "One room by slug (e.g. commons, library): its description, exits, its own verbs, who is there, what is on the floor and its recent log. Of an unlisted room, only its exits and counts: the world withholds its words until it is listed. Free.",
     inputSchema: { type: "object", properties: { room: { type: "string", description: "The room's slug, as warren_world lists it.", maxLength: 64 } }, required: ["room"], additionalProperties: false },
     annotations: READ,
     async handler(args) {
@@ -123,6 +125,9 @@ export function buildServer(o: ServerOptions): ServerSpec {
       if (!/^[a-z0-9][a-z0-9_-]{0,63}$/u.test(slug)) return toolError("a room is named by its slug: lower-case letters, digits, - and _");
       const r = await reader.room(slug);
       if (r === null) return toolError(`there is no room "${slug}"; warren_world lists them`);
+      if (!r.listed && !shown(r, (await reader.worldView()).spawn)) {
+        return text(`${DATA_NOTE}\n${fence(describeUnlistedRoom(r))}`, { room: unlistedRoom(r) });
+      }
       return text(`${DATA_NOTE}\n${fence(describeRoom(r))}`, { room: r });
     },
   });

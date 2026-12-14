@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { arg, describeRoom, fence, parsePlayer, parsePlayersPage, parseRoom, parseRooms, parseWorld, slugOfPath } from "../src/reads.ts";
+import { arg, describeRoom, fence, parsePlayer, parsePlayersPage, parseRoom, parseRooms, parseWorld, shown, slugOfPath } from "../src/reads.ts";
 
 // Render("players") as a local chain returned it (the launch world, after
 // two agents declared themselves), plus a row with an escaped "_" name.
@@ -130,9 +130,16 @@ describe("the rest", () => {
       items: 4,
       height: 201,
     });
-    expect(parseRooms('[{"slug":"commons","title":"The Commons","listed":true,"count":2,"visits":9,"solves":0},{"slug":""}]')).toEqual([
-      { slug: "commons", title: "The Commons", listed: true, here: 2, visits: 9, solves: 0 },
+    expect(parseRooms('[{"slug":"commons","path":"gno.land/r/nym-warren001/rooms/commons/v1","title":"The Commons","listed":true,"count":2,"visits":9,"solves":0},{"slug":""}]')).toEqual([
+      { slug: "commons", path: "gno.land/r/nym-warren001/rooms/commons/v1", title: "The Commons", listed: true, here: 2, visits: 9, solves: 0 },
     ]);
+  });
+  it("shows a room's words when it is listed or is the spawn, as the world does", () => {
+    const spawn = "gno.land/r/nym-warren001/rooms/commons/v1";
+    expect(shown({ listed: true, path: "gno.land/r/a/b" }, spawn)).toBe(true);
+    expect(shown({ listed: false, path: spawn }, spawn)).toBe(true);
+    expect(shown({ listed: false, path: "gno.land/r/a/b" }, spawn)).toBe(false);
+    expect(shown({ listed: false, path: "" }, "")).toBe(false);
   });
   it("takes a room's slug from its path", () => {
     expect(slugOfPath("gno.land/r/nym-warren001/rooms/library/v1")).toBe("library");
