@@ -34,7 +34,10 @@ export const TRIAL_FEE_UGNOT = 1n;
  * storage deposits against the account (in the simulation only). Measured
  * on Onyx: Join and one command lock 0.33 GNOT; Join and 20 commands (the
  * whole Star Chart, then a wander through every launch room: 47 messages
- * with the walking) 1.107 GNOT. The cap of 64 messages leaves some room.
+ * with the walking) 1.107 GNOT; 64 messages, the most a replay holds (the
+ * Star Chart, a first visit to each of the six listed rooms, then walking
+ * to and fro) 1.147 GNOT. A world with more rooms can need more: then the
+ * simulation fails and the visitor gets the nudge.
  */
 export const TRIAL_MIN_UGNOT = 1_500_000n;
 /** How long one request to the node may take before the trial gives up on it (one try, no retry). */

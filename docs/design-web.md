@@ -74,7 +74,9 @@ carries from message to message, nothing is committed, and the last reply is
 what the room said. The node charges the replay's storage deposits against
 the account's balance in the simulation, so the client offers the trial only
 when the account holds at least 1.5 GNOT (Onyx, measured: 1.107 GNOT for
-Join and 20 commands, the whole Star Chart included). An account that has
+Join and 20 commands, the whole Star Chart included; 1.147 GNOT for 64
+messages, the most a replay holds, with the Star Chart and a first visit to
+each of the six listed rooms). An account that has
 never signed has no public key on chain; the build then needs it too
 (`VITE_WARREN_TRIAL_PUBKEY`, base64 or gnokey's `gpub1…`).
 - Every trial line carries a label: the echo *trial · simulated · not saved ·
