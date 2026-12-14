@@ -36,6 +36,11 @@ function test1Signer(): Promise<{ key: KeyPair; signer: PoolSigner }> {
   return test1;
 }
 
+/** gnodev's test1 key: an account that exists on chain. */
+export async function test1Key(): Promise<KeyPair> {
+  return (await test1Signer()).key;
+}
+
 /** test1 sends ugnot (one signer, so its sends never race). */
 export async function fund(to: string, ugnot: bigint): Promise<void> {
   const { key, signer } = await test1Signer();
@@ -69,16 +74,20 @@ export interface TestPool {
   close(): Promise<void>;
 }
 
-/** A pool on a fresh sponsor, its treasury funded by test1. */
-export async function testPool(over: Partial<PoolConfig>, fundUgnot: bigint): Promise<TestPool> {
+/**
+ * A pool on a fresh sponsor, its treasury funded by test1. The watcher-lag
+ * check is off unless `over` turns it on (most blocks run no watcher).
+ * `wrap` may stand between the pool and the chain (to stage a race).
+ */
+export async function testPool(over: Partial<PoolConfig>, fundUgnot: bigint, wrap: (c: Chain) => Chain = (c) => c): Promise<TestPool> {
   const dir = await mkdtemp(join(tmpdir(), "guestpass-int-"));
   await createSponsorFile(join(dir, "sponsor.mnemonic"));
   const sponsor = await readSponsor(join(dir, "sponsor.mnemonic"));
-  const chain = liveChain(RPC, CHAIN_ID, WORLD, rpc);
+  const chain = wrap(liveChain(RPC, CHAIN_ID, WORLD, rpc));
   const store = fileStore(join(dir, "state.json"));
   await store.lock();
   const logs: string[] = [];
-  const cfg: PoolConfig = { ...defaultConfig(over.kind ?? "full"), ...over };
+  const cfg: PoolConfig = { ...defaultConfig(over.kind ?? "full"), maxWatchLag: 0, ...over };
   const pool = await Pool.open(chain, sponsor, store, cfg, (l) => { logs.push(l); });
   await fund(sponsor.treasury.address, fundUgnot);
   return {

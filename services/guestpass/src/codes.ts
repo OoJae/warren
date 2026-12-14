@@ -5,7 +5,7 @@
 // (JSON) naming the account that granted it.
 //
 // From the minting tool, a pass is a bearer code for someone the operator
-// trusts with it in private (a judge): the session key itself, written
+// hands it to in private: the session key itself, written
 //
 //   wgp1.<chain id>.<pool account>.<session private key, base64url, 43 chars>
 //

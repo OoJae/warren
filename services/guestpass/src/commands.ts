@@ -13,8 +13,11 @@
 // --rpc, --chain-id, --state, --sponsor-file, --kind, --cap-ugnot, --ttl and
 // --accounts override them. The sponsor's words are read from the file
 // GUESTPASS_SPONSOR_FILE names and are never printed.
+//
+// For the Onyx test network and a local gnodev only: the pool's accounts are
+// team-funded and are not users (config.ts refuses mainnet's chain id).
 
-import { writeFile } from "node:fs/promises";
+import { open, writeFile } from "node:fs/promises";
 import { newSessionKey } from "@warren/session-signer";
 import { liveChain } from "./chain.ts";
 import { encodePassCode, passLink } from "./codes.ts";
@@ -79,6 +82,7 @@ async function status(pool: Pool): Promise<void> {
   console.log(`float ${gnot(r.floatUgnot)} GNOT (floor ${gnot(r.floorUgnot)}${r.belowFloor ? ", BELOW THE FLOOR: no passes are lent" : ""}); treasury ${r.treasury.address} ${gnot(r.treasury.ugnot)}`);
   console.log(`drawn by live passes ${gnot(r.drawnUgnot)}; burn ${gnot(r.burn.totalUgnot)} in all, ${gnot(r.burn.todayUgnot)} today, ${gnot(r.burn.perClosedPassUgnot)} per closed pass`);
   console.log(`passes: ${String(r.passes.total)} in all, ${String(r.passes.today)} today; live ${String(r.passes.live)}, ready ${String(r.passes.ready)}, idle ${String(r.passes.idle)}, needing care ${String(r.passes.held)}`);
+  console.log(`watcher: next height ${String(r.watch.from)}, ${String(r.watch.lag)} blocks behind; stagings failed in a row: ${String(r.stagingFailures)}`);
   for (const a of r.accounts) {
     const l = a.lease ? ` lease ${a.lease.id} (${a.lease.source}) spent ${gnot(a.lease.spendUsed)}/${gnot(a.lease.spendLimit)} until ${String(a.lease.expiresAt)}` : "";
     console.log(`  ${String(a.index).padStart(2)} ${a.address} ${a.status.padEnd(9)} ${gnot(a.ugnot)} ${a.name}${l}${a.note !== "" ? `  (${a.note})` : ""}`);
@@ -95,7 +99,7 @@ async function serve(cfg: ServiceConfig): Promise<number> {
   }
   await writeList(cfg, pool);
   const stop = new AbortController();
-  const server = dispenser(pool, { allowOrigin: cfg.allowOrigin, trustHeader: cfg.trustHeader, salt: pool.snapshot().salt }, log);
+  const server = dispenser(pool, { allowOrigin: cfg.allowOrigin, trustHeader: cfg.trustHeader, salt: pool.clientSalt }, log);
   await new Promise<void>((ok) => server.listen(cfg.port, cfg.host, ok));
   log(`dispensing ${cfg.pool.kind} passes on http://${cfg.host}:${String(cfg.port)} for ${cfg.world} on ${cfg.chainId}; float ${gnot(float)} GNOT`);
   let sweeping = Promise.resolve();
@@ -107,7 +111,11 @@ async function serve(cfg: ServiceConfig): Promise<number> {
   };
   sweepOnce();
   const timer = setInterval(sweepOnce, cfg.sweepSec * 1000);
-  const watching = watch(pool, { rpc: cfg.rpc, indexer: cfg.indexer, signal: stop.signal }, log);
+  // If the watcher stops, the dispenser stops lending once it falls
+  // GUESTPASS_MAX_WATCH_LAG blocks behind (pool.ts checkWatcher).
+  const watching = watch(pool, { rpc: cfg.rpc, indexer: cfg.indexer, signal: stop.signal }, log).catch((e: unknown) => {
+    log(`WATCHER STOPPED: ${e instanceof Error ? e.message : String(e)}. No pass is lent once it is ${String(cfg.pool.maxWatchLag)} blocks behind; restart serve.`);
+  });
   await new Promise<void>((ok) => {
     process.once("SIGINT", ok);
     process.once("SIGTERM", ok);
@@ -121,26 +129,41 @@ async function serve(cfg: ServiceConfig): Promise<number> {
   return 0;
 }
 
+/**
+ * Lends n passes and writes each code the moment its pass is lent: to the
+ * terminal, or appended to a new file (mode 600, created before the first
+ * lend) with --out. If lend k of n fails, the k - 1 codes already lent are
+ * on the screen or in the file, never lost with their live passes.
+ */
 async function mint(cfg: ServiceConfig, n: number, app: string, out: string): Promise<void> {
   const { pool, store } = await openPool(cfg);
+  let file: Awaited<ReturnType<typeof open>> | null = null;
+  let made = 0;
   try {
-    const lines: string[] = [];
+    if (out !== "") file = await open(out, "wx", 0o600);
     for (let i = 0; i < n; i++) {
       const key = newSessionKey();
       const { pass } = await pool.issue({ pub: key.pub, client: "", source: "minted", prepareNow: true });
       const code = encodePassCode(pass.chainId, pass.master, key);
       const line = `${pass.name} on ${pass.master}: ${pass.kind} from ${pass.start}, cap ${gnot(pass.spendLimit)} GNOT, until chain time ${String(pass.expiresAt)} (${new Date(pass.expiresAt * 1000).toISOString()})\n  ${app !== "" ? passLink(app, code) : code}`;
-      lines.push(line);
-      if (out === "") console.log(line);
+      if (file) {
+        await file.appendFile(`${line}\n`);
+        await file.sync();
+      } else {
+        console.log(line);
+      }
+      made++;
     }
-    if (out !== "") {
-      await writeFile(out, `${lines.join("\n")}\n`, { mode: 0o600, flag: "wx" });
-      console.log(`${String(n)} pass codes written to ${out} (mode 600). Each is a key: hand it to one person, in private.`);
-    } else {
-      console.log("Each code above is a key: hand it to one person, in private. It is not stored anywhere.");
+    if (out !== "") console.log(`${String(n)} pass codes written to ${out} (mode 600). Each is a key: hand it to one person, in private.`);
+    else console.log("Each code above is a key: hand it to one person, in private. It is not stored anywhere.");
+  } catch (e) {
+    if (made > 0) {
+      console.error(`${String(made)} of ${String(n)} passes were lent before this failure; their codes are ${out !== "" ? `in ${out}` : "above"}. They stay live until they expire or you release them.`);
     }
-    await writeList(cfg, pool);
+    throw e;
   } finally {
+    await file?.close();
+    await writeList(cfg, pool).catch(() => undefined);
     await store.unlock();
   }
 }

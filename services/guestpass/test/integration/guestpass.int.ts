@@ -1,25 +1,32 @@
 // Guest passes end to end, against a local gnodev with the Warren launched
 // and seeded (node web/e2e/support/dev-node.ts):
 //
-//   WARREN_RPC=http://127.0.0.1:34757 npm run test:integration -w @warren/guestpass
+//   WARREN_RPC=http://127.0.0.1:29557 npm run test:integration -w @warren/guestpass
 //
-// Optional: GUESTPASS_EVIDENCE=<file> writes every measured number as JSON;
-// GUESTPASS_TEST_PORT (default 5207) is the dispenser's port.
+// Optional: GUESTPASS_EVIDENCE=<file> writes every measured number as JSON.
+// The dispenser listens on a free port the system picks; GUESTPASS_TEST_PORT
+// (default 8794) is only handed to the `serve` that must refuse to start.
 //
 // Each block uses a fresh sponsor whose treasury test1 funds. Covered: the
-// minting tool and a pass played from its code alone; the Star Chart with a
-// dispensed pass (full and staged); the main-key verbs a guest key cannot
-// use; the cap; expiry; return; recycling the same account, with an old
+// minting tool, a pass played from its code alone, and --out keeping the
+// codes of passes lent before a failure; the Star Chart with a dispensed
+// pass (full and staged); a key whose address is an account (refused before
+// anything is spent, and, when it becomes one mid-lend, a staged account
+// kept and the client charged); one client's simultaneous requests; the
+// main-key verbs a guest key cannot use, and what one costs when broadcast
+// by hand; the cap; expiry; return; recycling the same account, with an old
 // guest's key and a stray session both dead; 16 expired sessions freed by
 // the sweeper; a flag and a paid-elsewhere deposit ending the pass through
-// the watcher; ten passes at once, with the books balanced against the
-// chain; close --drain; the floor; and the dispenser's refusals.
+// the watcher, and a flag read late banning its sender, not the next guest;
+// ten passes at once, with the books balanced against the chain;
+// close --drain; the floor; and the dispenser's refusals.
 
 import { spawnSync } from "node:child_process";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, stat, writeFile } from "node:fs/promises";
+import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { callMessage, grantMessage, newSessionKey, toBase64, type KeyPair } from "@warren/session-signer";
+import { WarrenTxError, callMessage, grantMessage, newSessionKey, toBase64, type KeyPair } from "@warren/session-signer";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { GUEST_MEMO, parsePassCode, type Pass } from "../../src/codes.ts";
 import { PoolError } from "../../src/pool.ts";
@@ -28,13 +35,14 @@ import { watch } from "../../src/watch.ts";
 import { revokeAllMsg, sendMsg } from "../../src/tx.ts";
 import {
   CHAIN_ID, FULL, RPC, STAGED_REST, WORLD, callWith, chainPast, fund, guestSigner, handSigned, isLocalRpc, memoOf, play, refusal, rpc,
-  sleep, testPool, tick, type Row, type TestPool,
+  sleep, test1Key, testPool, tick, type Row, type TestPool,
 } from "./helpers.ts";
 
 if (!isLocalRpc(RPC)) throw new Error("set WARREN_RPC to a local gnodev, e.g. http://127.0.0.1:34757 (this suite never talks to Onyx or mainnet)");
 
-const PORT = Number(process.env["GUESTPASS_TEST_PORT"] ?? "5207");
-const BASE = `http://127.0.0.1:${String(PORT)}`;
+const PORT = Number(process.env["GUESTPASS_TEST_PORT"] ?? "8794");
+/** The running dispenser's address (serve sets it; one block at a time). */
+let BASE = "";
 const MINT = fileURLToPath(new URL("../../../../tools/guestpass/mint.mts", import.meta.url));
 const CLI = fileURLToPath(new URL("../../src/cli.ts", import.meta.url));
 const evidence: Record<string, unknown> = {};
@@ -53,9 +61,10 @@ async function askPass(client: string, key: KeyPair = newSessionKey()): Promise<
   return { key, pass: r.body["pass"] as Pass, token: typeof r.body["returnToken"] === "string" ? r.body["returnToken"] : "", status: r.status, body: r.body, retryAfter: r.retryAfter };
 }
 
-function serve(tp: TestPool): { close(): Promise<void> } {
-  const server = dispenser(tp.pool, { allowOrigin: "", trustHeader: "x-test-client", salt: tp.pool.snapshot().salt }, (l) => { tp.logs.push(l); });
-  server.listen(PORT, "127.0.0.1");
+async function serve(tp: TestPool): Promise<{ close(): Promise<void> }> {
+  const server = dispenser(tp.pool, { allowOrigin: "", trustHeader: "x-test-client", salt: tp.pool.clientSalt }, (l) => { tp.logs.push(l); });
+  await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
+  BASE = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
   return { close: () => new Promise<void>((ok) => { server.close(() => { ok(); }); }) };
 }
 
@@ -79,15 +88,15 @@ describe("the minting tool", () => {
       ...process.env, GUESTPASS_NETWORK: "local", GUESTPASS_RPC: RPC, GUESTPASS_SPONSOR_FILE: join(tp.dir, "sponsor.mnemonic"),
       GUESTPASS_STATE: join(tp.dir, "state.json"), GUESTPASS_LIST: join(tp.dir, "pool.json"), GUESTPASS_ACCOUNTS: "2", GUESTPASS_FLOOR_UGNOT: "1000000",
     };
-    const r = spawnSync(process.execPath, [MINT, "1", "--kind", "full", "--ttl", "1h", "--app", "http://127.0.0.1:5207/"], { env, encoding: "utf8", timeout: 120_000 });
+    const r = spawnSync(process.execPath, [MINT, "1", "--kind", "full", "--ttl", "1h", "--app", "http://127.0.0.1:5173/"], { env, encoding: "utf8", timeout: 120_000 });
     expect(r.status, r.stderr).toBe(0);
-    const link = /http:\/\/127\.0\.0\.1:5207\/#guestpass=\S+/u.exec(r.stdout)?.[0] ?? "";
+    const link = /http:\/\/127\.0\.0\.1:5173\/#guestpass=\S+/u.exec(r.stdout)?.[0] ?? "";
     expect(link).not.toBe("");
     expect(r.stdout).not.toMatch(/source bonus|mnemonic/iu);
     const code = parsePassCode(link);
     expect(code.chainId).toBe(CHAIN_ID);
     const s = await rpc.session(code.master, code.key.address);
-    expect(s).toMatchObject({ allowPaths: [`vm/exec:${WORLD}`], spendLimit: 1_200_000n, spendPeriod: 0 });
+    expect(s).toMatchObject({ allowPaths: [`vm/exec:${WORLD}`], spendLimit: 1_500_000n, spendPeriod: 0 });
     expect((s?.expiresAt ?? 0) - (await rpc.status()).time).toBeGreaterThan(3500);
     const { rows, replies } = await play(guestSigner(code.master, code.key), ["look"]);
     expect(replies[0]).toContain("Commons");
@@ -102,18 +111,37 @@ describe("the minting tool", () => {
     expect(await memoOf(grantTx)).toBe(`${GUEST_MEMO}: lend`);
     evidence["mint"] = { stdoutLines: r.stdout.split("\n").length, session: s, lookGas: rows[0]?.gasUsed };
   });
+
+  it("with --out, writes each code as its pass is lent, so a later failure loses none of them", async () => {
+    const out = join(tp.dir, "codes.txt");
+    const env = {
+      ...process.env, GUESTPASS_NETWORK: "local", GUESTPASS_RPC: RPC, GUESTPASS_SPONSOR_FILE: join(tp.dir, "sponsor.mnemonic"),
+      GUESTPASS_STATE: join(tp.dir, "state.json"), GUESTPASS_ACCOUNTS: "2", GUESTPASS_FLOOR_UGNOT: "1000000",
+    };
+    // Account 1 holds the pass the test above minted, so the second of these two finds no account.
+    const r = spawnSync(process.execPath, [MINT, "2", "--kind", "full", "--ttl", "1h", "--out", out], { env, encoding: "utf8", timeout: 120_000 });
+    expect(r.status).toBe(2);
+    expect(r.stderr).toMatch(/1 of 2 passes were lent before this failure/u);
+    expect(r.stderr).toMatch(/Every guest pass is in use/u);
+    const lines = (await readFile(out, "utf8")).split("\n").filter((l) => l.trim().startsWith("wgp1."));
+    expect(lines).toHaveLength(1);
+    expect((await stat(out)).mode & 0o777).toBe(0o600);
+    const code = parsePassCode(lines[0] ?? "");
+    expect(await rpc.session(code.master, code.key.address)).not.toBeNull();
+    expect(r.stdout).not.toContain(lines[0]?.trim() ?? "-");
+  });
 });
 
 describe("a dispensed full pass", () => {
   let tp: TestPool;
   let srv: { close(): Promise<void> };
-  beforeAll(async () => { tp = await testPool({ size: 2, kind: "full", floorUgnot: 2n * G }, 6n * G); srv = serve(tp); });
+  beforeAll(async () => { tp = await testPool({ size: 2, kind: "full", floorUgnot: 2n * G }, 6n * G); srv = await serve(tp); });
   afterAll(async () => { await srv.close(); await tp.close(); });
 
   it("plays the whole Star Chart from the Commons on the pool's money; the guest key has no account", async () => {
     const { key, pass, token, status } = await askPass("client-a");
     expect(status).toBe(201);
-    expect(pass).toMatchObject({ chainId: CHAIN_ID, world: WORLD, kind: "full", start: "commons", spendLimit: "1200000", memo: GUEST_MEMO });
+    expect(pass).toMatchObject({ chainId: CHAIN_ID, world: WORLD, kind: "full", start: "commons", spendLimit: "1500000", memo: GUEST_MEMO });
     expect(pass.name).toMatch(/^guest-[a-z0-9]{6}$/u);
     expect(token.length).toBeGreaterThan(20);
     const before = await rpc.account(pass.master);
@@ -125,9 +153,15 @@ describe("a dispensed full pass", () => {
     expect(await rpc.account(key.address)).toBeNull();
     const s = await rpc.session(pass.master, key.address);
     const after = await rpc.account(pass.master);
-    expect((before?.ugnot ?? 0n) - (after?.ugnot ?? 0n)).toBe(s?.spendUsed);
-    expect(s?.spendUsed).toBeLessThan(1_200_000n);
-    evidence["fullQuest"] = { commands: rows.length, spendUsed: s?.spendUsed, fees: sum(rows, "fee"), deposits: sum(rows, "deposit"), maxGas: maxGas(rows), rows };
+    // The allowance counts fees and deposits as paid. Storage a command frees
+    // (a room's log dropping old lines, on a chain that has been played on)
+    // refunds its deposit to the pool account and does not lower spend_used,
+    // so the account can lose a little less than the allowance used.
+    const drop = (before?.ugnot ?? 0n) - (after?.ugnot ?? 0n);
+    expect(drop).toBeLessThanOrEqual(s?.spendUsed ?? 0n);
+    expect((s?.spendUsed ?? 0n) - drop).toBeLessThan(100_000n);
+    expect(s?.spendUsed).toBeLessThan(1_500_000n);
+    evidence["fullQuest"] = { commands: rows.length, spendUsed: s?.spendUsed, accountDrop: drop, fees: sum(rows, "fee"), deposits: sum(rows, "deposit"), maxGas: maxGas(rows), rows };
 
     // Return it early: one transaction revokes the session and Leaves.
     const r = await post("/v1/return", { id: pass.id, token }, "client-a");
@@ -175,10 +209,10 @@ describe("a dispensed full pass", () => {
 describe("a staged pass", () => {
   let tp: TestPool;
   let srv: { close(): Promise<void> };
-  beforeAll(async () => { tp = await testPool({ size: 2, kind: "staged", prepared: 1, floorUgnot: 2n * G }, 5n * G); srv = serve(tp); });
+  beforeAll(async () => { tp = await testPool({ size: 2, kind: "staged", prepared: 1, floorUgnot: 2n * G }, 5n * G); srv = await serve(tp); });
   afterAll(async () => { await srv.close(); await tp.close(); });
 
-  it("is refused until an account is staged, then starts in the Library with the lens and finishes the chart under a 0.4 GNOT cap", async () => {
+  it("is refused until an account is staged, then starts in the Library with the lens and finishes the chart under a 0.5 GNOT cap", async () => {
     expect((await askPass("staged-a")).body["error"]).toBe("pool-empty");
     const t0 = await tp.pool.float(true);
     expect(await tp.pool.prepare()).toBe(1);
@@ -189,12 +223,12 @@ describe("a staged pass", () => {
     expect(staged?.items).toContain("lens");
     const { key, pass, status } = await askPass("staged-a");
     expect(status).toBe(201);
-    expect(pass).toMatchObject({ kind: "staged", start: "library", spendLimit: "400000" });
+    expect(pass).toMatchObject({ kind: "staged", start: "library", spendLimit: "500000" });
     const { rows } = await play(guestSigner(pass.master, key), STAGED_REST);
     const p = await tp.chain.player(pass.master);
     expect(p?.items).toContain("chart");
     const s = await rpc.session(pass.master, key.address);
-    expect(s?.spendUsed).toBeLessThan(400_000n);
+    expect(s?.spendUsed).toBeLessThan(500_000n);
     await tp.pool.release(tp.pool.slotOf(pass.master)?.index ?? 0, "test over");
     const closed = tp.pool.snapshot().closed.at(-1);
     evidence["stagedQuest"] = { commands: rows.length, spendUsed: s?.spendUsed, maxGas: maxGas(rows), burnCycle: closed?.burn, floatBefore: t0, rows };
@@ -211,6 +245,93 @@ describe("a staged pass", () => {
     const rep = await tp.pool.report();
     expect(BigInt(rep.floatUgnot) + BigInt(rep.burn.totalUgnot)).toBe(tp.funded);
     evidence["closeDrain"] = { done, float: rep.floatUgnot, burn: rep.burn };
+  });
+});
+
+describe("a key whose address is already an account", () => {
+  let tp: TestPool;
+  let srv: { close(): Promise<void> };
+  // The next lookup of `racing` reports no account, then test1 funds that address: the account appears between the check and the grant.
+  let racing = "";
+  beforeAll(async () => {
+    tp = await testPool({ size: 2, kind: "staged", prepared: 1, floorUgnot: 2n * G }, 5n * G, (c) => ({
+      ...c,
+      exists: async (a) => {
+        if (a !== "" && a === racing) {
+          racing = "";
+          await fund(a, 1n);
+          return false;
+        }
+        return c.exists(a);
+      },
+    }));
+    srv = await serve(tp);
+    expect(await tp.pool.prepare()).toBe(1);
+  });
+  afterAll(async () => { await srv.close(); await tp.close(); });
+
+  it("is refused before anything is reserved or spent (test1's public key)", async () => {
+    const float0 = await tp.pool.float(true);
+    const before = tp.pool.snapshot();
+    const r = await askPass("existing-a", await test1Key());
+    expect(r.status).toBe(400);
+    expect(r.body["error"]).toBe("bad-key");
+    expect(String(r.body["message"])).toMatch(/already an account/u);
+    const after = tp.pool.snapshot();
+    expect(after.slots.map((x) => x.status)).toEqual(before.slots.map((x) => x.status));
+    expect(after.closed).toHaveLength(0);
+    expect(await tp.pool.float(true)).toBe(float0);
+    evidence["existingKey"] = { status: r.status, body: r.body };
+  });
+
+  it("when the address becomes an account mid-lend, the chain refuses the grant, the staged account stays staged, and the client is charged the attempt", async () => {
+    const ready = tp.pool.snapshot().slots.find((x) => x.status === "ready");
+    expect(ready).toBeDefined();
+    const float0 = await tp.pool.float(true);
+    const key = newSessionKey();
+    racing = key.address;
+    const r = await askPass("existing-b", key);
+    expect(r.status).toBe(400);
+    expect(r.body["error"]).toBe("bad-key");
+    expect(await rpc.account(key.address)).not.toBeNull();
+    // The chain refused the grant at simulation: the account is still the staged player, with no session, and nothing was spent.
+    expect(tp.pool.slotOf(ready?.address ?? "")?.status).toBe("ready");
+    expect(await tp.chain.player(ready?.address ?? "")).toMatchObject({ at: "library" });
+    expect(await rpc.sessions(ready?.address ?? "")).toHaveLength(0);
+    expect(await tp.pool.float(true)).toBe(float0);
+    expect(tp.logs.join("\n")).toMatch(/collides with existing account/u);
+    // The attempt counted against the client.
+    const again = await askPass("existing-b");
+    expect(again.status).toBe(429);
+    expect(again.body["error"]).toBe("rate-limited");
+    // The staged account goes to the next guest as it is, and plays.
+    const next = await askPass("existing-c");
+    expect(next.status).toBe(201);
+    expect(next.pass.master).toBe(ready?.address);
+    const { replies } = await play(guestSigner(next.pass.master, next.key), ["look"]);
+    expect(replies[0]).toMatch(/Library/iu);
+    evidence["existingKeyRace"] = { refusal: tp.logs.find((l) => l.includes("collides")) ?? "", floatBefore: float0 };
+    expect((await post("/v1/return", { id: next.pass.id, token: next.token }, "existing-c")).status).toBe(200);
+  });
+});
+
+describe("one client sending requests at once", () => {
+  let tp: TestPool;
+  let srv: { close(): Promise<void> };
+  beforeAll(async () => { tp = await testPool({ size: 3, kind: "full", floorUgnot: 2n * G }, 8n * G); srv = await serve(tp); });
+  afterAll(async () => { await srv.close(); await tp.close(); });
+
+  it("gets one pass between them", async () => {
+    const got = await Promise.all(Array.from({ length: 4 }, async () => askPass("burst")));
+    expect(got.map((g) => g.status).sort()).toEqual([201, 429, 429, 429]);
+    expect(got.filter((g) => g.body["error"] === "has-pass")).toHaveLength(3);
+    const leased = tp.pool.snapshot().slots.filter((x) => x.status === "leased");
+    expect(leased).toHaveLength(1);
+    for (const x of tp.pool.snapshot().slots) expect(await rpc.sessions(x.address)).toHaveLength(x.status === "leased" ? 1 : 0);
+    const one = got.find((g) => g.status === 201);
+    expect((await post("/v1/return", { id: one?.pass.id, token: one?.token }, "burst")).status).toBe(200);
+    expect((await askPass("burst")).body["error"]).toBe("rate-limited");
+    evidence["burst"] = got.map((g) => g.status);
   });
 });
 
@@ -271,6 +392,21 @@ describe("what a guest key cannot do", () => {
     expect(await rpc.account(key.address)).toBeNull();
     expect(await rpc.sessions(pass.master)).toHaveLength(1);
     evidence["refusedByChain"] = out;
+  });
+
+  it("a main-key verb the holder broadcasts by hand (skipping simulation) lands, fails in the world, and pays its fee out of the cap", async () => {
+    const s0 = await rpc.session(pass.master, key.address);
+    const b0 = await tp.chain.balance(pass.master);
+    const e = await rpc.broadcastCommit(await handSigned(key, await acct(), [callWith(pass.master, "Leave", [], "")], 20_000n, 20_000_000n)).then(() => null, (x: unknown) => x);
+    expect(e).toBeInstanceOf(WarrenTxError);
+    expect((e as WarrenTxError).hash).not.toBeNull();
+    expect(`${(e as WarrenTxError).message} ${(e as WarrenTxError).detail} ${(e as WarrenTxError).worldText ?? ""}`).toMatch(/session key cannot do this|main key/iu);
+    const s1 = await rpc.session(pass.master, key.address);
+    const paid = b0 - (await tp.chain.balance(pass.master));
+    expect(paid).toBe(20_000n);
+    expect((s1?.spendUsed ?? 0n) - (s0?.spendUsed ?? 0n)).toBe(paid);
+    expect(await tp.chain.player(pass.master)).not.toBeNull();
+    evidence["refusedByWorldBroadcast"] = { hash: (e as WarrenTxError).hash, fee: paid, spendUsedBefore: s0?.spendUsed, spendUsedAfter: s1?.spendUsed };
   });
 });
 
@@ -401,8 +537,9 @@ describe("the watcher", () => {
   const stop = new AbortController();
   let watching: Promise<void>;
   beforeAll(async () => {
-    tp = await testPool({ size: 2, kind: "full", capUgnot: 1_500_000n, floorUgnot: G }, 6n * G);
-    srv = serve(tp);
+    // The dispenser here refuses to lend while the watcher is more than 20 blocks behind, as `serve` does.
+    tp = await testPool({ size: 2, kind: "full", capUgnot: 1_500_000n, floorUgnot: G, maxWatchLag: 20 }, 6n * G);
+    srv = await serve(tp);
     watching = watch(tp.pool, { rpc: RPC, indexer: "", intervalMs: 500, signal: stop.signal }, (l) => { tp.logs.push(l); });
   });
   afterAll(async () => { stop.abort(); await watching; await srv.close(); await tp.close(); });
@@ -460,10 +597,46 @@ describe("the watcher", () => {
   });
 });
 
+describe("a flag the watcher reads late", () => {
+  let tp: TestPool;
+  let srv: { close(): Promise<void> };
+  beforeAll(async () => { tp = await testPool({ size: 1, kind: "full", floorUgnot: G }, 4n * G); srv = await serve(tp); });
+  afterAll(async () => { await srv.close(); await tp.close(); });
+
+  it("bans the guest who flagged and returned the pass at once, not the next guest on the same account", async () => {
+    const a = await askPass("late-a");
+    expect(a.status).toBe(201);
+    const ss = guestSigner(a.pass.master, a.key);
+    await ss.send("Flag", ["tinker", "a guest pass test"], await ss.simulate("Flag", ["tinker", "a guest pass test"]));
+    expect((await post("/v1/return", { id: a.pass.id, token: a.token }, "late-a")).status).toBe(200);
+    const b = await askPass("late-b");
+    expect(b.status).toBe(201);
+    expect(b.pass.master).toBe(a.pass.master);
+    // Only now does the watcher start, from the pool's first height: it reads A's flag while B holds the account.
+    const stop = new AbortController();
+    const watching = watch(tp.pool, { rpc: RPC, indexer: "", intervalMs: 300, signal: stop.signal }, (l) => { tp.logs.push(l); });
+    const head = (await rpc.status()).height;
+    for (let i = 0; i < 60 && tp.pool.watchFrom <= head; i++) await sleep(300);
+    stop.abort();
+    await watching;
+    expect(tp.pool.watchFrom).toBeGreaterThan(head);
+    expect(tp.logs.join("\n")).toMatch(/flagged tinker/u);
+    expect(tp.pool.slotOf(b.pass.master)?.status).toBe("leased");
+    expect(await rpc.sessions(b.pass.master)).toHaveLength(1);
+    const againA = await askPass("late-a");
+    expect(againA.status).toBe(403);
+    expect(againA.body["error"]).toBe("banned");
+    const againB = await askPass("late-b");
+    expect(againB.body["error"]).toBe("has-pass");
+    expect((await post("/v1/return", { id: b.pass.id, token: b.token }, "late-b")).status).toBe(200);
+    evidence["lateFlag"] = { a: a.pass.name, b: b.pass.name, banned: againA.body };
+  });
+});
+
 describe("ten passes at once", () => {
   let tp: TestPool;
   let srv: { close(): Promise<void> };
-  beforeAll(async () => { tp = await testPool({ size: 10, kind: "full", floorUgnot: 2n * G, dailyBurnUgnot: 30n * G }, 25n * G); srv = serve(tp); });
+  beforeAll(async () => { tp = await testPool({ size: 10, kind: "full", floorUgnot: 2n * G, dailyBurnUgnot: 30n * G }, 25n * G); srv = await serve(tp); });
   afterAll(async () => { await srv.close(); await tp.close(); });
 
   it("ten clients each get a different account and all finish the Star Chart; the books match the chain", async () => {

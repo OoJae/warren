@@ -2,14 +2,19 @@
 // code (or link) once, for handing to one person each, in private. It is
 // `warren-guestpass mint` (services/guestpass), runnable from tools/.
 //
-//   GUESTPASS_NETWORK=local GUESTPASS_RPC=http://127.0.0.1:26657 \
-//   GUESTPASS_SPONSOR_FILE=~/guestpass/judges.mnemonic GUESTPASS_STATE=~/guestpass/judges.state.json \
-//   GUESTPASS_LIST=~/guestpass/judges.pool.json \
-//     node tools/guestpass/mint.mts 3 --kind full --ttl 48h --app https://warren-bbn.pages.dev/
+// For the Onyx test network (or a local gnodev) only: the pool's accounts are
+// team-funded, so they are not users and are left out of every count.
+//
+//   GUESTPASS_NETWORK=onyx \
+//   GUESTPASS_SPONSOR_FILE=~/guestpass/onyx.mnemonic GUESTPASS_STATE=~/guestpass/onyx.state.json \
+//   GUESTPASS_LIST=~/guestpass/onyx.pool.json \
+//     node tools/guestpass/mint.mts 3 --kind full --ttl 48h --app <web client URL>
 //
 // Flags: --kind full|staged, --cap-ugnot <n>, --ttl <90m|48h|3d>, --accounts <n>,
-// --app <url> (print links, not bare codes), --out <file> (write the codes to a
-// new file, mode 600, instead of the terminal). Every GUESTPASS_* setting is in
+// --app <url> (print links, not bare codes), --out <file> (append each code to
+// a new file, mode 600, as its pass is lent, instead of the terminal). A full
+// pass plays the whole Star Chart; a staged one starts with two of its three
+// puzzles solved by the pool. Every GUESTPASS_* setting is in
 // services/guestpass/README.md. A pool's state file may be used by one process
 // at a time: mint from a pool the dispenser is not serving.
 

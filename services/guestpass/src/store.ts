@@ -24,7 +24,7 @@ export type SlotStatus =
   | "releasing"
   /** a step stopped half-way (or the process did): release before any other use */
   | "dirty"
-  /** set aside until a person looks (see note) */
+  /** set aside until a person looks (see note): staging failed again and again. `release <n>` frees it. */
   | "held";
 
 export interface Lease {
@@ -65,6 +65,8 @@ export interface Closed {
   readonly source: "dispenser" | "minted";
   readonly grantHeight: number;
   readonly grantTx: string;
+  /** the client's HMAC id, "" for a minted pass; kept so a flag the watcher reads late reaches the guest who sent it */
+  readonly client?: string;
   readonly endHeight: number;
   /** the hash of the transaction that ended it, "" if none was needed */
   readonly endTx: string;
@@ -88,8 +90,12 @@ export interface PoolState {
   version: 1;
   chainId: string;
   world: string;
-  /** HMAC salt for client ids (hex) */
-  salt: string;
+  /**
+   * Unused: files from before client ids were keyed by the sponsor's
+   * treasury key (pool.ts clientSalt) kept their HMAC salt here, beside the
+   * ids it keys. New files do not have it.
+   */
+  salt?: string;
   slots: Slot[];
   closed: Closed[];
   names: NameRecord[];
@@ -101,6 +107,8 @@ export interface PoolState {
   transferFees: string;
   /** the next height the watcher reads */
   watchFrom: number;
+  /** stagings that failed in a row; at pool.ts STAGING_FAILURE_LIMIT staging stops until an operator acts */
+  stagingFailures?: number;
 }
 
 export class StoreError extends Error {
