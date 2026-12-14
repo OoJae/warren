@@ -159,9 +159,9 @@ On Onyx on 14 December 2026 no room had any of the five slugs.
    the portal hall to its look-alike fixture. On a local chain where that
    script has run, the Glass Room's `Dig` is refused ("portalhall already
    has an exit glass"); where the arc was dug first, the script skips its
-   own dig and walks its players into the Glass Room instead. On a local
-   chain the e2e seed also takes the portal hall's `east`, `west` and
-   `mirror`.
+   own dig, and its players' `glass` leads into the Glass Room rather than
+   the look-alike. On a local chain the e2e seed also takes the portal
+   hall's `east`, `west` and `mirror`.
 
 ## What it cost on a local chain
 
