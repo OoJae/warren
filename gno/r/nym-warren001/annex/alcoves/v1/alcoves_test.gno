@@ -146,6 +146,16 @@ func TestLimits(cur realm, t *testing.T) {
 	if out := do(cur, "player11", "carve extra One more."); !strings.Contains(out, "You carve the alcove extra") {
 		t.Errorf("after an erase: %s", out)
 	}
+
+	// Words past MaxText are cut on a rune boundary, never inside one.
+	do(cur, "player11", "erase extra")
+	accents := "a" + strings.Repeat("é", 90) // 181 bytes; byte 160 is the second of an é
+	if out := do(cur, "bob", "carve acc "+accents); !strings.Contains(out, "You carve the alcove acc") {
+		t.Fatalf("acc: %s", out)
+	}
+	if out := do(cur, "bob", "visit acc"); !strings.Contains(out, "\""+accents[:159]+"\"") {
+		t.Errorf("not cut to 159 bytes: %s", out)
+	}
 }
 
 func do(cur realm, who, cmd string) string {

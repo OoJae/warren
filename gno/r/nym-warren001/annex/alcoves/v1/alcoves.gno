@@ -146,6 +146,18 @@ func carve(ctx kit.Ctx) kit.Reply {
 		}
 		word, rest = rest[:i], rest[i:]
 	}
+	// The world has cleaned Raw already; kit.Clean is kept as a guard. Cut
+	// to MaxText on a rune boundary and trim first, so that Clean finds
+	// clean text and returns it without its byte-by-byte loop (some 27k gas
+	// a byte on chain: 4M for a full alcove).
+	rest = strings.TrimSpace(rest)
+	if len(rest) > MaxText {
+		n := MaxText
+		for n > 0 && rest[n]&0xc0 == 0x80 { // rest[n] is a rune's continuation byte
+			n--
+		}
+		rest = strings.TrimSpace(rest[:n])
+	}
 	text := kit.Clean(rest, MaxText)
 	why := ""
 	switch {
