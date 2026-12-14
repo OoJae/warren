@@ -46,7 +46,7 @@ package bounty
 // when they Leave, and the same account could then join again and be paid
 // again. The room lint (the Workshop's, which the web client also runs on
 // every deployed room's panel) reports this write as a visitor-pays error:
-// it reads text and cannot tell a rewrite in place from growth, so the
+// it cannot tell that each string written to paid keeps its length, so the
 // client shows this room with "Code check: 1 error".
 //
 // A session key may open it. The prize goes to the player's own main

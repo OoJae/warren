@@ -280,11 +280,8 @@ less gas). That has not been repeated for the code as it is now.
 
 - **All three listed candidates.** The client's code check shows each with
   an error (above): the mural `owner-can-change`, the alcoves both rules,
-  the strongbox `visitor-pays`. The rooms' doc comments still describe the
-  code check from before the lint learned writes in place: the mural's says
-  2 errors, and the alcoves' and strongbox's say the lint cannot tell a
-  rewrite in place from growth, where now it cannot tell that a string
-  keeps its length.
+  the strongbox `visitor-pays`. Each room's doc comment gives the same
+  verdict and reason.
 - **Mural.** Tiles can spell a short word; the cooldown slows one account,
   not many, and `Leave` and `Join` resets it. The owner's `Repaint` is the
   only moderation.

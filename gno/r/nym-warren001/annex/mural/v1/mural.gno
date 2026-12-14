@@ -27,11 +27,11 @@ package mural
 // an event on chain.
 //
 // The room lint (the Workshop's, which the web client also runs on every
-// deployed room's panel) reports two errors here: visitor-pays, because a
-// paint writes canvas, and owner-can-change, because Repaint does. It reads
-// text and cannot tell a write in place from growth, and Repaint is the
-// moderation; until the lint can tell, the client shows this room with
-// "Code check: 2 errors".
+// deployed room's panel) reports one error here: owner-can-change, because
+// Repaint writes canvas, and Repaint is the moderation. A paint writes
+// canvas too, but one element of an array of bytes that init fills, which
+// stores nothing, and the lint lets that pass. The client shows this room
+// with "Code check: 1 error".
 
 import (
 	"chain"

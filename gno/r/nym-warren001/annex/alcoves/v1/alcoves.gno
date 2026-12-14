@@ -38,10 +38,10 @@ package alcoves
 //
 // The room lint (the Workshop's, which the web client also runs on every
 // deployed room's panel) reports two errors here: visitor-pays, because
-// carve and erase write hall, and owner-can-change, because Erase does. It
-// reads text and cannot tell a rewrite in place from growth, and Erase is
-// the hall's moderation; until the lint can tell, the client shows this
-// room with "Code check: 2 errors".
+// carve and erase write hall, an array of strings, and the lint cannot tell
+// that each keeps its length; and owner-can-change, because Erase does, as
+// the hall's moderation. So the client shows this room with
+// "Code check: 2 errors".
 
 import (
 	"chain"
