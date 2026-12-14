@@ -1,14 +1,22 @@
 // PKGPATH: gno.land/r/nym-warren001/zhome
 
-// The page on a world with the five launch rooms and one player, as gnoweb
-// gets it, each picture shown as its length (render_test.gno checks the
-// pictures' bytes against the world's).
+// The page on a world laid out like the launch's, with one player, as
+// gnoweb gets it: each picture is shown as its length (render_test.gno
+// checks the pictures' bytes against the world's), and the count of rooms
+// as N.
 //
-// Under gno test the Threshold stays the spawn: the launch makes the
-// Commons the spawn as the admin, and the admin here is the empty address,
-// which a filetest cannot act as. The rooms are dug from the Commons
-// (whose owner, under gno test, is author), not as the launch digs them
-// from the Threshold, where a builder may dig only one exit.
+// The five rooms have the launch rooms' titles but are registered here
+// rather than imported: a realm imported by a test runs its init in the
+// store of the gno test worker, and the launch rooms' own tests, run later
+// in the same worker, would find themselves registered already. For the
+// same reason the count of rooms is N: the rooms that the inits of realms
+// imported by earlier packages' tests registered may be in this world too
+// (28 rooms in all with gno test -p 1). They are not on the map, which
+// shows only the rooms someone dug to.
+//
+// The Threshold stays the spawn: the launch makes the Commons the spawn as
+// the admin, and the admin here is the empty address, which a filetest
+// cannot act as.
 package zhome
 
 import (
@@ -17,32 +25,41 @@ import (
 	"testing"
 
 	"gno.land/p/nt/testutils/v0"
+	"gno.land/p/nym-warren001/kit/v1"
 	home "gno.land/r/nym-warren001/home"
-	_ "gno.land/r/nym-warren001/rooms/commons/v1"
-	_ "gno.land/r/nym-warren001/rooms/library/v1"
-	_ "gno.land/r/nym-warren001/rooms/observatory/v1"
-	_ "gno.land/r/nym-warren001/rooms/portalhall/v1"
-	_ "gno.land/r/nym-warren001/rooms/tinker/v1"
 	world "gno.land/r/nym-warren001/world/v1"
 )
 
-// author owns the launch rooms under gno test.
 const author = address("g1h32vs2xsguxu3pr7cayzdsgpwjhuxnhlvh882s")
 
 func layout(cur realm) {
+	testing.SetOriginCaller(author)
+	for _, r := range []struct{ slug, title string }{
+		{"plaza", "The Commons"}, {"stacks", "The Lamplit Library"}, {"forge", "The Tinker's Workshop"},
+		{"roof", "The Observatory"}, {"gates", "The Portal Hall"},
+	} {
+		testing.SetRealm(testing.NewCodeRealm("gno.land/r/htest/" + r.slug + "/v1"))
+		world.RegisterRoom(cross(cur), kit.Spec{Owner: author, Title: r.title}, nil, nil)
+	}
 	testing.SetRealm(testing.NewUserRealm(author))
-	world.Dig(cross(cur), "threshold", "north", "commons", "south")
-	world.Dig(cross(cur), "commons", "east", "library", "west")
-	world.Dig(cross(cur), "commons", "west", "tinker", "east")
-	world.Dig(cross(cur), "commons", "north", "portalhall", "south")
-	world.Dig(cross(cur), "library", "up", "observatory", "down")
+	world.Dig(cross(cur), "threshold", "north", "plaza", "south")
+	world.Dig(cross(cur), "plaza", "east", "stacks", "west")
+	world.Dig(cross(cur), "plaza", "west", "forge", "east")
+	world.Dig(cross(cur), "plaza", "north", "gates", "south")
+	world.Dig(cross(cur), "stacks", "up", "roof", "down")
 	testing.SetRealm(testing.NewUserRealm(testutils.TestAddress("mira")))
 	world.Join(cross(cur), "mira")
 }
 
-// shown is the page with each data: URI written as its length.
+// shown is the page with each data: URI written as its length, and the
+// count of rooms as N.
 func shown(page string) string {
 	const open = "](data:image/svg+xml;charset=utf-8,"
+	if i := strings.Index(page, " the world holds "); i >= 0 {
+		i += len(" the world holds ")
+		j := strings.Index(page[i:], " room")
+		page = page[:i] + "N" + page[i+j:]
+	}
 	out := ""
 	for {
 		i := strings.Index(page, open)
@@ -58,12 +75,12 @@ func shown(page string) string {
 func main(cur realm) {
 	layout(cur)
 	page := home.Render("")
-	println(len(page), "bytes")
+	println("within 32000 bytes:", len(page) <= 32000)
 	println(shown(page))
 }
 
 // Output:
-// 14595 bytes
+// within 32000 bytes: true
 // # Warren
 //
 // Warren is a shared world in text and pixel art, made of rooms. A builder adds a room by deploying a realm, which registers itself with the world realm and can hand it a crossing function. The world stores that function and calls it when a player types a command in the room: the room's code runs as the room's own realm inside the player's transaction, and the world applies nothing from the reply until it has checked the reply against its own records.
@@ -79,7 +96,7 @@ func main(cur realm) {
 //
 // *The map around the room newcomers arrive in, as this page loads. Each tile is a room; pips show who is there.*
 //
-// At block 123 the world holds 6 rooms, 1 player and 0 items.
+// At block 123 the world holds N rooms, 1 player and 0 items.
 //
 // ## Packages
 //
