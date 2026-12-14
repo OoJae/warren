@@ -230,7 +230,7 @@ one click is an open question (§7, Q1).
   and cleared when the vault turns out to hold none or on **Forget**. While
   it is set, the top bar's **Play** reads **Continue as <name>**
   (`aria-label` *Continue playing as <name>*; the name is hidden under
-  768 px) and opens the burner dialog directly, which resumes the key; the
+  1024 px) and opens the burner dialog directly, which resumes the key; the
   Play chooser's burner row reads *Your key in this browser* with
   **Continue**, first. The vault stays the truth: a stale hint costs one
   dialog that finds no key and clears it.
@@ -324,7 +324,7 @@ local), and the no-script link is the build's gnoweb world page; an
 unknown `VITE_WARREN_NETWORK` fails the build, and so does a production
 build without one. A mainnet build may name a testnet twin
 (`VITE_WARREN_TWIN_URL`, the same client built for Onyx), linked where a
-visitor has no wallet or no GNOT (web/README.md). `tools/launch.sh -n
+visitor has no wallet, no GNOT or too little (web/README.md). `tools/launch.sh -n
 mainnet` launches the world there (design-core §15).
 
 ### 3.4 Reads
@@ -1240,8 +1240,13 @@ taken via `PlayerJSON(name)`), cost from `simulateUnsigned` as one statement
 2.5 KB it stores, most of it returned if you leave; on the Onyx testnet the
 whole Star Chart quest, Join included, took 0.26 GNOT in fees and locked
 1.15 GNOT of deposit*; §9.7 figures marked *about* when the chain cannot
-simulate for the account; then, on mainnet, a line to the twin for an
-account with no GNOT), then the grant text: *Approve once, then play without
+simulate for the account; for an account that holds some GNOT but less
+than a Join needs on it, what it holds and what it needs instead, with
+**Join** off: the simulation holds back up to 80M gas (0.08 GNOT at the
+floor price) before the Join's deposit, so the client asks for about
+0.34 GNOT, where the Join itself burns about 0.01 and locks about 0.25;
+then, on mainnet, a line to the twin for an account with no GNOT or too
+little), then the grant text: *Approve once, then play without
 pop-ups. Warren makes a key in this browser that can only send commands to
 the Warren world, spends at most 5 GNOT a day on gas and storage, and stops
 working on <date>. It can't tip, give or drop your things, or call any other
@@ -1457,11 +1462,16 @@ The shell and ghost mode are in `web/`. `PlayPort` (`mode`, `master`,
 and the burner reach it through the play engine (§8.1), the dev mock through
 `src/wallet/registry.ts`. Where the build differs from the sections above:
 
-- **Type (§5.3).** The terminal is 16.5 px below 1440 × 860 and 22 px above:
-  22 px at 1280 wide leaves too few words per line beside a k = 3 scene.
+- **Type (§5.3).** The terminal is 22 px only where ten lines of it and a
+  room's greeting fit beside a k = 3 scene: windows from 1760 × 950 (a 1080p
+  monitor's browser window) or from 1440 × 1000 (`BIG_TYPE` in
+  `src/scene/useCrispFit.ts`, the same query in `tokens.css`); 16.5 px
+  elsewhere. 22 px at 1280 wide leaves too few words per line beside a
+  k = 3 scene.
 - **Layout (§5.4).** The room view is exactly one screen tall; the terminal
-  scrolls inside it with a 180 px minimum (not 240) so a 1280 × 800 screen
-  keeps a 576 × 384 scene. The room's name sits on a wooden plaque over the
+  scrolls inside it with a 180 px minimum (not 240), and the scene takes
+  the height *Scene height* below gives it (1280 × 800: 384 × 256, k = 2).
+  The room's name sits on a wooden plaque over the
   frame's lower edge. On phones `--vvh` (the visual viewport's height) sizes
   the view so the prompt rides above the keyboard.
 - **Terminal (§5.6).** `role="log"` is on a `<div>` around the `<ol>` (axe:
@@ -1499,9 +1509,23 @@ and the burner reach it through the play engine (§8.1), the dev mock through
   to five lines. The chrome is reserved with ten lines of terminal
   (`deskReserve`, `TERM_LINES`): 1280 × 800 now has a 384 × 256 scene (k = 2)
   and twelve lines, where its 576 × 384 scene left 6.6 lines for a greeting
-  of eight to ten. On
+  of eight to ten. The reserve counts one row of doorways in every room,
+  so the scene keeps one size as you walk; where a room's doorways wrap to
+  a second row (the Threshold below about 1500 px wide), the terminal gives
+  up those 44 px, about two lines. The k = 2 floor is in whole device
+  pixels: at a device scale of 1.25 (a 1080p laptop at 125 %) it takes 3 per
+  art pixel, k = 2.4, not 2.5 rounded down to k = 1.6. On
   phones the doorways sit two to a row, all visible; the plaque overlaps
   only the frame's border, never the art's floor row.
+- **Top bar.** No item is squeezed past its own text. Short of room, the
+  world's counts give way first, a whole count at a time (one that does
+  not fit wraps to a hidden second line), then the session chip's mode and
+  name (an ellipsis), and on a phone the wordmark's name (the lantern
+  stays, and links home). Below 1024 px the Onyx build's *code 3b45dfc*
+  sits under the network's name, a **Continue** button drops its player's
+  name and the chip shows its short form without the address, so the Play
+  button, **Continue** and the chip keep their room from 320 px up
+  (`e2e/visitor.spec.ts`).
 
 ### 8.1 Play integration as built
 
