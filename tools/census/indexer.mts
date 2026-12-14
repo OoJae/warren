@@ -1,5 +1,13 @@
 // A read-only client for a tx-indexer's GraphQL endpoint: queries with
 // retries, a paged walk over transactions, and block times by height.
+//
+// The walk goes window by window, at most `window` blocks a query (default
+// 10,000), and pages inside each window until a page comes back empty. On
+// 14 Dec 2026 the Onyx indexer once answered a page whose range ran from
+// block 1,778,848 to the chain's head with 38 transactions spread over
+// 1,784,195 to 1,852,015, where the same range holds 893, and no error; the
+// same query a minute later gave a full page. Short windows keep each scan
+// small. To check a run, run it again with another --window and compare.
 
 export const INDEXERS: Record<string, string> = {
   onyx: "https://indexer.onyx.testnets.gno.land/graphql/query",
@@ -18,9 +26,11 @@ export interface Indexer {
   times(heights: Iterable<number>): Promise<Map<number, string>>;
 }
 
-export function indexer(netOrUrl: string): Indexer {
+export function indexer(netOrUrl: string, opts: { window?: number } = {}): Indexer {
   const url = INDEXERS[netOrUrl] ?? netOrUrl;
   if (!url.startsWith("http")) throw new Error(`unknown network ${netOrUrl}: use onyx, mainnet or an indexer URL`);
+  const window = opts.window ?? 10_000;
+  if (!Number.isInteger(window) || window < 1) throw new Error("window: a whole number of blocks, at least 1");
 
   async function query<T>(q: string, variables: Record<string, unknown> = {}): Promise<T> {
     for (let attempt = 1; ; attempt++) {
@@ -47,29 +57,42 @@ export function indexer(netOrUrl: string): Indexer {
   ): Promise<T[]> {
     const q = `query($w: FilterTransaction!) { getTransactions(where: $w, order: {heightAndIndex: ASC}, limit: 100) { ${fields} } }`;
     const out: T[] = [];
-    let after: { height: number; index: number } | null = null;
-    for (;;) {
-      const lower: Record<string, unknown> =
-        after === null
-          ? { block_height: { gt: from - 1 } }
-          : { _or: [{ block_height: { gt: after.height } }, { _and: [{ block_height: { eq: after.height } }, { index: { gt: after.index } }] }] };
-      const w: Record<string, unknown> = { _and: [lower, { block_height: { lt: upTo + 1 } }, filter] };
-      const page: T[] = (await query<{ getTransactions: T[] | null }>(q, { w })).getTransactions ?? [];
-      out.push(...page);
-      const last: T | undefined = page.at(-1);
-      if (last === undefined) return out;
-      after = { height: last.block_height, index: last.index };
+    for (let lo = Math.max(from, 1); lo <= upTo; lo += window) {
+      const hi = Math.min(lo + window - 1, upTo);
+      let after: { height: number; index: number } | null = null;
+      for (;;) {
+        const lower: Record<string, unknown> =
+          after === null
+            ? { block_height: { gt: lo - 1 } }
+            : { _or: [{ block_height: { gt: after.height } }, { _and: [{ block_height: { eq: after.height } }, { index: { gt: after.index } }] }] };
+        const w: Record<string, unknown> = { _and: [lower, { block_height: { lt: hi + 1 } }, filter] };
+        const page: T[] = (await query<{ getTransactions: T[] | null }>(q, { w })).getTransactions ?? [];
+        out.push(...page);
+        const last: T | undefined = page.at(-1);
+        if (last === undefined) break;
+        after = { height: last.block_height, index: last.index };
+      }
     }
+    return out;
   }
 
   async function times(heights: Iterable<number>): Promise<Map<number, string>> {
-    // Sorted, in batches of 25, each bounded by its own lowest and highest
-    // height: an unbounded _or over heights far apart hits the indexer's
-    // 30 s query deadline.
+    // Sorted, in batches of at most 25 heights that lie within MAX_SPAN
+    // blocks of each other, each bounded by its own lowest and highest
+    // height. The indexer walks every block between the bounds: on Onyx, on
+    // 14 Dec 2026, a batch spanning 6,000 blocks answered in 1.3 s, and one
+    // spanning the 276,000 blocks between the project's first and latest
+    // calls hit the 30 s query deadline.
+    const MAX_SPAN = 5_000;
     const all = [...new Set(heights)].sort((a, b) => a - b);
+    const batches: number[][] = [];
+    for (const h of all) {
+      const last = batches.at(-1);
+      if (last !== undefined && last.length < 25 && h - last[0]! <= MAX_SPAN) last.push(h);
+      else batches.push([h]);
+    }
     const got = new Map<number, string>();
-    for (let i = 0; i < all.length; i += 25) {
-      const part = all.slice(i, i + 25);
+    for (const part of batches) {
       const w = {
         _and: [
           { height: { gt: part[0]! - 1 } },

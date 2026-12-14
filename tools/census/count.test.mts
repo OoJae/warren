@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkTeamFile, count, exclusions, type CallTx, type TeamFile } from "./count.mts";
+import { checkTeamFile, count, exclusions, importers, namespaceImports, releases, type CallTx, type TeamFile } from "./count.mts";
 
 const W = "gno.land/r/nym-warren001/world/v1";
 const S = "gno.land/r/nym-warren001/stewards/v1";
@@ -92,4 +92,75 @@ test("the published team file is valid", async () => {
   const { readFile } = await import("node:fs/promises");
   const file = checkTeamFile(JSON.parse(await readFile(new URL("./team-addresses.json", import.meta.url), "utf8")));
   assert.ok(file.addresses.some((a) => a.address === TEAM));
+});
+
+test("import specs are found in a block, alone, named, dotted and blank; mentions in text are not", () => {
+  const body = [
+    "package gate",
+    "",
+    'import "gno.land/p/nym-warren001/kit/v1"',
+    "",
+    "import (",
+    '\t"strings"',
+    '\tworld "gno.land/r/nym-warren001/world/v1"',
+    '\t_ "gno.land/p/nym-warren001/scene/v1"',
+    '\t. "gno.land/p/nym-warren001/kit/v1"',
+    ")",
+    "",
+    '// see "gno.land/r/nym-warren001/stewards/v1" for listing',
+    'const note = "gno.land/r/nym-warren001/world/v2"',
+  ].join("\n");
+  assert.deepEqual(namespaceImports(body, "nym-warren001"), [
+    "gno.land/p/nym-warren001/kit/v1",
+    "gno.land/p/nym-warren001/scene/v1",
+    "gno.land/r/nym-warren001/world/v1",
+  ]);
+  assert.deepEqual(namespaceImports('import "gno.land/r/nym-warren0012/x"', "nym-warren001"), []);
+});
+
+test("importers are packages outside the namespace; the team's are marked", () => {
+  const src = (p: string) => [{ name: "room.gno", body: `package r\n\nimport world "${p}"\n` }];
+  const deploys = [
+    { path: "gno.land/r/nym-warren001/rooms/commons/v1", creator: TEAM, height: 5, files: src(W) },
+    { path: "gno.land/r/alice/lantern/v1", creator: ALICE, height: 6, files: src(W) },
+    { path: "gno.land/r/team/twin/v1", creator: TEAM, height: 7, files: src(W) },
+    { path: "gno.land/r/bob/readme/v1", creator: BOB, height: 8, files: [{ name: "README.md", body: `import "${W}"` }] },
+  ];
+  const got = importers(deploys, "nym-warren001", team);
+  assert.deepEqual(
+    got.map((i) => [i.path, i.team, i.imports]),
+    [
+      ["gno.land/r/alice/lantern/v1", false, [W]],
+      ["gno.land/r/team/twin/v1", true, [W]],
+    ],
+  );
+});
+
+test("releases: live at enable on an inert chain, at deploy without one; spikes and parked packages are not releases", () => {
+  const deploys = [
+    { path: "gno.land/p/nym-warren001/spike/kit/v1", creator: TEAM, height: 10, files: [] },
+    { path: "gno.land/p/nym-warren001/kit/v1", creator: TEAM, height: 20 },
+    { path: "gno.land/p/nym-warren001/kit/v1", creator: TEAM, height: 21 }, // a second deploy of a path is not a release
+    { path: W, creator: TEAM, height: 20 },
+    { path: "gno.land/r/nym-warren001/rooms/new/v1", creator: TEAM, height: 30 },
+    { path: "gno.land/r/alice/lantern/v1", creator: ALICE, height: 30 },
+  ];
+  const enables = [
+    { path: "gno.land/p/nym-warren001/spike/kit/v1", height: 10 },
+    { path: "gno.land/p/nym-warren001/kit/v1", height: 20 },
+    { path: W, height: 30 },
+  ];
+  const inert = releases(deploys, enables, times, "nym-warren001");
+  assert.deepEqual(
+    inert.packages.map((p) => [p.path, p.liveHeight, p.spike]),
+    [
+      ["gno.land/p/nym-warren001/spike/kit/v1", 10, true],
+      ["gno.land/p/nym-warren001/kit/v1", 20, false],
+      [W, 30, false],
+      ["gno.land/r/nym-warren001/rooms/new/v1", null, false],
+    ],
+  );
+  assert.deepEqual(inert.byMonth, { "2026-12": 1, "2027-01": 1 });
+  const open = releases(deploys, [], times, "nym-warren001");
+  assert.deepEqual(open.byMonth, { "2026-12": 2, "2027-01": 1 });
 });

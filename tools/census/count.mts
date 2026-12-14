@@ -168,6 +168,115 @@ export function count(txs: readonly CallTx[], times: ReadonlyMap<number, string>
   };
 }
 
+// --- Packages: releases and importers --------------------------------------
+//
+// A release is a package path under the project's namespace (gno.land/p/<ns>/
+// or gno.land/r/<ns>/) that went live: on a chain with the inert package
+// policy (Onyx, mainnet) when a MsgEnablePackage names it, and on a chain
+// without one when its MsgAddPackage succeeds. The feasibility tests under
+// <ns>/spike/ are not releases. An importer is a package outside the
+// namespace whose .gno files import a path in it: another project building
+// on this one.
+
+/** A MsgAddPackage that succeeded. files is kept only where it is needed (importers). */
+export interface Deploy {
+  readonly path: string;
+  readonly creator: string;
+  readonly height: number;
+  readonly files?: readonly { readonly name: string; readonly body: string }[];
+}
+
+/** A MsgEnablePackage that succeeded. */
+export interface Enable {
+  readonly path: string;
+  readonly height: number;
+}
+
+export function inNamespace(path: string, ns: string): boolean {
+  return path.startsWith(`gno.land/p/${ns}/`) || path.startsWith(`gno.land/r/${ns}/`);
+}
+
+function isSpike(path: string, ns: string): boolean {
+  return /^gno\.land\/[pr]\/[^/]+\/spike(\/|$)/.test(path) && inNamespace(path, ns);
+}
+
+/**
+ * The namespace's package paths a .gno file imports: each import spec, at
+ * the start of a line or after "import", with an optional name, "." or "_".
+ * It reads text, not syntax, so a raw string that starts a line with such a
+ * spec would count too: check what it finds by hand.
+ */
+export function namespaceImports(body: string, ns: string): string[] {
+  const quoted = ns.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const re = new RegExp(String.raw`^[ \t]*(?:import[ \t]+)?(?:[A-Za-z_][A-Za-z0-9_]*[ \t]+|[._][ \t]+)?"(gno\.land/[pr]/${quoted}/[^"\s]+)"`, "gm");
+  const out = new Set<string>();
+  for (const m of body.matchAll(re)) out.add(m[1]!);
+  return [...out].sort();
+}
+
+export interface Release {
+  readonly path: string;
+  readonly creator: string;
+  readonly deployHeight: number;
+  /** the enable's height, or the deploy's on a chain that logged no enable at all; null while parked */
+  readonly liveHeight: number | null;
+  readonly spike: boolean;
+}
+
+/**
+ * The namespace's packages: the first successful deploy of each path, and
+ * when it went live. byMonth counts, per calendar month (UTC), the paths
+ * that went live then, spikes left out.
+ */
+export function releases(
+  deploys: readonly Deploy[],
+  enables: readonly Enable[],
+  times: ReadonlyMap<number, string>,
+  ns: string,
+): { packages: Release[]; byMonth: Record<string, number> } {
+  const inert = enables.length > 0;
+  const enabledAt = new Map<string, number>();
+  for (const e of enables) if (inNamespace(e.path, ns) && !enabledAt.has(e.path)) enabledAt.set(e.path, e.height);
+  const seen = new Set<string>();
+  const packages: Release[] = [];
+  for (const d of [...deploys].sort((a, b) => a.height - b.height)) {
+    if (!inNamespace(d.path, ns) || seen.has(d.path)) continue;
+    seen.add(d.path);
+    const live = inert ? (enabledAt.get(d.path) ?? null) : d.height;
+    packages.push({ path: d.path, creator: d.creator, deployHeight: d.height, liveHeight: live, spike: isSpike(d.path, ns) });
+  }
+  const byMonth = new Map<string, number>();
+  for (const p of packages) {
+    if (p.spike || p.liveHeight === null) continue;
+    const t = times.get(p.liveHeight);
+    if (t === undefined) throw new Error(`no block time for height ${String(p.liveHeight)}`);
+    byMonth.set(t.slice(0, 7), (byMonth.get(t.slice(0, 7)) ?? 0) + 1);
+  }
+  return { packages, byMonth: Object.fromEntries([...byMonth.keys()].sort().map((k) => [k, byMonth.get(k) ?? 0])) };
+}
+
+export interface Importer {
+  readonly path: string;
+  readonly creator: string;
+  readonly height: number;
+  readonly imports: readonly string[];
+  /** the creator is in the team file */
+  readonly team: boolean;
+}
+
+/** The deploys outside the namespace whose .gno files import a path in it. */
+export function importers(deploys: readonly Deploy[], ns: string, team: TeamFile): Importer[] {
+  const teamAddrs = new Set(team.addresses.map((a) => a.address));
+  const out: Importer[] = [];
+  for (const d of deploys) {
+    if (inNamespace(d.path, ns)) continue;
+    const imports = new Set<string>();
+    for (const f of d.files ?? []) if (f.name.endsWith(".gno")) for (const p of namespaceImports(f.body, ns)) imports.add(p);
+    if (imports.size > 0) out.push({ path: d.path, creator: d.creator, height: d.height, imports: [...imports].sort(), team: teamAddrs.has(d.creator) });
+  }
+  return out;
+}
+
 /** Checks the team file's shape; throws with the first problem. */
 export function checkTeamFile(v: unknown): TeamFile {
   const bech = /^g1[02-9ac-hj-np-z]{38}$/;
