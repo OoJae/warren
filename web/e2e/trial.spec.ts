@@ -6,13 +6,20 @@
 // checks that the app as every other spec runs it, with no trial account,
 // still nudges.
 
+import { readFileSync } from "node:fs";
 import { type Page, type Request, expect, test } from "@playwright/test";
 import { accountOf, qeval } from "./support/chain.ts";
 import { TRIAL_ADDRESS, TRIAL_APP_URL } from "./support/trial.ts";
 
 const rpcPort = process.env["WARREN_E2E_RPC_PORT"] ?? "29757";
 const rpc = `http://127.0.0.1:${rpcPort}`;
-const NUDGE = "Ghosts can look and walk. Type play to join.";
+/**
+ * The nudge as the app words it (GHOST_NUDGE in src/command/ghost.ts), read
+ * from the source: importing it would load the app's network config, which
+ * needs Vite.
+ */
+const NUDGE = /export const GHOST_NUDGE = "([^"]+)";/u.exec(readFileSync(new URL("../src/command/ghost.ts", import.meta.url), "utf8"))?.[1]
+  ?? "(GHOST_NUDGE not found in src/command/ghost.ts)";
 const LABEL = "trial · simulated · not saved";
 
 async function type(page: Page, line: string): Promise<void> {
@@ -145,6 +152,31 @@ test("a gated door stops the guest in the room's own words, while the ghost stan
   // the ghost's own look here is still the ghost's
   await type(page, "look");
   await expect(echo(page, "look").locator(".receipt")).toHaveCount(0);
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("the label heads each run of trial lines on a row of its own, and the reply keeps the line's width", async ({ page }) => {
+    await ghostAt(page, "commons");
+    await type(page, "talk to warden");
+    await expect(echo(page, "talk to warden").locator(".receipt")).toHaveText(`${LABEL} · 1 of 20`);
+    await expect(echo(page, "talk to warden").locator(".receipt")).toBeVisible();
+    const reply = trialLines(page).filter({ hasText: "The Warden looks up from a ledger thick with names." });
+    await expect(reply).toHaveCount(1);
+    // the run's first line (the banner) shows the tag, above its text
+    const first = trialLines(page).first();
+    const tag = await first.locator(".trial-tag").boundingBox();
+    const text = await first.locator(".body").boundingBox();
+    expect(tag?.width ?? 0).toBeGreaterThan(20);
+    expect((tag?.y ?? 0) + (tag?.height ?? 0)).toBeLessThanOrEqual((text?.y ?? 0) + 1);
+    // later lines of the run: the text has the line's width; the tag is still there for screen readers
+    const line = await reply.boundingBox();
+    const body = await reply.locator(".body").boundingBox();
+    expect(body?.width ?? 0).toBeGreaterThan((line?.width ?? 0) * 0.85);
+    expect((await reply.locator(".trial-tag").boundingBox())?.width ?? 0).toBeLessThanOrEqual(1);
+    await expect(reply.locator(".trial-tag")).toHaveText("trial · not saved");
+  });
 });
 
 test("the trial stops at 20 commands, then the nudge", async ({ page }) => {

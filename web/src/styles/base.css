@@ -987,6 +987,28 @@ b {
   white-space: nowrap;
 }
 
+/* On a phone the tag beside each line would take a third of its width. There
+   it heads each run of trial lines, on a row of its own, and the dashed rule
+   marks the rest of the run; screen readers still hear it on every line. */
+@media (max-width: 767px) {
+  .ln-trial:not(.ln-echo) {
+    flex-wrap: wrap;
+  }
+  .ln-trial:not(.ln-echo) .trial-tag {
+    order: -1;
+    flex-basis: 100%;
+    margin-left: 2ch;
+  }
+  .ln-trial:not(.ln-echo) + .ln-trial:not(.ln-echo) .trial-tag {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
+}
+
 .dots::after {
   content: "";
   display: inline-block;
