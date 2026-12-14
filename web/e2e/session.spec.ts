@@ -6,9 +6,9 @@
 
 import AxeBuilder from "@axe-core/playwright";
 import { type Page, expect, test } from "@playwright/test";
-import type { AdenaMessage } from "@warren/session-signer";
+import { type AdenaMessage, createRpc } from "@warren/session-signer";
 import { type ChainEnv, GNOKEY, WORLD, qeval, sendCoins } from "./support/chain.ts";
-import { type AdenaMock, installAdenaMock } from "./support/adena-mock.ts";
+import { type AdenaContract, type AdenaMock, installAdenaMock } from "./support/adena-mock.ts";
 
 const rpcPort = process.env["WARREN_E2E_RPC_PORT"] ?? "29757";
 const rpc = `http://127.0.0.1:${rpcPort}`;
@@ -32,6 +32,40 @@ async function play(page: Page, line: string): Promise<void> {
 }
 
 const kinds = (msgs: readonly AdenaMessage[]): string[] => msgs.map((m) => (m.type === "/vm.m_call" ? `${m.value.func}(${m.value.args.join(",")})` : m.type));
+
+/**
+ * A transaction holding a call: Adena simulates it and sizes the fee itself,
+ * so the page passes none. Adena reports its hash in lower-case hex.
+ */
+function simulatedByAdena(c: AdenaContract | undefined): void {
+  expect(c?.answer).toBe("TRANSACTION_SUCCESS");
+  expect(c?.signed?.simulated).toBe(true);
+  expect(c?.gasWanted ?? null).toBeNull();
+  expect(c?.hash).toMatch(/^[0-9a-f]{64}$/u);
+}
+
+/**
+ * A transaction of session messages only: Adena 1.23 to 1.24 signs it
+ * unsimulated with the gas and fee the page passes (with none, 2,000,000,000
+ * gas for 0.1 GNOT, which the chain refuses), so the page must pass them, at
+ * the chain's price or above.
+ */
+function paidByThePage(c: AdenaContract | undefined): void {
+  expect(c?.answer).toBe("TRANSACTION_SUCCESS");
+  expect(c?.signed?.simulated).toBe(false);
+  const gas = c?.gasWanted ?? 0;
+  expect(gas).toBeGreaterThanOrEqual(2_000_000);
+  expect(gas).toBeLessThanOrEqual(100_000_000);
+  expect(c?.gasFee ?? 0).toBeGreaterThanOrEqual(Math.ceil(gas / 1000));
+  expect(c?.signed?.gasWanted).toBe(BigInt(gas));
+  expect(c?.hash).toMatch(/^[0-9a-f]{64}$/u);
+}
+
+/** This world's live sessions of `master` on the chain. */
+async function sessionsOnChain(master: string): Promise<number> {
+  const list = await createRpc(rpc).sessions(master);
+  return list.filter((s) => s.allowPaths.includes(`vm/exec:${WORLD}`)).length;
+}
 
 async function connect(page: Page, adena: AdenaMock): Promise<void> {
   await sendCoins(env(), "test1", adena.address, 50_000_000);
@@ -84,6 +118,7 @@ test("ghost -> Adena -> join with a session -> play -> refusals -> renew -> revo
   expect(grantMsg.value.spend_limit).toBe("5000000ugnot");
   expect(grantMsg.value.spend_period).toBe("86400");
   expect(first.networkInfo?.chainId).toBe("dev");
+  simulatedByAdena(first);
 
   const chip = page.locator(".chip");
   await expect(chip).toContainText(/5 GNOT left today/);
@@ -146,6 +181,7 @@ test("ghost -> Adena -> join with a session -> play -> refusals -> renew -> revo
   await grantDialog.getByRole("button", { name: "Approve in Adena" }).click();
   await expect(grantDialog).toBeHidden({ timeout: 30_000 });
   expect(kinds(adena.contracts.at(2)?.messages ?? [])).toEqual(["/auth.m_create_session"]);
+  paidByThePage(adena.contracts.at(2));
   await expect(chip).toContainText(/5 GNOT left today/);
   await play(page, "e");
   await expect(page).toHaveURL(/\/room\/portalhall$/, { timeout: 30_000 });
@@ -158,6 +194,8 @@ test("ghost -> Adena -> join with a session -> play -> refusals -> renew -> revo
   await panel.getByRole("button", { name: "Revoke" }).click();
   await expect(panel.getByTestId("session-state")).toContainText(/No play session/i, { timeout: 30_000 });
   expect(kinds(adena.contracts.at(3)?.messages ?? [])).toEqual(["/auth.m_revoke_session"]);
+  paidByThePage(adena.contracts.at(3));
+  expect(await sessionsOnChain(adena.address)).toBe(0);
   await panel.getByRole("button", { name: "Close" }).click();
   await type(page, "look");
   await expect(page.locator(".ln-error").last()).toContainText("isn't active, so nothing was sent");
@@ -194,6 +232,7 @@ test("an expired session: the chip says so, commands stop, one approval renews i
   await expect(grantDialog).toBeHidden({ timeout: 30_000 });
   // the expired key is revoked in the same approval
   expect(kinds(adena.contracts.at(1)?.messages ?? [])).toEqual(["/auth.m_revoke_session", "/auth.m_create_session"]);
+  paidByThePage(adena.contracts.at(1));
   await expect(chip).toContainText(/5 GNOT left today/);
   await play(page, "look");
   expect(adena.contracts).toHaveLength(2);
@@ -212,6 +251,46 @@ test("an Adena too old for sessions: Join alone, then one approval per command",
   await expect(page.locator(".ln-echo").last().locator(".receipt")).toContainText(/approve in Adena|main key/);
   await expect.poll(() => adena.approvals(), { timeout: 30_000 }).toBe(2);
   await expect(page.locator(".ln-echo").last().locator(".receipt")).toContainText("main key", { timeout: 30_000 });
+});
+
+test("an Adena that takes Join and the grant only apart: two approvals, the second of session messages only", async ({ page }) => {
+  test.setTimeout(120_000);
+  const adena = await installAdenaMock(page, { rpc, chainId: "dev" });
+  adena.mode = "no-pairs";
+  await joinAs(page, adena, "rush");
+  expect(adena.contracts.map((c) => c.answer)).toEqual(["UNSUPPORTED_TYPE", "TRANSACTION_SUCCESS", "TRANSACTION_SUCCESS"]);
+  expect(kinds(adena.contracts.at(1)?.messages ?? [])).toEqual(["Join(rush)"]);
+  simulatedByAdena(adena.contracts.at(1));
+  expect(kinds(adena.contracts.at(2)?.messages ?? [])).toEqual(["/auth.m_create_session"]);
+  paidByThePage(adena.contracts.at(2));
+  await expect(page.getByRole("log")).toContainText("Adena took two approvals: one to join, one for the play session.");
+  await expect(page.locator(".chip")).toContainText(/5 GNOT left today/);
+  await play(page, "look");
+  expect(adena.contracts).toHaveLength(3);
+});
+
+test("Adena on the chain at its own endpoint: no notice about it; Disconnect with the revoke ticked revokes on chain", async ({ page }) => {
+  test.setTimeout(120_000);
+  // as for every Adena user on Onyx and mainnet: Adena knows the chain, at an endpoint that is not the page's
+  const adena = await installAdenaMock(page, { rpc, chainId: "dev", knows: ["gnoland-1", "onyx-1", "dev"] });
+  await joinAs(page, adena, "sorrel");
+  const methods = adena.calls.map((c) => c.method);
+  expect(methods).not.toContain("AddNetwork");
+  expect(methods).toContain("SwitchNetwork");
+  // Adena approves each request on the network it names, through the endpoint it names: the page's own
+  expect(adena.contracts.at(0)?.networkInfo).toEqual({ chainId: "dev", rpcUrl: rpc });
+  await expect(page.locator(".prompt-label")).toContainText("sorrel@commons");
+  await expect(page.getByRole("log")).not.toContainText("sends your approvals");
+  expect(await sessionsOnChain(adena.address)).toBe(1);
+
+  await page.locator(".chip").click();
+  const panel = page.getByRole("dialog", { name: "Your session" });
+  await expect(panel.getByRole("checkbox", { name: /Also revoke the play session/ })).toBeChecked();
+  await panel.getByRole("button", { name: "Disconnect" }).click();
+  await expect(page.getByRole("log")).toContainText("Disconnected, and the play session is revoked.", { timeout: 30_000 });
+  expect(kinds(adena.contracts.at(1)?.messages ?? [])).toEqual(["/auth.m_revoke_session"]);
+  paidByThePage(adena.contracts.at(1));
+  expect(await sessionsOnChain(adena.address)).toBe(0);
 });
 
 test("the play dialogs have no serious accessibility violations", async ({ page }) => {
