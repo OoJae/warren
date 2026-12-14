@@ -32,9 +32,12 @@ export default defineConfig({
       VITE_WARREN_NETWORK: "local",
       VITE_RPC_URL: `http://127.0.0.1:${rpcPort}`,
       VITE_GNOWEB_URL: `http://127.0.0.1:${webPort}`,
-      // linked only where play needs a wallet (?net=mainnet): e2e/visitor.spec.ts
-      VITE_WARREN_TWIN_URL: "https://twin.invalid/",
       WARREN_APP_PORT: appPort,
     },
   },
 });
+
+// The testnet twin's address in the app above, linked only where play needs a
+// wallet (e2e/visitor.spec.ts opens ?net=mainnet). Playwright hands its own
+// environment to the dev server, under webServer.env.
+process.env["VITE_WARREN_TWIN_URL"] = "https://twin.invalid/";
