@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { LOCAL, MAINNET, ONYX } from "../src/config/networks.ts";
 import { codeCommit, joinTerms, parseTwinUrl, twinHref } from "../src/config/site.ts";
 import { classifyLine } from "../src/command/classify.ts";
-import { costText } from "../src/shell/JoinDialog.tsx";
+import { costText, shortText } from "../src/shell/JoinDialog.tsx";
 import { DecodeError, decodePlayer } from "../src/world/decode.ts";
 import { fixtureJSON, room, roomWith } from "./helpers.ts";
 
@@ -95,5 +95,22 @@ describe("the Join dialog's cost", () => {
     const est = costText({ feeUgnot: 16_000n, depositUgnot: 247_100n, bytes: 2471, estimate: true });
     expect(est).toContain("costs about 0.016 GNOT in gas and locks about 0.2471 GNOT of deposit");
     expect(est).toMatch(/\(An estimate: this account has not signed anything yet\.\)$/);
+  });
+});
+
+describe("the Join dialog for an account short of GNOT", () => {
+  it("needs Join's deposit and the gas its simulation holds back, at the chain's price", async () => {
+    const { joinNeeds } = await import("../src/play/engine.ts");
+    // 0.2471 of deposit, 0.01 for a long name and a session grant, 0.08 for an 80M-gas probe at 1 ugnot per 1,000 gas
+    expect(joinNeeds({ gas: 1000n, amount: 1n })).toEqual({ needsUgnot: 340_000n, probeUgnot: 80_000n });
+    expect(joinNeeds({ gas: 1000n, amount: 2n })).toEqual({ needsUgnot: 420_000n, probeUgnot: 160_000n });
+  });
+
+  it("says what the account holds and what a Join needs, instead of the cost", () => {
+    const est = { feeUgnot: 16_000n, depositUgnot: 247_100n, bytes: 2471, estimate: true };
+    expect(shortText(est)).toBeNull();
+    expect(shortText({ ...est, short: { holdsUgnot: 300_000n, needsUgnot: 340_000n, probeUgnot: 80_000n } })).toBe(
+      "This account holds 0.3 GNOT, and joining needs about 0.34 GNOT on it: about 0.2471 GNOT of deposit for what a Join stores, most of it returned if you leave, and up to 0.08 GNOT of gas while the Join is checked (it burns about 0.016).",
+    );
   });
 });

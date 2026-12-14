@@ -10,7 +10,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Page, expect, test } from "@playwright/test";
-import { GNOKEY } from "./support/chain.ts";
+import { installAdenaMock } from "./support/adena-mock.ts";
+import { GNOKEY, sendCoins } from "./support/chain.ts";
 import { installMockWallet } from "./support/mock-wallet.ts";
 
 const rpcPort = process.env["WARREN_E2E_RPC_PORT"] ?? "29757";
@@ -91,6 +92,24 @@ test("mainnet: the join hint names a wallet and GNOT, and a visitor without Aden
   await expect(dialog.getByRole("link", { name: /Install Adena/ })).toBeVisible();
   // real GNOT: no throwaway key
   await expect(dialog.getByRole("button", { name: "Make my key" })).toHaveCount(0);
+});
+
+test("mainnet: an Adena account short of GNOT is told what a Join needs on it, and offered the testnet twin", async ({ page }) => {
+  // 0.3 GNOT covers a Join's own cost (about 0.26) but not its simulation, which holds back up to 0.08 for gas
+  // first: the dialog said "Something went wrong." with the Join button off and no way on
+  const adena = await installAdenaMock(page, { rpc, chainId: "dev" });
+  await sendCoins({ rpc, chainId: "dev", keysHome: process.env["WARREN_E2E_KEYS"] ?? "", gnokey: GNOKEY }, "test1", adena.address, 300_000);
+  await page.goto("/room/commons?net=mainnet");
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await page.getByRole("button", { name: "Connect Adena" }).click();
+  const dialog = page.getByRole("dialog", { name: "Join the Warren" });
+  await dialog.getByRole("textbox", { name: "Name" }).fill("shortfall");
+  const status = dialog.locator("#join-status");
+  await expect(status).toContainText("This account holds 0.3 GNOT, and joining needs about 0.34 GNOT on it", { timeout: 30_000 });
+  await expect(status).not.toContainText("Something went wrong");
+  await expect(dialog.getByRole("button", { name: "Join and start a play session" })).toBeDisabled();
+  await expect(dialog.getByRole("link", { name: "play free on the testnet" })).toHaveAttribute("href", `${TWIN}room/commons`);
+  expect(adena.contracts).toHaveLength(0);
 });
 
 test("the testnet builds: the join hint says free, and only the Onyx build names the code its world runs", async ({ page }) => {

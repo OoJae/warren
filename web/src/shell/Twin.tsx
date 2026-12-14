@@ -27,14 +27,14 @@ export function TwinChoice(props: { first: boolean }): ReactNode {
   );
 }
 
-/** Under the Join form, when the account may hold no GNOT. */
+/** Under the Join form, when the account may hold no GNOT, or holds too little. */
 export function TwinNote(): ReactNode {
   const [loc] = useLocation();
   const href = twinHref(loc);
   if (href === null) return null;
   return (
     <p className="field-msg">
-      No GNOT on this account? You can <a href={href}>play free on the testnet</a> instead, without a wallet.
+      Short of GNOT on this account? You can <a href={href}>play free on the testnet</a> instead, without a wallet.
     </p>
   );
 }
