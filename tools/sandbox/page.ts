@@ -18,6 +18,7 @@ export interface PageState {
   readonly dripUgnot: bigint;
   readonly dripsPerClient: number;
   readonly dripGapSec: number;
+  readonly dripsPerHour: number;
   readonly floatLeft: bigint | null;
   readonly rooms: readonly RoomRow[];
   readonly decisions: ReadonlyMap<string, Decision>;
@@ -43,6 +44,9 @@ function inWords(ms: number): string {
   const h = Math.floor(min / 60);
   return h > 0 ? `${String(h)} h ${String(min % 60)} min` : `${String(min)} min`;
 }
+
+/** rooms not listed shown on the page: anyone can deploy many */
+const MAX_WAITING = 50;
 
 const short = (a: string): string => (a.length > 14 ? `${a.slice(0, 8)}…${a.slice(-4)}` : a);
 
@@ -92,11 +96,11 @@ ${notice}
 <input type="text" id="address" name="address" placeholder="g1…" required pattern="g1[02-9ac-hj-np-z]{38}" autocomplete="off" spellcheck="false">
 <button type="submit">Send ${esc(gnot(s.dripUgnot))} sandbox GNOT</button>
 </form>
-<p class="muted">One drip per address and ${String(s.dripsPerClient)} per visitor between two wipes, at least ${String(s.dripGapSec)} s apart, to an address holding less than one drip.${s.floatLeft !== null ? ` ${esc(gnot(s.floatLeft))} GNOT left until the wipe refills it.` : ""} There is no captcha.</p>
+<p class="muted">One drip per address and ${String(s.dripsPerClient)} per visitor between two wipes, at least ${String(s.dripGapSec)} s apart, to an address holding less than one drip; ${String(s.dripsPerHour)} an hour for everyone together.${s.floatLeft !== null ? ` ${esc(gnot(s.floatLeft))} GNOT left until the wipe refills it.` : ""} There is no captcha.</p>
 
 <h2>Rooms listed (${String(listed.length)})</h2>
 ${listed.length === 0 ? "<p>None yet.</p>" : `<table><tr><th>Room</th><th>Title</th><th>Owner</th></tr>${listed.map((r) => `<tr><td><code>${esc(r.slug)}</code></td><td>${esc(r.title)}</td><td><code title="${esc(r.owner)}">${esc(r.owner === s.admin ? "sandbox" : short(r.owner))}</code></td></tr>`).join("")}</table>`}
-${waiting.length === 0 ? "" : `<h2>Rooms not listed (${String(waiting.length)})</h2><table><tr><th>Room</th><th>Owner</th><th>Lister</th></tr>${waiting.map((r) => `<tr><td><code>${esc(r.slug)}</code></td><td><code title="${esc(r.owner)}">${esc(short(r.owner))}</code></td><td>${esc(decisionOf(r))}</td></tr>`).join("")}</table>`}
+${waiting.length === 0 ? "" : `<h2>Rooms not listed (${String(waiting.length)})</h2><table><tr><th>Room</th><th>Owner</th><th>Lister</th></tr>${waiting.slice(-MAX_WAITING).map((r) => `<tr><td><code>${esc(r.slug)}</code></td><td><code title="${esc(r.owner)}">${esc(short(r.owner))}</code></td><td>${esc(decisionOf(r))}</td></tr>`).join("")}</table>${waiting.length > MAX_WAITING ? `<p class="muted">The last ${String(MAX_WAITING)} shown.</p>` : ""}`}
 
 <h2>What this sandbox is not</h2>
 <p>On Onyx and mainnet a room with code stays unlisted until the Warren's stewards have read it. Here the lister lists any room the lint passes, and nobody reads the code. A room listed here says nothing about how it would fare there.</p>

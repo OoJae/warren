@@ -31,15 +31,24 @@ export interface FilterOptions {
   readonly maxTxGas: bigint;
   /** most messages in one transaction */
   readonly maxMsgs: number;
+  /** most code-running entries (see Verdict.heavy) in one JSON-RPC batch */
+  readonly maxHeavyPerBatch: number;
 }
 
-export const DEFAULT_FILTER: FilterOptions = { maxBatch: 10, maxTxGas: 500_000_000n, maxMsgs: 10 };
+export const DEFAULT_FILTER: FilterOptions = { maxBatch: 10, maxTxGas: 500_000_000n, maxMsgs: 10, maxHeavyPerBatch: 4 };
 
 /** "read" costs the node a query; "write" runs a transaction (broadcast or simulate). */
 export type Kind = "read" | "write";
 
+/**
+ * An allowed request: the body to send, the kind of each entry, and how many
+ * entries run code on the node (vm/qeval, vm/qeval_json, vm/qrender and
+ * .app/simulate, up to the node's query gas limit each; measured on this
+ * node: a query that runs out of gas costs about half a second of one core,
+ * and a batch's entries run one after another).
+ */
 export type Verdict =
-  | { readonly ok: true; readonly body: string; readonly kinds: readonly Kind[]; readonly methods: readonly string[] }
+  | { readonly ok: true; readonly body: string; readonly kinds: readonly Kind[]; readonly methods: readonly string[]; readonly heavy: number }
   | { readonly ok: false; readonly status: number; readonly code: number; readonly message: string; readonly id: string | number | null };
 
 type Id = string | number | null;
@@ -61,6 +70,8 @@ const AUTH_ACCOUNT = new RegExp(`^auth/accounts/(${ADDR})(?:/sessions|/session/(
 const BANK_BALANCE = new RegExp(`^bank/balances/(${ADDR})$`, "u");
 const PARAMS = /^params\/[A-Za-z0-9_.:/-]{1,128}$/u;
 const VM_QUERIES = new Set(["qrender", "qeval", "qeval_json", "qfile", "qfuncs", "qdoc", "qpaths", "qpkgmeta_json", "qstorage"]);
+/** abci_query paths that run code on the node (and .app/simulate, which runs a transaction) */
+const HEAVY_PATHS = new Set(["vm/qrender", "vm/qeval", "vm/qeval_json", ".app/simulate"]);
 
 /** Message types a player, builder or wallet sends (vm, bank, auth sessions). */
 export const ALLOWED_MSGS = new Set([
@@ -154,7 +165,7 @@ function idOf(v: unknown): Id | undefined {
 }
 
 type One =
-  | { readonly ok: true; readonly req: { jsonrpc: "2.0"; id: Id; method: string; params: Record<string, Param> }; readonly kind: Kind }
+  | { readonly ok: true; readonly req: { jsonrpc: "2.0"; id: Id; method: string; params: Record<string, Param> }; readonly kind: Kind; readonly heavy: boolean }
   | { readonly ok: false; readonly status: number; readonly code: number; readonly message: string; readonly id: Id };
 
 function checkOne(r: unknown, opts: FilterOptions): One {
@@ -191,7 +202,8 @@ function checkOne(r: unknown, opts: FilterOptions): One {
     if (problem !== "") return { ok: false, status: String(params["path"]) === ".app/simulate" ? 200 : 403, code: -32602, message: `abci_query: ${problem}`, id };
   }
   const kind: Kind = method === "abci_query" && params["path"] === ".app/simulate" ? "write" : spec.kind;
-  return { ok: true, req: { jsonrpc: "2.0", id, method, params }, kind };
+  const heavy = method === "abci_query" && HEAVY_PATHS.has(String(params["path"]));
+  return { ok: true, req: { jsonrpc: "2.0", id, method, params }, kind, heavy };
 }
 
 /** The verdict on a POST body: what to send to the node, or why not. */
@@ -208,18 +220,23 @@ export function filterBody(body: string, opts: FilterOptions = DEFAULT_FILTER): 
     }
     const reqs = [];
     const kinds: Kind[] = [];
+    let heavy = 0;
     for (const r of parsed) {
       const one = checkOne(r, opts);
       // one refused request refuses the batch: nothing of it reaches the node
       if (!one.ok) return { ...one, id: null };
       reqs.push(one.req);
       kinds.push(one.kind);
+      if (one.heavy) heavy++;
     }
-    return { ok: true, body: JSON.stringify(reqs), kinds, methods: reqs.map((r) => r.method) };
+    if (heavy > opts.maxHeavyPerBatch) {
+      return { ok: false, status: 400, code: -32600, message: `a batch holds at most ${String(opts.maxHeavyPerBatch)} code-running queries (vm/qeval, vm/qeval_json, vm/qrender, .app/simulate)`, id: null };
+    }
+    return { ok: true, body: JSON.stringify(reqs), kinds, methods: reqs.map((r) => r.method), heavy };
   }
   const one = checkOne(parsed, opts);
   if (!one.ok) return one;
-  return { ok: true, body: JSON.stringify(one.req), kinds: [one.kind], methods: [one.req.method] };
+  return { ok: true, body: JSON.stringify(one.req), kinds: [one.kind], methods: [one.req.method], heavy: one.heavy ? 1 : 0 };
 }
 
 /** A JSON-RPC error body. */

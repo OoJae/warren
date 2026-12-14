@@ -5,8 +5,9 @@ wallet and no tokens of their own. One Node process runs all of it:
 
 - a local gnodev with the Warren launched by `tools/launch.sh`, as on a real
   network, and seven template rooms seeded and listed;
-- a JSON-RPC proxy, the only thing exposed, which passes what the web client,
-  gnokey and Adena send and refuses everything else;
+- a JSON-RPC proxy, the only thing exposed, which passes what the web client
+  and gnokey send (and `broadcast_tx_sync`, for Adena) and refuses everything
+  else;
 - a faucet that drips a little GNOT to a fresh address;
 - a lister that lists a visitor's room as soon as the Workshop's room lint
   finds no errors in its deployed code;
@@ -41,7 +42,20 @@ node tools/sandbox/sandbox.ts
 
 Then open http://127.0.0.1:8080/. A start took 35 to 80 s here (see
 "Measured"); until the chain is up the page says so and the RPC answers
-503. Ctrl+C or SIGTERM stops the node with it.
+503. Ctrl+C or SIGTERM stops the node with it; SIGHUP wipes and relaunches
+the chain at once, as the nightly reset does.
+
+To check a running sandbox from outside, as a stranger would:
+
+```sh
+node tools/sandbox/smoke.ts http://127.0.0.1:8080 --node http://127.0.0.1:26657
+```
+
+It shows that the node itself serves `unsafe_flush_mempool` (`--node`, from
+the host only), then that the proxy refuses it and the other routes below
+in every form, refuses a deploy under the Warren's namespace, an oversized
+body and a faucet form posted from another site, and answers the reads a
+client needs. It exits 1 if a check fails.
 
 To play from the command line, point gnokey at the proxy:
 
@@ -63,7 +77,8 @@ All from the environment (`config.ts`).
 | `SANDBOX_STATE_DIR` | `~/.local/state/warren-sandbox` | keys, the examples copy, the node's home, logs |
 | `SANDBOX_LISTEN` | `127.0.0.1:8080` | where the proxy listens |
 | `SANDBOX_TRUST_PROXY` | off; `1` turns it on | read the client's address from the last `X-Forwarded-For` entry, only from a loopback peer |
-| `SANDBOX_CORS_ORIGIN` | `*` | `Access-Control-Allow-Origin` for the RPC and the faucet |
+| `SANDBOX_CORS_ORIGIN` | `*` | `Access-Control-Allow-Origin` for the RPC |
+| `SANDBOX_FAUCET_ORIGINS` | none | other sites (`https://host`, comma-separated) whose pages may ask the faucet for a drip: the web client's |
 | `SANDBOX_RPC_PORT` | `26657` | the node's RPC, always on 127.0.0.1 |
 | `SANDBOX_CHAIN_ID` | `warren-sandbox` | the chain id; `dev` is refused |
 | `SANDBOX_RESET_AT` | `04:00` | the nightly reset, HH:MM UTC |
@@ -73,6 +88,7 @@ All from the environment (`config.ts`).
 | `SANDBOX_DRIPS_PER_ADDRESS` | `1` | drips an address may have between resets |
 | `SANDBOX_DRIPS_PER_CLIENT` | `3` | drips one client (an IPv4 address, or an IPv6 /64) may have between resets |
 | `SANDBOX_DRIP_GAP_SEC` | `60` | seconds between one client's drips |
+| `SANDBOX_DRIPS_PER_HOUR` | `20` | drips an hour for everyone together |
 | `SANDBOX_LISTS_PER_OWNER` | `5` | rooms the lister lists for one owner between resets |
 | `SANDBOX_MAX_TX_GAS` | `500000000` | the most gas a transaction may ask for; also the chain's block gas limit |
 | `SANDBOX_MAX_BODY_BYTES` | `524288` | the largest request body the proxy reads |
@@ -97,8 +113,9 @@ changes for a chain the public can reach:
 - **The test1 premine cut to 1 ugnot.** `-add-account <test1>=1ugnot`
   overrides gnodev's default balance for the public test1 key, whose
   mnemonic is in gno's sources; on the sandbox test1 holds `"1ugnot"`
-  (queried after start). The node's own key home is empty, so gnodev
-  premines no other key.
+  (queried after start). Nothing lower is possible this way: gnodev parses
+  the amount with tm2's `ParseCoins`, which refuses a zero amount. The
+  node's own key home is empty, so gnodev premines no other key.
 - **Two keys of its own**, made with a random password at every reset (see
   "Nightly reset"): `sandbox-admin` (1,000 GNOT) deploys the examples at
   genesis, runs the launch, seeds and lists rooms; `sandbox-faucet` holds
@@ -138,8 +155,8 @@ Only the proxy, on `SANDBOX_LISTEN`:
 | `GET /` | the page: how to connect, the faucet form, the rooms, when the next wipe is, what the sandbox is not |
 | `GET /health` | JSON: phase, height, next and last reset, rooms, faucet |
 | `POST /` | JSON-RPC, filtered (below) |
-| `POST /faucet` | a drip: JSON `{"address":"g1..."}` or a form's `address=`; answers `{ok, message, hash?, ugnot?}` |
-| `OPTIONS /`, `OPTIONS /faucet` | CORS preflight |
+| `POST /faucet` | a drip: JSON `{"address":"g1..."}` or a form's `address=`; answers `{ok, message, hash?, ugnot?}`; not to other sites' pages (below) |
+| `OPTIONS /`, `OPTIONS /faucet` | CORS preflight; the faucet's names only the sites in `SANDBOX_FAUCET_ORIGINS` |
 
 Anything else gets 404, a websocket upgrade gets 400, and while the chain is
 being reset the RPC answers 503 with `Retry-After`.
@@ -156,6 +173,8 @@ JSON-RPC methods passed on, each with named params of the expected type only
 | `tx` | the web client |
 | `consensus_params` | gnokey, to size a simulation |
 | `blockchain`, `block`, `block_results`, `health` | block readers such as `services/feed` |
+
+Adena was not tried against the sandbox.
 
 `abci_query` paths: `vm/qrender`, `vm/qeval`, `vm/qeval_json`, `vm/qfile`,
 `vm/qfuncs`, `vm/qdoc`, `vm/qpaths`, `vm/qpkgmeta_json`, `vm/qstorage`,
@@ -184,17 +203,42 @@ the proxy to a stand-in node and checks that nothing reached it.
 Rate limits, per client (`proxy.ts`, `DEFAULT_LIMITS`): reads 20 a second
 with bursts of 60; writes (broadcasts and simulations) one every 2 seconds
 with bursts of 10; faucet requests one every 5 seconds with bursts of 3; at
-most 8 requests in flight per client and 256 in all. Over the limit a client
-gets 429 with `Retry-After`. A client is its IPv4 address, or its IPv6 /64.
+most 8 requests in flight per client and 256 in all, a request whose body is
+still arriving included (each request is charged one read, and takes its
+slot, before its body is read). Requests that run code on the node
+(`vm/qeval`, `vm/qeval_json`, `vm/qrender`, `.app/simulate`) go to the node
+at most 2 at a time per client: a client's further ones wait for its earlier
+ones (the web client loads several reads at once), and only when the
+sandbox has 32 at the node from everyone together does one get 429. A batch
+holds at most 4 of them. On this node a query that runs out of its gas cost
+about half a second of one core. Before this cap, one client sending eight
+at once kept four cores busy (4.1 s of the node's CPU in 1.1 s), and a batch
+of ten ran 4.5 s; with it, the eight were answered two at a time (0.49 to
+2.0 s, 3.9 s of CPU in 2.0 s: two cores), the batch was refused, and five
+ordinary `vm/qeval` reads sent at once were all answered in 4 to 7 ms. Over
+a limit a client gets 429 with `Retry-After`. A client is its IPv4 address,
+or its IPv6 /64.
 
 ## The faucet
 
 One drip is 5 GNOT. An address gets one drip between resets, a client three,
-at least 60 seconds apart; an address that already holds a drip's worth is
-refused, and so are the admin, the faucet and test1. A drip is counted before
-it is sent and given back if the send fails. At most 16 drips wait in line.
-When the float is spent the faucet says so and gives nothing until the next
-reset. There is no captcha (see "What it does not protect").
+at least 60 seconds apart, and an IPv6 /48 twelve (four clients' worth: one
+home or host can often use any /64 of its /48). Everyone together gets 20
+drips an hour (`SANDBOX_DRIPS_PER_HOUR`; the bucket holds an hour's worth),
+so many clients at once cannot empty the float in minutes: at that pace the
+float's 400 drips last at least 19 hours. An address that already holds a
+drip's worth is refused, and so are the admin, the faucet and test1. A drip
+is counted before it is sent and given back if the send fails. At most 16
+drips wait in line. When the float is spent the faucet says so and gives
+nothing until the next reset. There is no captcha (see "What it does not
+protect").
+
+The faucet answers the sandbox's own page, programs (curl, scripts: no
+`Origin` header) and the sites in `SANDBOX_FAUCET_ORIGINS`. A form or a
+`fetch` another site's page makes a visitor's browser send carries that
+site's `Origin` (or `Sec-Fetch-Site: cross-site`) and gets 403: without
+this, a busy page could take each of its visitors' three drips for
+addresses of its own.
 
 What a drip buys, measured through the proxy: `Join` used 8.39M gas and
 stored 2,514 bytes (271,400 ugnot in all at the gas price the clients pay),
@@ -245,9 +289,21 @@ At `SANDBOX_RESET_AT` (UTC) the sandbox:
 4. reopens the faucet with a full float and clears every limit.
 
 If a step fails it tries again after 30 s, then 60 s; after 3 failures the
-page says the sandbox is down and it tries again every 15 minutes. If the
-node exits on its own the sandbox resets at once. The page and `/health`
-say when the next wipe is.
+page says the sandbox is down and it tries again every 15 minutes (a reset
+that starts in the meantime, by schedule or SIGHUP, cancels that retry).
+If the node exits on its own the sandbox resets at once. The page and
+`/health` say when the next wipe is. The page shows that a reset failed,
+not why; the reason, with the state directory's paths, is in the log.
+
+SIGHUP (`systemctl reload warren-sandbox`) runs the same reset at once.
+
+Run here on 2026-12-14: a reset by SIGHUP (45 s to seven rooms listed) and
+one by the schedule (`SANDBOX_RESET_AT` set four minutes ahead; it started
+at 12:36:00.001 UTC and took 40 s, and `/health` then named the same time
+the next day). During a reset the RPC answered 503 with `Retry-After: 120`,
+the faucet 503, and the page "Being reset". A drip signed before a reset and
+broadcast again after it was refused with `std.UnknownAddressError`: the
+faucet key that signed it has no account on the new chain.
 
 The keys are new at every reset because everything else repeats: the chain
 id, and the account and sequence numbers of keys that exist at genesis.
@@ -265,35 +321,59 @@ involved.
 | What | Measured |
 |---|---|
 | gnodev memory after launch, seed and a little play | 517 to 547 MB (`footprint`; at idle `ps` RSS read only 11 to 55 MB, because macOS compresses idle pages) |
-| the sandbox process (proxy, faucet, lister) | 42 to 45 MB |
+| the sandbox process (proxy, faucet, lister) | 42 to 63 MB |
 | CPU at idle | 0.0% for both |
 | disk (state directory, one run) | 2.0 MB, of which the gnodev log is about 720 KB a run; `sandbox.log` is appended to and never trimmed |
 | node up after start | 1 to 7.4 s |
 | launch | 27 s to 3 min 50 s; slower when the machine was busy |
-| whole reset or start, to the seven rooms listed | 35 to 80 s over 6 runs (35, 38, 40, 48, 56, 80) |
+| whole reset or start, to the seven rooms listed | 35 to 80 s over 15 runs (35, 37, 38, 38, 38, 39, 40, 40, 40, 42, 45, 47, 48, 56, 80) |
+| a query that runs out of gas (`vm/qeval` of an endless loop) | 0.44 s wall, about 0.5 s of one core |
 | 190 visitor commands (`Do look`, `s`, `n`), one after another, straight to the node | 100 in 14 s, then 90 in 18 s, none failed; gnodev went from 547 to 573 to 586 MB |
 | admin's spend per run (genesis examples, launch, seed, listings) | 73.80 GNOT of its 1,000 (the same in two runs) |
 | a drip (bank send) | 1.24M gas; 4,000 ugnot fee as the faucet pays it |
 
 Not measured: anything on Linux or on a server, many clients at once, the
-proxy under load, memory after a full day of use, and what a host would cost. The
+proxy under load, memory after a full day of use, and bandwidth. The
 `MemoryMax` in the systemd unit is a ceiling chosen from the figures above,
 not a measurement.
 
+## What it costs to run
+
+No GNOT of anyone's: the chain mints its own at every reset. In machine
+terms, from the figures above: about 0.6 GB of memory (gnodev 517 to 586 MB,
+the sandbox process up to 63 MB), so a host with 2 GB leaves room for the
+growth through a day that was not measured; CPU near zero at idle, and up to
+two cores per client running code-running queries at the cap, so 2 vCPUs
+leave one for the node's blocks while one client is at its cap; a few MB of
+disk a day (the logs; `sandbox.log` is never trimmed, so rotate it). It
+needs no public port of its own beyond the TLS terminator's 443. In money,
+it costs whatever such a VM costs at the chosen provider: no provider's
+price was looked up for this README.
+
 ## What it does not protect
 
-- **No captcha.** The faucet's limits are per address and per client, and a
-  client is an IP address or an IPv6 /64. Anyone with many addresses can take
-  many drips. The float bounds it: 2,000 GNOT a day, which at 100 ugnot a
-  byte pays for at most 20 MB of stored state; with the admin's 1,000 GNOT,
-  no more than 30 MB of deposits can exist on the chain at once.
+- **No captcha.** The faucet's limits are per address, per client (an IP
+  address or an IPv6 /64), per IPv6 /48 and per hour for everyone. Anyone
+  with many IPv4 addresses or /48s can take three (or twelve) drips with
+  each, up to the hourly pace, and so take most of a day's float and leave
+  little for others. The float bounds the damage: 2,000 GNOT a day, which at
+  100 ugnot a byte pays for at most 20 MB of stored state; with the admin's
+  1,000 GNOT, no more than 30 MB of deposits can exist on the chain at once.
+- **Other sites' pages can use the RPC.** With `SANDBOX_CORS_ORIGIN=*` any
+  page can make its visitors' browsers send reads and signed transactions to
+  the sandbox, each under that visitor's own limits. Set it to the web
+  client's origin to allow only that site's pages. (The faucet is not
+  affected: it refuses other sites' pages unless listed.)
 - **The block store grows with every transaction**, failed ones included,
   and deposits do not pay for it. The per-client write limit and the nightly
   wipe are the only bounds.
 - **Query cost.** `vm/qeval` and `vm/qrender` run code. Each query is
   bounded by the node's query gas limit (3,000,000,000 gas,
-  `DefaultQueryMaxGas` in gno.land/pkg/sdk/vm/keeper.go at v1.8.1) and each
-  client by the read limit; nothing smaller holds back one expensive query.
+  `DefaultQueryMaxGas` in gno.land/pkg/sdk/vm/keeper.go at v1.8.1; about half
+  a second of one core here) and each client by the cap of two such queries
+  at the node at once. Many clients together can still keep every core
+  busy; the proxy's cap of 32 at the node in all, and the node's own limit on
+  concurrent queries, are the only bounds on that.
 - **Local users.** The node's RPC, with its unsafe routes, listens on
   127.0.0.1; anyone with a shell on the host can reach it.
 - **Keys on disk.** The admin and faucet keys sit in the state directory
@@ -309,7 +389,17 @@ not a measurement.
 - **A visitor's own transactions** are as replayable as on any chain whose
   state is wiped: a visitor who keeps the same key and receives funds again
   after a reset can have their earlier transactions broadcast again by
-  anyone, if their account and sequence numbers come out the same.
+  anyone, if their account and sequence numbers come out the same. Seen
+  here: the same visitor key, funded on two runs, sent `Do look` as its
+  second transaction on each, and both had the hash
+  `CX/tWVpbYK7qZimsjDjeKN7+GaxnD0gkaCUjUK8uSec=`.
+- **The room lint runs in the sandbox's own process**, on code anyone can
+  deploy, so a lint that took long would hold up the proxy. On 20 shapes of
+  hostile source up to 400 KB (deep nesting, unclosed brackets, long
+  strings, many declarations) it took at most 104 ms, growing linearly. Its
+  one superlinear rule, a regular expression on `gnomod.toml`
+  (`web/src/build/lint.ts`, rule `private`), cannot be reached from the
+  chain: gno rewrites `gnomod.toml` when it stores a package.
 - **No persistence.** The chain lives in memory; a crash or a restart is a
   wipe, and the sandbox relaunches.
 - **No TLS.** The proxy speaks plain HTTP; put a TLS terminator in front.
@@ -322,11 +412,18 @@ checked out under `/opt/warren-sandbox/warren` and the toolchain under
 there was no systemd host to try it on.
 
 The proxy listens on 127.0.0.1:8080. Put a TLS terminator such as Caddy or
-nginx in front of it, passing the client's address in `X-Forwarded-For`, and
-set `SANDBOX_TRUST_PROXY=1` (the unit does). Without that setting every
-client looks like the terminator, and they all share one client's limits.
-With it but with the proxy reachable some other way, a client could choose
-its own address; the proxy only reads the header from a loopback peer.
+nginx in front of it, on the same host, passing the client's address as the
+last entry of `X-Forwarded-For` (nginx: `proxy_set_header X-Forwarded-For
+$proxy_add_x_forwarded_for`) and the `Host` header unchanged (nginx:
+`proxy_set_header Host $host`; the faucet compares a page's `Origin` with
+it; neither terminator was tried here), and set `SANDBOX_TRUST_PROXY=1`
+(the unit does). Without that setting every client looks like the
+terminator, and they all share one client's limits; the sandbox logs once
+if a local request comes without the header. With it but with the proxy
+reachable some other way, a client could choose its own address; the proxy
+only reads the header from a loopback peer. A terminator on another host
+is not supported: its requests are not from a loopback peer, so their
+header is ignored.
 
 ## Files
 
@@ -340,8 +437,10 @@ its own address; the proxy only reads the header from a loopback peer.
 | `page.ts` | the page |
 | `chain.ts`, `config.ts` | RPC and gnokey helpers, settings |
 | `gnokey-chainid.sh` | runs gnokey with the sandbox's chain id in place of `dev` |
+| `smoke.ts` | probes a running sandbox from outside |
 | `warren-sandbox.service` | the systemd unit |
 | `test/` | `node --test test/*.test.ts` |
 
 Checks, from this directory: `node --test test/*.test.ts`, then
-`../../node_modules/.bin/tsc -p .` and `../../node_modules/.bin/eslint .`.
+`../../node_modules/.bin/tsc -p .`, `../../node_modules/.bin/eslint .` and
+`shellcheck gnokey-chainid.sh`; against a running sandbox, `smoke.ts`.
