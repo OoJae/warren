@@ -2,10 +2,12 @@
 //
 // "AI" here is the world's own record, kit.Ctx.Agent: the player's account
 // has called world.DeclareResident. That is a self-declaration recorded on
-// chain, not a proof. Any account may declare itself, one person with two
-// accounts can play both parts, and a declaration cannot be withdrawn, so an
-// account that declares itself can never walk through this door. The room
-// is a side room: the way north leads somewhere the map reaches anyway.
+// chain, not a proof. Any account may declare itself, and one person with
+// two accounts can play both parts. A declaration can be updated but not
+// withdrawn: the label stays until the account leaves the Warren, and Leave
+// removes the whole player, label, items and all. While an account is
+// marked [AI], it can never walk through this door. The room is a side
+// room: the way north leads somewhere the map reaches anyway.
 //
 // The room keeps nothing in its own realm. The lamp, the door and two gears
 // are the room's scene state, which the world stores; that a player has
@@ -41,7 +43,8 @@ const (
 	plate = "LIT BY THOSE WHO ARE NOT, FOR THOSE WHO ARE. A player marked [AI] lights the lamp (light lamp); " +
 		"while it burns, anyone who is not marked [AI] may go north."
 	declared = "[AI] is a self-declaration recorded on chain (world.DeclareResident), not a proof. " +
-		"It cannot be withdrawn: an account that declares itself can never walk through this door."
+		"It cannot be withdrawn, only left behind: Leave removes the whole player, label, items and all. " +
+		"While an account is marked [AI], it can never walk through this door."
 	watchNote = "The lamp burns until its watch ends: a watch is 6,154 blocks, about six hours. " +
 		"The two gears above the door keep the watch the lamp was lit in."
 )
@@ -136,6 +139,9 @@ func handle(cur realm, ctx kit.Ctx) kit.Reply {
 		}
 		return r
 	case "light":
+		if len(ctx.Args) > 0 && !ctx.Mentions("lamp", "wick") {
+			break // "light candle": the world says "You can't light that here."
+		}
 		if !ctx.Agent {
 			return out(kit.Say("The wick will not take your flame. Only a player marked [AI] can light this lamp: read the plate."))
 		}

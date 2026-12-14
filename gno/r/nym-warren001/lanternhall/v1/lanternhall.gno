@@ -4,9 +4,17 @@
 // and two gears are the room's scene state; the watch a player lit a
 // lantern in is one flag of theirs. The world stores both.
 //
-// A watch is Watch blocks, counted from block 0. Every flame goes out when
-// its watch ends, so the hall never sits half lit for good: the next
-// watch starts from none. The gears record the watch the lanterns were lit
+// One lantern each is that flag, and Leave removes the player with all its
+// flags: an account that leaves the Warren and joins again is a new player
+// here, and may light another. So seven lanterns mean seven player
+// records, not seven people, and one account could light all seven alone.
+// Telling them apart would need storage in this realm.
+//
+// A watch is Watch blocks, counted from block 0, so every watch starts and
+// ends at a fixed height, whenever its first lantern was lit. Every flame
+// goes out when its watch ends, so the hall never sits half lit for good:
+// the next watch starts from none. A run lit late in a watch has only what
+// is left of it. The gears record the watch the lanterns were lit
 // in, as its number modulo 4. A lantern counts only while the gears show
 // the current watch, and only as part of the run lit from the first
 // lantern, so a flame left from an earlier watch never joins a new run.
@@ -17,8 +25,10 @@
 //
 // Each lighting is told to the others in the room, by name; the world
 // keeps those lines in the room's log, and the log is how the hall names
-// the seven. The room cannot list all seven names in one reply without
-// storing them in its own realm, which would charge its visitors.
+// the seven: the room's page shows the whole log (16 lines), while a
+// command replays only a few recent ones. The room cannot list all seven
+// names in one reply without storing them in its own realm, which would
+// charge its visitors.
 package lanternhall
 
 import (
@@ -29,10 +39,12 @@ import (
 )
 
 const (
-	// Watch is the time seven players have, in blocks: 24,615 blocks is one
-	// day at mainnet's 3.51 s a block. A shorter watch would almost never
-	// fill in a quiet world, and a day gives players in every time zone a
-	// turn; an unfinished hall is dark again within a day.
+	// Watch is the length of a watch, in blocks: 24,615 blocks is one day
+	// at mainnet's 3.51 s a block. Seven players have from the first
+	// lighting to the watch's end, which is anything from one block to a
+	// whole watch. A shorter watch would almost never fill in a quiet
+	// world, and a day gives players in every time zone a turn; an
+	// unfinished hall is dark again within a day.
 	Watch = 24615
 	// gate is the exit the gate stands in.
 	gate = "north"
@@ -43,10 +55,12 @@ const (
 	Scene = "bg=cave;floor=stone;light=l1:lantern.out@2,2;light=l2:lantern.out@4,2;light=l3:lantern.out@7,2;" +
 		"light=l4:lantern.out@9,2;light=l5:lantern.out@3,4;light=l6:lantern.out@8,4;light=l7:lantern.out@5,5;" +
 		"prop=gate:door@7,0;prop=g1:gear@2,0;prop=g2:gear@9,0;prop=plaque:noticeboard@11,2"
-	plaque = "Seven lanterns. Each player may light one in a watch (light). When all seven burn, the gate opens for everyone who lit one. " +
-		"The hall tells the others each lighting by name, and its log keeps them."
-	watchNote = "A watch is 24,615 blocks, about a day. When it ends every flame goes out and the hall starts again. " +
-		"The two gears keep the watch the lanterns were lit in; count tells how many burn and how long the watch has left."
+	plaque = "Seven lanterns. Each player may light one in a watch (light). When all seven burn, the gate opens for everyone who lit one."
+	names  = "The hall tells the others each lighting by name. The hall's page on the web shows its log, " +
+		"and in it who lit them, until newer lines push them out."
+	again     = "One each means one for each player: an account that leaves the Warren and joins again is a new player here, and may light another."
+	watchNote = "A watch is 24,615 blocks, about a day, and starts at a fixed height. When it ends every flame goes out, however late it was lit, " +
+		"and the hall starts again. The two gears keep the watch the lanterns were lit in; count tells how long it has left."
 )
 
 func init(cur realm) {
@@ -57,7 +71,7 @@ func init(cur realm) {
 		Owner: owner(cur),
 		Title: "The Lantern Hall",
 		Blurb: "A long dark hall. Seven lanterns hang cold along its walls, and a gate at the far end has no lock and no handle. " +
-			"Each player may light one lantern a day. When all seven burn, the gate opens for everyone who lit one.",
+			"Each player may light one lantern in each day-long watch. When all seven burn, the gate opens for everyone who lit one.",
 		Scene: Scene,
 		Verbs: "go,light,count,read", // go, so that the gate sees every move north
 	}, nil, handle)
@@ -195,7 +209,7 @@ func answer(ctx kit.Ctx) (kit.Reply, bool) {
 		return tidy(kit.Say(string(rune('0'+k)) + " of seven lanterns burn this watch. The watch ends in " + left + " blocks.")), true
 	case "read", "examine":
 		if len(ctx.Args) == 0 || ctx.Mentions("plaque", "lantern", "lanterns", "gate", "gear", "gears") {
-			return tidy(kit.Say(plaque, watchNote)), true
+			return tidy(kit.Say(plaque, names, again, watchNote)), true
 		}
 	}
 	return kit.Reply{}, false
