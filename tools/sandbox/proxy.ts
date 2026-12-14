@@ -282,13 +282,14 @@ export function createProxy(o: ProxyOptions): Server {
         send(res, r.status, "text/html; charset=utf-8", await o.page(publicUrl(req), { ok: r.ok, text }), { "content-security-policy": HTML_CSP, ...extra });
       }
     };
-    if (origin === null) {
-      await answer({ ok: false, status: 403, message: "The faucet answers this sandbox's own page and programs, not a page on another site." });
-      return;
-    }
+    // charged first: every answer here may render the page, which reads the node
     const wait = faucetBuckets.take(client);
     if (wait > 0) {
       await answer({ ok: false, status: 429, message: `Too many faucet requests; try again in ${String(wait)} s.`, retryAfterSec: wait });
+      return;
+    }
+    if (origin === null) {
+      await answer({ ok: false, status: 403, message: "The faucet answers this sandbox's own page and programs, not a page on another site." });
       return;
     }
     if (!inflight.take(client, o.limits.inflightPerClient, o.limits.inflightTotal)) {
