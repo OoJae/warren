@@ -7,7 +7,7 @@ export * from "./core.ts";
 export { createRpc, type AccountInfo, type ChainStatus, type Rpc, type RpcOptions } from "./rpc.ts";
 export {
   ADDRESS_PREFIX, addressFromPubKey, hdPath, isAddress, keyFromMnemonic, keyFromPrivate, newMnemonic, newSessionKey,
-  normalizeMnemonic, pubKeyFromBase64, type KeyPair,
+  normalizeMnemonic, pubKeyFromBase64, pubKeyFromBech32, type KeyPair,
 } from "./keys.ts";
 export {
   MAX_ALLOW_PATHS, MAX_SPEND_PERIOD, PUBKEY_SECP256K1, adenaKey, addPackageMessage, aminoMessage, carriesCode, encodeMessage,

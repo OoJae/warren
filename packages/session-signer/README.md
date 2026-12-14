@@ -164,6 +164,7 @@ non-realm path, a coin string that is not `""` or `<n><denom>`) and
 | `keyFromPrivate(priv): KeyPair` | |
 | `addressFromPubKey(pub33, prefix = "g")`, `isAddress(s)` | tm2 addresses: bech32 of RIPEMD160(SHA256(pub)) |
 | `pubKeyFromBase64(b64)` | raw 33 bytes, or the `0a 21`-prefixed proto form |
+| `pubKeyFromBech32(gpub)` | the raw 33 bytes of gnokey's `gpub1…` form (`gnokey list`) |
 
 `KeyPair` is `{ priv: Uint8Array; pub: Uint8Array; address: string }`.
 

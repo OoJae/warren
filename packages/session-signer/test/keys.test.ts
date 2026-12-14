@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   addressFromPubKey, hdPath, isAddress, keyFromMnemonic, keyFromPrivate, newMnemonic, newSessionKey, normalizeMnemonic,
-  pubKeyFromBase64, toBase64,
+  pubKeyFromBase64, pubKeyFromBech32, toBase64,
 } from "../src/index.ts";
 
 // gnodev's well-known test1 account (public test vector, holds no real value).
@@ -59,5 +59,16 @@ describe("keys", () => {
     expect(pubKeyFromBase64(toBase64(PubKeySecp256k1.encode({ key: k.pub }).finish()))).toEqual(k.pub);
     expect(() => pubKeyFromBase64(toBase64(new Uint8Array(33)))).toThrow(RangeError);
     expect(() => pubKeyFromBase64("")).toThrow();
+  });
+
+  it("reads gnokey's gpub form of a public key", async () => {
+    // test1's key as `gnokey list` prints it
+    const gpub = "gpub1pgfj7ard9eg82cjtv4u4xetrwqer2dntxyfzxz3pq0skzdkmzu0r9h6gny6eg8c9dc303xrrudee6z4he4y7cs5rnjwmyf40yaj";
+    const pub = pubKeyFromBech32(gpub);
+    expect(addressFromPubKey(pub)).toBe(TEST1_ADDR);
+    expect(pub).toEqual((await keyFromMnemonic(TEST1)).pub);
+    expect(() => pubKeyFromBech32(TEST1_ADDR)).toThrow(RangeError);
+    expect(() => pubKeyFromBech32(gpub.slice(0, -1) + "q")).toThrow(RangeError);
+    expect(() => pubKeyFromBech32("")).toThrow(RangeError);
   });
 });
