@@ -600,19 +600,20 @@ grep -l -E '^// Package [a-z]+ is a victim room' r/nym-warren001/attacks/*/v1/*.
 grep -l -E '^// Package [a-z]+ is a stand-in policy' r/nym-warren001/attacks/*/v1/*.gno | wc -l       # 1 stand-in policy
 ls r/nym-warren001/attacks/suite/v1/filetests/*_filetest.gno | wc -l                                  # 28 attack filetests
 grep -c '^func Test' r/nym-warren001/attacks/suite/v1/suite_test.gno                                   # 2 suite test functions
-find . -name '*_test.gno' -exec cat {} + | grep -c '^func Test'                                        # 199 test functions
-find . -name '*_filetest.gno' | wc -l                                                                 # 66 filetests
-find . -name '*_test.gno' | wc -l                                                                     # 32 _test.gno files
+find . -name '*_test.gno' -exec cat {} + | grep -c '^func Test'                                        # 267 test functions
+find . -name '*_filetest.gno' | wc -l                                                                 # 98 filetests
+find . -name '*_test.gno' | wc -l                                                                     # 62 _test.gno files
 ```
 
 - The 27 packages under `attacks/` are 22 hostile realms (20 rooms, and the
   realms `duster` and `puppet`), 3 victim rooms (`careless`, `naive`,
   `vault`), 1 stand-in policy (`stewards`) and the suite. An earlier README
   (commit `a75c7de`, line 322) said "26 hostile realms": that counts every
-  package but the suite. At `d6568fc`, `README.md:403` and
-  `docs/ARCHITECTURE.md:71` say 22.
+  package but the suite. `README.md:428` and `docs/ARCHITECTURE.md:76`
+  say 22.
 - The suite's two test functions are `TestPolicyRealm` and `TestSuccession`.
-- The 199 test functions and 66 filetests are the whole `gno/` tree: the
+- The 267 test functions and 98 filetests are the whole `gno/` tree (counted
+  on 14 December 2026, after the rooms built after the launch were merged): the
   spikes' 4 filetests (`r/nym-warren001/spike/world/v1/filetests`) are
   included, and the spikes have no test functions. The probes are outside
   `gno/` and not counted.
