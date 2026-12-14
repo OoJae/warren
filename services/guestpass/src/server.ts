@@ -100,7 +100,7 @@ export function dispenser(pool: Pool, o: ServerOptions, log: Log): Server {
     const r = await pool.report();
     return {
       chainId: r.chainId, world: r.world, kind: r.kind, start: r.start, capUgnot: r.capUgnot, ttlSec: r.ttlSec, floorUgnot: r.floorUgnot,
-      floatUgnot: r.floatUgnot, belowFloor: r.belowFloor, drawnUgnot: r.drawnUgnot, burn: r.burn, passes: r.passes,
+      floatUgnot: r.floatUgnot, belowFloor: r.belowFloor, drawnUgnot: r.drawnUgnot, burn: r.burn, passes: r.passes, watch: r.watch,
     };
   };
 

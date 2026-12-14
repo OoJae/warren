@@ -77,7 +77,7 @@ describe("the dispenser's HTTP API", () => {
 
   it("reports public numbers and the pool list, without client ids", async () => {
     const st = (await (await fetch(`${base}/v1/status`)).json()) as Record<string, unknown>;
-    expect(Object.keys(st)).toEqual(expect.arrayContaining(["floatUgnot", "burn", "passes", "belowFloor", "capUgnot"]));
+    expect(Object.keys(st)).toEqual(expect.arrayContaining(["floatUgnot", "burn", "passes", "belowFloor", "capUgnot", "watch"]));
     expect(JSON.stringify(st)).not.toMatch(/client|salt/u);
     const list = (await (await fetch(`${base}/v1/pool`)).json()) as { accounts: string[] };
     expect(list.accounts).toHaveLength(3);
