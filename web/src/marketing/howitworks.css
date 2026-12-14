@@ -1,1 +1,747 @@
-/* /howitworks (docs/brand.md): classes prefixed hw- */
+/* /how-it-works (docs/brand.md): classes prefixed hw-. Burrow page, gold
+   only on the one primary action, stepped corners, no rounding, blur,
+   gradient or shadow; sizes in steps of 2 px. Nothing here moves. */
+
+.hw {
+  --step-corners: polygon(0 4px, 4px 4px, 4px 0, calc(100% - 4px) 0, calc(100% - 4px) 4px, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 4px calc(100% - 4px), 0 calc(100% - 4px));
+}
+
+.hw-head-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 0;
+}
+
+.hw .hw-head-meta code {
+  font-size: var(--t-micro);
+  color: var(--lstone);
+  overflow-wrap: anywhere;
+}
+
+/* ------------------------------------------------------------ sections */
+
+/* .hw .hw-sec, not .hw-sec: marketing.css loads after this file, and its
+   .mk-wrap { padding: 0 var(--pad) } would win at equal specificity */
+.hw .hw-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 48px;
+  padding-top: clamp(56px, 7vw, 112px);
+  padding-bottom: clamp(56px, 7vw, 112px);
+  border-top: 2px solid var(--shadow);
+}
+
+.hw-sec-head {
+  display: grid;
+  grid-template-columns: 2fr 5fr 5fr;
+  gap: 24px;
+  align-items: baseline;
+}
+
+.hw-sec-head > p:not(.mk-label) {
+  margin: 0;
+  max-width: 56ch;
+}
+
+.hw-src {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-family: var(--font-pixel);
+  font-size: 0.85em;
+  -webkit-font-smoothing: none;
+  overflow-wrap: anywhere;
+}
+
+.hw-proof {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  margin: 0;
+}
+
+/* --------------------------------------------- the diagram: two layers */
+
+.hw-flow-fig {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0;
+}
+
+.hw-flow-cap {
+  max-width: 72ch;
+  color: var(--lstone);
+}
+
+.hw-flow {
+  display: grid;
+  color: var(--lstone); /* the wires and their arrowheads */
+}
+
+.hw-band {
+  position: relative;
+  z-index: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  align-content: flex-start;
+  gap: 4px 16px;
+  min-width: 0;
+  padding: 14px 16px;
+}
+
+.hw-band-room {
+  flex-direction: column;
+  align-items: flex-start;
+  background: var(--shadow);
+  clip-path: var(--step-corners);
+}
+
+.hw .hw-band-path {
+  font-size: var(--t-micro);
+  color: var(--lstone);
+}
+
+.hw-band-note {
+  font-size: 0.95rem;
+  line-height: 1.45;
+  color: var(--parch);
+}
+
+.hw-tile {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-self: start;
+  min-width: 0;
+  background: var(--shadow);
+  clip-path: var(--step-corners);
+}
+
+.hw-tile-room {
+  background: var(--ink);
+}
+
+.hw-tile-sprite {
+  display: block;
+  flex: none;
+}
+
+.hw-tile-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.hw-tile-name {
+  font-family: var(--font-display);
+  font-size: 1.375rem;
+  line-height: 1.1;
+  color: var(--white);
+}
+
+.hw .hw-tile-fn {
+  font-size: var(--t-micro);
+  color: var(--lstone);
+  overflow-wrap: anywhere;
+}
+
+.hw-wire {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+}
+
+.hw-seg {
+  position: absolute;
+  background: currentColor;
+}
+
+.hw-arrow {
+  position: absolute;
+  display: block;
+}
+
+/* wide: the layers are rows, and the command runs left to right */
+@media (min-width: 1024px) {
+  .hw-flow {
+    --y: 96px; /* a sprite's centre, from the top of its layer: the tile's margin, padding and half the sprite */
+    grid-template-columns:
+      minmax(0, 1fr) 48px minmax(0, 1fr) 48px minmax(0, 1fr) 48px
+      minmax(0, 1fr) 48px minmax(0, 1fr) 48px minmax(0, 1fr);
+    grid-template-rows: 1fr 1fr;
+  }
+
+  .hw-band {
+    grid-column: 1 / -1;
+  }
+
+  .hw-band-world {
+    grid-row: 1;
+  }
+
+  .hw-band-room {
+    grid-row: 2;
+  }
+
+  .hw-band-note {
+    max-width: 42%;
+  }
+
+  .hw-tile {
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    margin: 48px 0 24px;
+    padding: 16px 8px;
+    text-align: center;
+  }
+
+  .hw-tile-text {
+    align-items: center;
+  }
+
+  .hw-t1 { grid-area: 1 / 1; }
+  .hw-l1 { grid-area: 1 / 2; }
+  .hw-t2 { grid-area: 1 / 3; }
+  .hw-l2 { grid-area: 1 / 4; }
+  .hw-t3 { grid-area: 1 / 5; }
+  .hw-l3 { grid-area: 1 / 6 / 3 / 7; }
+  .hw-t4 { grid-area: 2 / 7; }
+  .hw-l4 { grid-area: 1 / 8 / 3 / 9; }
+  .hw-t5 { grid-area: 1 / 9; }
+  .hw-l5 { grid-area: 1 / 10; }
+  .hw-t6 { grid-area: 1 / 11; }
+
+  .hw-arrow-d {
+    display: none;
+  }
+
+  .hw-wire-next .hw-seg-a {
+    top: calc(var(--y) - 1px);
+    left: 0;
+    right: 0;
+    height: 2px;
+  }
+
+  .hw-wire-next .hw-arrow-r,
+  .hw-wire-up .hw-arrow-r {
+    top: calc(var(--y) - 7px);
+    right: 0;
+  }
+
+  /* down: along the world's layer, one step down, along the room's */
+  .hw-wire-down .hw-seg-a {
+    top: calc(var(--y) - 1px);
+    left: 0;
+    width: calc(50% + 1px);
+    height: 2px;
+  }
+
+  .hw-wire-down .hw-seg-c {
+    top: calc(50% + var(--y) - 1px);
+    left: calc(50% - 1px);
+    right: 0;
+    height: 2px;
+  }
+
+  .hw-wire-down .hw-arrow-r {
+    top: calc(50% + var(--y) - 7px);
+    right: 0;
+  }
+
+  /* up: along the room's layer, one step up, along the world's */
+  .hw-wire-up .hw-seg-a {
+    top: calc(50% + var(--y) - 1px);
+    left: 0;
+    width: calc(50% + 1px);
+    height: 2px;
+  }
+
+  .hw-wire-up .hw-seg-c {
+    top: calc(var(--y) - 1px);
+    left: calc(50% - 1px);
+    right: 0;
+    height: 2px;
+  }
+
+  .hw-wire-down .hw-seg-b,
+  .hw-wire-up .hw-seg-b {
+    top: calc(var(--y) - 1px);
+    left: calc(50% - 1px);
+    width: 2px;
+    height: calc(50% + 2px);
+  }
+}
+
+/* narrow: the layers are columns, and the command runs top to bottom */
+@media (max-width: 1023px) {
+  .hw-flow {
+    --x: 26px; /* a sprite's centre, from its column's left edge: the tile's padding and half the sprite */
+    --c: 60%; /* where the room's column starts */
+    max-width: 560px;
+    grid-template-columns: var(--c) minmax(0, 1fr);
+    grid-template-rows: auto 32px auto 32px auto 48px auto 48px auto 32px auto;
+  }
+
+  .hw-band {
+    padding: 12px;
+  }
+
+  .hw-band-world {
+    grid-area: 1 / 1 / -1 / 2;
+  }
+
+  .hw-band-room {
+    grid-area: 1 / 2 / -1 / 3;
+  }
+
+  .hw-band-path {
+    display: none;
+  }
+
+  .hw-tile {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+    padding: 10px;
+  }
+
+  .hw-tile-sprite {
+    width: 32px;
+    height: 32px;
+  }
+
+  .hw-tile-name {
+    font-size: 1.25rem;
+  }
+
+  .hw-t1 { grid-area: 1 / 1; margin-top: 44px; }
+  .hw-l1 { grid-area: 2 / 1; }
+  .hw-t2 { grid-area: 3 / 1; }
+  .hw-l2 { grid-area: 4 / 1; }
+  .hw-t3 { grid-area: 5 / 1; }
+  .hw-l3 { grid-area: 6 / 1 / 7 / 3; }
+  .hw-t4 { grid-area: 7 / 2; }
+  .hw-l4 { grid-area: 8 / 1 / 9 / 3; }
+  .hw-t5 { grid-area: 9 / 1; }
+  .hw-l5 { grid-area: 10 / 1; }
+  .hw-t6 { grid-area: 11 / 1; }
+
+  .hw-arrow-r {
+    display: none;
+  }
+
+  .hw-arrow-d {
+    bottom: 0;
+  }
+
+  .hw-wire-next .hw-seg-a {
+    top: 0;
+    bottom: 0;
+    left: calc(var(--x) - 1px);
+    width: 2px;
+  }
+
+  .hw-wire-next .hw-arrow-d,
+  .hw-wire-up .hw-arrow-d {
+    left: calc(var(--x) - 7px);
+  }
+
+  /* down: one step right, into the room's column */
+  .hw-wire-down .hw-seg-a {
+    top: 0;
+    left: calc(var(--x) - 1px);
+    width: 2px;
+    height: calc(50% + 1px);
+  }
+
+  .hw-wire-down .hw-seg-c {
+    top: calc(50% - 1px);
+    bottom: 0;
+    left: calc(var(--c) + var(--x) - 1px);
+    width: 2px;
+  }
+
+  .hw-wire-down .hw-arrow-d {
+    left: calc(var(--c) + var(--x) - 7px);
+  }
+
+  /* up: one step back left */
+  .hw-wire-up .hw-seg-a {
+    top: 0;
+    left: calc(var(--c) + var(--x) - 1px);
+    width: 2px;
+    height: calc(50% + 1px);
+  }
+
+  .hw-wire-up .hw-seg-c {
+    top: calc(50% - 1px);
+    bottom: 0;
+    left: calc(var(--x) - 1px);
+    width: 2px;
+  }
+
+  .hw-wire-down .hw-seg-b,
+  .hw-wire-up .hw-seg-b {
+    top: calc(50% - 1px);
+    left: calc(var(--x) - 1px);
+    width: calc(var(--c) + 2px);
+    height: 2px;
+  }
+}
+
+/* ----------------------------------------------------------- the steps */
+
+.hw-steps {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hw-step {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 4fr) minmax(0, 7fr);
+  gap: 24px;
+  padding: 40px 0;
+  border-top: 2px solid var(--shadow);
+}
+
+.hw-step-room {
+  margin: 0 -24px;
+  padding: 40px 24px;
+  border-top-color: transparent;
+  background: var(--shadow);
+  clip-path: var(--step-corners);
+}
+
+.hw-step-room + .hw-step {
+  border-top-color: transparent;
+}
+
+.hw-num {
+  font-family: var(--font-pixel);
+  font-size: 44px;
+  line-height: 1;
+  color: var(--white);
+  -webkit-font-smoothing: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.hw-step-head {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.hw-step-body {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+.hw-step-body > p {
+  max-width: 64ch;
+  margin: 0;
+}
+
+.hw-facts {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+
+.hw-facts > div {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+}
+
+.hw-facts dt {
+  padding-top: 2px;
+}
+
+.hw-facts dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+  min-width: 0;
+  margin: 0;
+}
+
+.hw .hw-facts code,
+.hw-limit {
+  overflow-wrap: anywhere;
+}
+
+.hw-limit {
+  font-family: var(--font-pixel);
+  font-size: 0.85em;
+  color: var(--parch);
+  -webkit-font-smoothing: none;
+}
+
+.hw-limit::before {
+  content: "";
+  display: inline-block;
+  width: 4px;
+  height: 4px;
+  margin: 0 8px 2px 0;
+  vertical-align: middle;
+  background: var(--lstone);
+}
+
+.hw-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  max-width: 880px;
+  margin: 0;
+  padding: 20px 24px;
+  border: 2px solid var(--shadow);
+}
+
+.hw-note-icon {
+  flex: none;
+}
+
+/* ------------------------------------------------------------ the costs */
+
+.hw-table {
+  width: 100%;
+  max-width: 960px;
+  border-collapse: collapse;
+}
+
+.hw-table caption {
+  padding-bottom: 16px;
+  text-align: left;
+  color: var(--lstone);
+}
+
+.hw-table caption > span {
+  display: block;
+  max-width: 72ch;
+}
+
+.hw-table caption > .mk-label {
+  margin-bottom: 8px;
+}
+
+.hw-table th,
+.hw-table td {
+  padding: 14px 16px 14px 0;
+  text-align: left;
+  vertical-align: baseline;
+  border-bottom: 2px solid var(--shadow);
+}
+
+.hw-table thead th {
+  font-family: var(--font-pixel);
+  font-size: var(--t-micro);
+  font-weight: 400;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--lstone);
+  -webkit-font-smoothing: none;
+}
+
+.hw-table tbody th {
+  font-weight: 400;
+  color: var(--parch);
+}
+
+.hw-table td {
+  font-family: var(--font-pixel);
+  color: var(--white);
+  white-space: nowrap;
+  -webkit-font-smoothing: none;
+}
+
+/* ------------------------------------------------- the rules and marks */
+
+.hw-rules,
+.hw-marks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hw-marks {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.hw-rule,
+.hw-mark {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  min-width: 0;
+  padding: clamp(20px, 2.4vw, 32px);
+  border: 2px solid var(--shadow);
+}
+
+.hw-rule > p,
+.hw-mark > p {
+  margin: 0;
+}
+
+.hw-rule > p:not(.hw-proof),
+.hw-mark > p:not(.hw-proof) {
+  flex: 1;
+}
+
+.hw-card-h {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.375rem, 1.8vw, 1.75rem);
+  font-weight: 400;
+  line-height: 1.15;
+  color: var(--white);
+  text-wrap: balance;
+}
+
+.hw-said {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  padding: 12px 14px;
+  background: var(--shadow);
+  clip-path: var(--step-corners);
+}
+
+.hw .hw-said code {
+  line-height: 1.45;
+  color: var(--parch);
+  overflow-wrap: anywhere;
+}
+
+.hw-limit-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  max-width: 880px;
+  padding: clamp(24px, 3vw, 40px);
+  background: var(--shadow);
+  clip-path: var(--step-corners);
+}
+
+.hw-limit-panel > p {
+  margin: 0;
+}
+
+/* ------------------------------------------------------------ the way on */
+
+.hw .hw-end {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 24px;
+  padding-top: clamp(56px, 7vw, 112px);
+  border-top: 2px solid var(--shadow);
+}
+
+.hw-end > p:not(.mk-label) {
+  max-width: 52ch;
+  margin: 0;
+}
+
+.hw-cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 32px;
+}
+
+/* -------------------------------------------------------- small screens */
+
+@media (max-width: 1100px) {
+  .hw-rules {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 960px) {
+  .hw-sec-head {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+}
+
+@media (max-width: 860px) {
+  .hw-step {
+    grid-template-columns: 44px minmax(0, 1fr);
+    gap: 16px;
+    padding: 32px 0;
+  }
+
+  .hw-step-room {
+    margin: 0;
+    padding: 32px 16px;
+  }
+
+  .hw-num {
+    font-size: 22px;
+    padding-top: 6px;
+  }
+
+  .hw-step-body {
+    grid-column: 1 / -1;
+  }
+
+  .hw-rules,
+  .hw-marks {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .hw-facts {
+    gap: 10px;
+  }
+
+  .hw-facts > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+
+  .hw-table td {
+    white-space: normal;
+  }
+
+  .hw-note {
+    padding: 16px;
+  }
+}
+
+/* ------------------------------------------------------- reduced motion */
+
+@media (prefers-reduced-motion: reduce) {
+  .hw *,
+  .hw *::before,
+  .hw *::after {
+    transition: none;
+  }
+}
+
+.hw.is-still *,
+.hw.is-still *::before,
+.hw.is-still *::after {
+  transition: none;
+}
