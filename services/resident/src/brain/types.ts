@@ -22,8 +22,9 @@ export function personaOf(name: string): Persona {
  *                (a refusal, a cut-off or off-schema answer, or one written by
  *                another model than the declared one): the situation is let go;
  *   bad-request  the API refused the request itself: let go; five in a row stop the run;
- *   fatal        the key or the model is not usable (authentication, permission,
- *                no such model): the run stops.
+ *   fatal        the key or the model is not usable (no credentials, authentication,
+ *                permission, no such model, or the API answers as another model
+ *                than the declared one): the run stops.
  */
 export type FailureKind = "transient" | "content" | "bad-request" | "fatal";
 
@@ -52,4 +53,9 @@ export interface Brain {
   /** The kind and model the resident's on-chain declaration must name for this brain to speak. */
   readonly declaration: Declaration;
   decide(obs: Observation, signal?: AbortSignal): Promise<Decision>;
+  /**
+   * Once, before the first decision: whether the brain can be used at all
+   * (null if it can). A fatal failure stops the run before it starts.
+   */
+  check?(signal?: AbortSignal): Promise<Failure | null>;
 }

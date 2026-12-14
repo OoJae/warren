@@ -26,6 +26,8 @@ import type { Brain, Decision, Failure, FailureKind, Persona } from "./types.ts"
 export type CreateParams = Anthropic.Beta.Messages.MessageCreateParamsNonStreaming;
 export type Message = Anthropic.Beta.Messages.BetaMessage;
 export type CreateFn = (params: CreateParams, signal?: AbortSignal) => Promise<Message>;
+/** Looks a model up by its id (the Models API): what the start-up check calls. */
+export type ModelLookupFn = (model: string, signal?: AbortSignal) => Promise<{ readonly id: string }>;
 
 /** Models that take server-side refusal fallbacks ("default" routes by refusal category). */
 const FALLBACK_MODELS = /^claude-(opus-5-5|opus-5|sonnet-5-5|fable-5(-[12])?|mythos-5(-[12])?)$/u;
@@ -41,6 +43,8 @@ export interface Usage {
 
 export interface ClaudeBrainOptions {
   readonly create: CreateFn;
+  /** For the start-up check; without it the brain is not checked before its first decision. */
+  readonly lookup?: ModelLookupFn;
   readonly config: BrainConfig;
   readonly persona: Persona;
   readonly prompt?: PromptOptions;
@@ -67,12 +71,17 @@ export function requestFor(obs: Observation, config: BrainConfig, persona: Perso
  * another model.
  */
 export function servedByOther(msg: Message, declared: string): string | null {
+  return fallbackModel(msg) ?? (msg.model !== declared ? msg.model : null);
+}
+
+/** The model a server-side fallback handed the answer to, if one did. */
+function fallbackModel(msg: Message): string | null {
   const iterations = msg.usage.iterations ?? [];
   const fb = iterations.find((i) => i.type === "fallback_message");
   if (fb) return fb.model;
   const block = msg.content.find((b) => b.type === "fallback");
   if (block?.type === "fallback") return block.to.model;
-  return msg.model !== declared ? msg.model : null;
+  return null;
 }
 
 /** The decision in a response, or why there is none. */
@@ -99,6 +108,12 @@ export function decisionOf(msg: Message, declared?: string): { decision: { comma
 /** What kind of failure an API error is (most specific first). */
 export function errorFailure(e: unknown): Failure {
   const f = (kind: FailureKind, reason: string): Failure => ({ kind, reason });
+  // The SDK refused before sending anything: no credentials it can find, a profile it
+  // cannot read, a request it will not send as configured. Every call would end the same way.
+  if (e instanceof Anthropic.CredentialsError || (e instanceof Error && e.name === "CredentialsError")) {
+    return f("fatal", "no Anthropic credentials found (set ANTHROPIC_API_KEY, or sign in with `ant auth login`, in the environment the resident runs in)");
+  }
+  if (e instanceof Anthropic.AnthropicError && !(e instanceof Anthropic.APIError)) return f("fatal", `the SDK did not send the request: ${e.message.slice(0, 200)}`);
   if (e instanceof Anthropic.AuthenticationError) return f("fatal", "authentication failed (check ANTHROPIC_API_KEY)");
   if (e instanceof Anthropic.PermissionDeniedError) return f("fatal", "permission denied for this model");
   if (e instanceof Anthropic.NotFoundError) return f("fatal", "model not found (check RESIDENT_MODEL)");
@@ -118,6 +133,18 @@ export function claudeBrain(o: ClaudeBrainOptions): Brain {
     name: o.config.model,
     kind: "claude",
     declaration,
+    ...(o.lookup ? {
+      async check(signal?: AbortSignal): Promise<Failure | null> {
+        const lookup = o.lookup;
+        if (!lookup) return null;
+        try {
+          await lookup(o.config.model, signal);
+          return null;
+        } catch (e) {
+          return errorFailure(e);
+        }
+      },
+    } : {}),
     async decide(obs, signal) {
       let msg: Message;
       try {
@@ -134,6 +161,15 @@ export function claudeBrain(o: ClaudeBrainOptions): Brain {
         cacheWriteTokens: msg.usage.cache_creation_input_tokens ?? 0,
         stopReason: msg.stop_reason ?? "",
       });
+      // A response that names another model, with no fallback in it, means the API serves
+      // the declared name as that model: every answer would be spoken under a label that
+      // is not true, and every one would be dropped. Stop rather than stay silent for good.
+      if (fallbackModel(msg) === null && msg.model !== o.config.model) {
+        return silent({
+          kind: "fatal",
+          reason: `the API answered as ${msg.model}, not ${o.config.model}, the model declared on chain: declare ${msg.model} (commands --brain claude --model ${msg.model}) or run the model declared`,
+        }, obs.triggers.join(", "));
+      }
       const got = decisionOf(msg, o.config.model);
       if ("reason" in got) return silent({ kind: "content", reason: got.reason }, obs.triggers.join(", "));
       return { command: got.decision.command, note: got.decision.note, source: o.config.model, why: obs.triggers.join(", ") };
@@ -144,4 +180,9 @@ export function claudeBrain(o: ClaudeBrainOptions): Brain {
 /** The real thing: the SDK client reads ANTHROPIC_API_KEY (or another configured credential) itself. */
 export function sdkCreate(client: Anthropic = new Anthropic()): CreateFn {
   return (params, signal) => client.beta.messages.create(params, signal ? { signal } : {});
+}
+
+/** The Models API lookup (GET /v1/models/{id}): no tokens, but it needs working credentials and a model that exists. */
+export function sdkLookup(client: Anthropic = new Anthropic()): ModelLookupFn {
+  return (model, signal) => client.models.retrieve(model, {}, signal ? { signal } : {});
 }

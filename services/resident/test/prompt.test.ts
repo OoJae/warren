@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it } from "vitest";
 
-import { claudeBrain, decisionOf, errorFailure, requestFor, servedByOther, type CreateFn, type CreateParams, type Message } from "../src/brain/claude.ts";
+import { claudeBrain, decisionOf, errorFailure, requestFor, sdkCreate, sdkLookup, servedByOther, type CreateFn, type CreateParams, type Message } from "../src/brain/claude.ts";
 import { FENCE_CLOSE, FENCE_OPEN, fencedJson, promptView, systemPrompt, userPrompt } from "../src/brain/prompt.ts";
 import { personaOf } from "../src/brain/types.ts";
 import { DEFAULT_MODEL, brainFromEnv, type BrainConfig } from "../src/config.ts";
@@ -150,18 +150,25 @@ describe("the Claude brain (mocked SDK): it speaks only as the declared model", 
     expect(decisionOf(message({ stop_reason: "refusal" }))).toEqual({ reason: "the model declined (no category)" });
   });
 
-  it("drops an answer another model wrote: a server-side fallback, or a response that names another model", async () => {
+  it("drops an answer a server-side fallback wrote; stops when the API answers as another model every time", async () => {
     const answer = '{"command":"say Welcome, ada!","travelogue":""}';
     const viaIterations = message({ text: answer, usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, iterations: [{ type: "fallback_message", model: "claude-opus-4-8", input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, cache_creation: null }] } as unknown as Message["usage"] });
     const viaBlock = message({ text: answer });
     (viaBlock.content as unknown[]).unshift({ type: "fallback", from: { model: "claude-opus-5-5" }, to: { model: "claude-opus-4-8" } });
-    const renamed = message({ text: answer, model: "claude-sonnet-5-5" });
-    for (const m of [viaIterations, viaBlock, renamed]) {
+    // A fallback served one turn: that turn is silent, the next is the declared model's again.
+    for (const m of [viaIterations, viaBlock]) {
       const brain = claudeBrain({ create: () => Promise.resolve(m), config, persona: me });
       const d = await brain.decide(obs);
       expect(d.command).toBe("");
-      expect(d.failure).toMatchObject({ kind: "content", reason: expect.stringMatching(/^the answer was written by claude-(opus-4-8|sonnet-5-5), not the declared claude-opus-5-5$/u) as unknown });
+      expect(d.failure).toMatchObject({ kind: "content", reason: "the answer was written by claude-opus-4-8, not the declared claude-opus-5-5" });
     }
+    // A response that names another model, with no fallback: the API serves the declared
+    // name as that model, so every answer would be dropped. It stops (exit 14) instead.
+    const renamed = message({ text: answer, model: "claude-sonnet-5-5" });
+    const d = await claudeBrain({ create: () => Promise.resolve(renamed), config, persona: me }).decide(obs);
+    expect(d.command).toBe("");
+    expect(d.failure).toMatchObject({ kind: "fatal", reason: expect.stringMatching(/^the API answered as claude-sonnet-5-5, not claude-opus-5-5, the model declared on chain/u) as unknown });
+    expect(servedByOther(renamed, "claude-opus-5-5")).toBe("claude-sonnet-5-5");
     expect(servedByOther(message({ text: answer }), "claude-opus-5-5")).toBeNull();
   });
 
@@ -176,6 +183,10 @@ describe("the Claude brain (mocked SDK): it speaks only as the declared model", 
       [new Anthropic.InternalServerError(500, undefined, "oops", h), "transient"],
       [new Anthropic.APIError(529, undefined, "overloaded", h), "transient"],
       [new Anthropic.APIConnectionError({ message: "socket hang up" }), "transient"],
+      [new Anthropic.APIUserAbortError(), "transient"],
+      // The SDK refused before sending: no credentials, or a configuration every call would hit.
+      [new Anthropic.CredentialsError("Could not resolve authentication method."), "fatal"],
+      [new Anthropic.AnthropicError('Profile "x" could not be resolved'), "fatal"],
       [new Error("anything else"), "transient"],
     ];
     for (const [err, kind] of cases) {
@@ -184,6 +195,35 @@ describe("the Claude brain (mocked SDK): it speaks only as the declared model", 
       const d = await brain.decide(observation({ startup: true, triggers: ["startup"] }));
       expect(d).toMatchObject({ command: "", failure: { kind } });
     }
+  });
+
+  it("with no credentials at all, the real SDK refuses before any request, and that is fatal (exit 14), not a pause", async () => {
+    // A client with no key, no token and no profile, pointed at a port nothing listens on: nothing leaves this machine.
+    const saved = { ...process.env };
+    for (const k of Object.keys(process.env)) if (k.startsWith("ANTHROPIC_")) Reflect.deleteProperty(process.env, k);
+    process.env["ANTHROPIC_CONFIG_DIR"] = "/nonexistent/warren-resident-test";
+    try {
+      const client = new Anthropic({ baseURL: "http://127.0.0.1:9", maxRetries: 0 });
+      const brain = claudeBrain({ create: sdkCreate(client), lookup: sdkLookup(client), config, persona: me });
+      expect(await brain.check?.()).toMatchObject({ kind: "fatal", reason: expect.stringMatching(/^no Anthropic credentials found/u) as unknown });
+      const d = await brain.decide(observation({ startup: true, triggers: ["startup"] }));
+      expect(d).toMatchObject({ command: "", failure: { kind: "fatal" } });
+    } finally {
+      for (const k of Object.keys(process.env)) if (!(k in saved)) Reflect.deleteProperty(process.env, k);
+      Object.assign(process.env, saved);
+    }
+  });
+
+  it("checks the model once before starting: a missing model or a bad key is fatal; an outage is not", async () => {
+    const h = new Headers();
+    const with_ = (err: unknown) => claudeBrain({ create: () => Promise.reject(new Error("not called")), lookup: () => Promise.reject(err instanceof Error ? err : new Error(String(err))), config, persona: me });
+    expect(await with_(new Anthropic.NotFoundError(404, undefined, "no such model", h)).check?.()).toMatchObject({ kind: "fatal" });
+    expect(await with_(new Anthropic.AuthenticationError(401, undefined, "bad key", h)).check?.()).toMatchObject({ kind: "fatal" });
+    expect(await with_(new Anthropic.InternalServerError(500, undefined, "oops", h)).check?.()).toMatchObject({ kind: "transient" });
+    const ok = claudeBrain({ create: () => Promise.reject(new Error("not called")), lookup: (m) => Promise.resolve({ id: m }), config, persona: me });
+    expect(await ok.check?.()).toBeNull();
+    // Without a lookup there is no check (the tests' mocked brains).
+    expect("check" in claudeBrain({ create: () => Promise.reject(new Error("x")), config, persona: me })).toBe(false);
   });
 
   it("whatever an injected model says, only the allowlist decides what is sent", async () => {
