@@ -9,7 +9,10 @@
 //      can pay for; a refusal here costs nothing;
 //   3. gas wanted = ceil(simulated x 1.2), the fee at the chain's price,
 //      refused above the fee ceiling; max_deposit is the resident's small
-//      cap, so a room can never make the bot pay more storage than that;
+//      cap, so a room can never make the bot pay more storage than that.
+//      Given a spend ceiling for this one command (what is left of its
+//      pool today), the fee must be below it and max_deposit is cut to
+//      what remains, so the chain itself holds fee + deposit under it;
 //   4. sign with the session account's number and sequence, set
 //      session_addr, broadcast once (a lost answer is looked up by hash,
 //      never resent).
@@ -31,6 +34,27 @@ export const PROBE_MAX = 60_000_000n;
 export const PROBE_MIN = 5_000_000n;
 
 export type StopReason = "session-expired" | "session-missing" | "spend-limit" | "not-allowed" | "insufficient-funds" | "wrong-chain";
+
+/**
+ * A command that would cost more than the spend ceiling it was given (what
+ * is left of its pool today). Nothing was signed; not a failure.
+ */
+export class OverBudget extends Error {
+  override readonly name = "OverBudget";
+  /** What the command would cost at most (fee plus simulated deposit). */
+  readonly needUgnot: bigint;
+  readonly ceilingUgnot: bigint;
+  constructor(needUgnot: bigint, ceilingUgnot: bigint) {
+    super(`that command would cost up to ${gnot(needUgnot)} GNOT, over the ${gnot(ceilingUgnot)} GNOT its pool has left now`);
+    this.needUgnot = needUgnot;
+    this.ceilingUgnot = ceilingUgnot;
+  }
+}
+
+export interface ActOptions {
+  /** The most this command may cost, fee and storage deposit together (ugnot). */
+  readonly maxSpendUgnot?: bigint;
+}
 
 /** The bot must stop: the session is over or cannot pay. Not a failure of one command. */
 export class StopError extends Error {
@@ -95,8 +119,8 @@ export interface Sender {
   budget(): Promise<Budget>;
   /** Simulates Do(command) as the session; throws WarrenTxError on refusal, StopError when the session cannot go on. */
   simulate(command: string): Promise<{ sim: Simulation; price: GasPrice; budget: Budget }>;
-  /** Simulates, sizes and sends Do(command). */
-  act(command: string): Promise<Receipt>;
+  /** Simulates, sizes and sends Do(command); throws OverBudget, before signing, if it would cost more than maxSpendUgnot. */
+  act(command: string, opts?: ActOptions): Promise<Receipt>;
   /** Simulates any world function as the session, without sending (for checks such as a master-only refusal). */
   probe(func: string, args: readonly string[]): Promise<Simulation>;
 }
@@ -123,12 +147,11 @@ export function residentSender(o: SenderOptions): Sender {
   const sessionAddress = addressFromPubKey(o.key.pub);
   const nowLocal = o.now ?? ((): number => Math.floor(Date.now() / 1000));
   const memo = o.memo ?? "";
-  const maxDeposit = `${o.limits.maxDepositUgnot.toString()}ugnot`;
-
-  function build(func: string, args: readonly string[], gasWanted: bigint, feeUgnot: bigint): UnsignedTx {
+  function build(func: string, args: readonly string[], gasWanted: bigint, feeUgnot: bigint, maxDepositUgnot = o.limits.maxDepositUgnot): UnsignedTx {
+    if (maxDepositUgnot < 1n) throw new RangeError("max_deposit must be at least 1ugnot (an empty one means no cap at all)");
     const msg: AdenaMessage = {
       type: "/vm.m_call",
-      value: { caller: o.master, send: "", max_deposit: maxDeposit, pkg_path: o.world, func, args: [...args] },
+      value: { caller: o.master, send: "", max_deposit: `${maxDepositUgnot.toString()}ugnot`, pkg_path: o.world, func, args: [...args] },
     };
     return { msgs: [msg], gasWanted, feeUgnot, memo };
   }
@@ -180,7 +203,7 @@ export function residentSender(o: SenderOptions): Sender {
     return { sim: await simulateWith("Do", [command], b, p), price: p, budget: b };
   }
 
-  async function act(command: string): Promise<Receipt> {
+  async function act(command: string, opts: ActOptions = {}): Promise<Receipt> {
     const { sim, price: p, budget: b } = await simulate(command);
     const gasWanted = gasFor(sim.gasUsed);
     const fee = feeFor(gasWanted, p) || 1n;
@@ -191,11 +214,19 @@ export function residentSender(o: SenderOptions): Sender {
       // The chain refuses this itself (max_deposit); this only says why sooner.
       throw new WarrenTxError({ code: "deposit-cap", message: "That command would store more than the resident's deposit cap.", ugnot: sim.depositUgnot });
     }
+    // This command's own ceiling: the fee must leave at least 1ugnot of it, and
+    // max_deposit is what remains, so fee + whatever the block stores <= ceiling.
+    let maxDeposit = o.limits.maxDepositUgnot;
+    const ceiling = opts.maxSpendUgnot;
+    if (ceiling !== undefined) {
+      if (fee >= ceiling || fee + sim.depositUgnot > ceiling) throw new OverBudget(fee + sim.depositUgnot, ceiling);
+      if (ceiling - fee < maxDeposit) maxDeposit = ceiling - fee;
+    }
     if (b.left < fee + sim.depositUgnot) {
       throw new StopError("spend-limit", `What is left of the session's allowance (${gnot(b.left)} GNOT) cannot pay for this command (${gnot(fee + sim.depositUgnot)} GNOT).`);
     }
     const sendWith = async (s: SessionInfo): Promise<Receipt> => {
-      const bytes = signTx(build("Do", [command], gasWanted, fee), o.key, { chainId: o.chainId, accountNumber: s.accountNumber, sequence: s.sequence }, sessionAddress);
+      const bytes = signTx(build("Do", [command], gasWanted, fee, maxDeposit), o.key, { chainId: o.chainId, accountNumber: s.accountNumber, sequence: s.sequence }, sessionAddress);
       const out = await broadcast(o.rpc, bytes);
       return {
         command, reply: out.returns[0] ?? "", hash: out.hash, height: out.height,

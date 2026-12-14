@@ -12,8 +12,12 @@ import { emptyMemory, routesFrom, type Memory } from "./observe.ts";
 export interface Counters {
   /** UTC day, yyyy-mm-dd. */
   readonly day: string;
+  /** Commands that landed today (or failed in a block, paying their fee), and what they cost. */
   readonly actions: number;
   readonly spentUgnot: string;
+  /** Of those, the replies to people (greetings and answers). */
+  readonly replyActions: number;
+  readonly replySpentUgnot: string;
 }
 
 export interface Store {
@@ -53,7 +57,20 @@ function memoryOf(v: unknown): Memory {
     rooms: typeof m.rooms === "object" ? m.rooms : {},
     lastActionAt: typeof m.lastActionAt === "number" ? m.lastActionAt : 0,
     blocked: Array.isArray(m.blocked) ? m.blocked.filter((x) => typeof x === "string") : [],
+    replies: typeof m.replies === "object" ? m.replies : {},
   };
+}
+
+const isUgnot = (v: unknown): v is string => typeof v === "string" && /^\d{1,20}$/u.test(v);
+const isCount = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
+
+/** Counters as saved; a file from before the reply pool counts everything as the resident's own. */
+export function countersOf(v: unknown): Counters | null {
+  const c = v as Partial<Counters> | null;
+  if (!c || typeof c.day !== "string" || !isCount(c.actions) || !isUgnot(c.spentUgnot)) return null;
+  const replyActions = isCount(c.replyActions) && c.replyActions <= c.actions ? c.replyActions : 0;
+  const replySpentUgnot = isUgnot(c.replySpentUgnot) && BigInt(c.replySpentUgnot) <= BigInt(c.spentUgnot) ? c.replySpentUgnot : "0";
+  return { day: c.day, actions: c.actions, spentUgnot: c.spentUgnot, replyActions, replySpentUgnot };
 }
 
 export function fileStore(dir: string): Store {
@@ -69,10 +86,7 @@ export function fileStore(dir: string): Store {
     },
     async loadCounters() {
       await ready;
-      const c = (await readJson(join(dir, "counters.json"))) as Partial<Counters> | null;
-      return c && typeof c.day === "string" && typeof c.actions === "number" && typeof c.spentUgnot === "string"
-        ? { day: c.day, actions: c.actions, spentUgnot: c.spentUgnot }
-        : null;
+      return countersOf(await readJson(join(dir, "counters.json")));
     },
     async saveCounters(c) {
       await ready;
