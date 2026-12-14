@@ -776,6 +776,24 @@ Payload sent to `window.adena.DoContract`:
   where `error` is a **string** (`String(TM2Error)`, e.g. `Error: session
   expired error`); `mapAdenaFailure` turns tm2-js-client's error names back
   into `@type`s.
+- As built, after reading adena-wallet v1.24.0 (2026-12-11; the source, not
+  the running extension): its `data.hash` is lower-case hex with no height,
+  and a CheckTx refusal reads `Error: broadcast_tx_sync failed: /std.<Type>`,
+  which `mapAdenaFailure` reads as well. Adena does not simulate a
+  transaction of session messages only (a standalone revoke, a renew, the
+  second approval of a two-approval Join, Disconnect with the revoke): it
+  signs the request's `gasWanted` and `gasFee` as given, or 2,000,000,000
+  gas for 100,000 ugnot without them, which the chain refuses. So
+  `adenaSigner` adds `gasWanted` and `gasFee` (numbers, ugnot) to exactly
+  those requests: gas from an unsigned simulation (× 1.2 + 500k, at least
+  2M), or 2,000,000 a message without a public key; the fee at the chain's
+  price. A request with a call or a deploy goes without them, and Adena
+  sizes it. A request's `networkInfo` makes Adena approve on that chain
+  through that endpoint, so the page no longer prints a notice when Adena's
+  own endpoint for the chain differs from Warren's (it does for every Adena
+  user on Onyx and mainnet). Adena signs package files in the order given;
+  `addPackageMessage` sorts them by name, as the chain requires. The manual
+  test with the extension is [adena-test.md](adena-test.md).
 
 ### 4.4 Signing with `session_addr`
 
@@ -1420,7 +1438,8 @@ send(msg, sim, memo) }`. The pipeline simulates once (refusals are free; the
 deposit confirm reads it) and calls `send` once; gas sizing (× 1.2 + 500k) and
 the single retries (out of gas, fee, sequence) live in each signer, so
 nothing retries twice. Adena's signer sends `[msg]` with `networkInfo` and no
-gas (Adena simulates and sizes), then polls the hash; without a public key
+gas (Adena simulates and sizes; only a transaction of session messages alone
+carries its own gas and fee, §4.3), then polls the hash; without a public key
 from `GetAccount` or `auth/accounts` its simulation is skipped and
 `max_deposit` still caps storage.
 
@@ -1428,11 +1447,15 @@ from `GetAccount` or `auth/accounts` its simulation is skipped and
 `AddNetwork({ chainId, chainName: "Warren <label>", rpcUrl })` and again;
 `ALREADY_CONNECTED` is success. Then `GetNetwork`, and `SwitchNetwork` when it
 differs (`UNADDED_NETWORK` → `AddNetwork` → switch; `REDUNDANT_CHANGE_REQUEST`
-is success). If Adena's node URL differs from Warren's, the terminal says so.
-`UNSUPPORTED_TYPE` at connect means a session account is selected in Adena:
-the message asks for the main account. `changedAccount` ends play (back to
-ghost, with a line); `changedNetwork` prints a note (every `DoContract` names
-the network anyway).
+is success). Adena's own endpoint for the chain is not compared with
+Warren's: it differs for every Adena user on Onyx and mainnet, and every
+`DoContract` names Warren's endpoint, through which Adena approves (the
+terminal used to print a line about it; removed after reading Adena
+v1.24.0). `UNSUPPORTED_TYPE` at connect means a session account is selected
+in Adena: the message asks for the main account. `changedAccount` ends play
+(back to ghost, with a line); `changedNetwork` prints a note that approvals
+for Warren still go to Warren's network (every `DoContract` names it, and
+Adena approves there without changing its own selection).
 
 **Join and grant.** One `DoContract`: `[Join(name), (revoke of an older key,
 if the chain still has it), m_create_session]`, memo `warren: join and grant
