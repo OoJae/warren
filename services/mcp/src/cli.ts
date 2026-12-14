@@ -16,7 +16,7 @@ import { serveStdio } from "./mcp.ts";
 import { worldReader } from "./reads.ts";
 import { sessionSender } from "./sender.ts";
 import { MEMO, buildServer, type Agent } from "./server.ts";
-import { autoLocal, createState, operatorCommands, revokeCommand, throwawayMaster } from "./setup.ts";
+import { autoLocal, checkAutoTarget, createState, operatorCommands, revokeCommand, throwawayMaster } from "./setup.ts";
 import { dataDirFor, readState, sessionKeyOf } from "./state.ts";
 import { census, censusMarkdown } from "./table.ts";
 
@@ -118,6 +118,8 @@ async function main(argv: readonly string[]): Promise<number> {
       if (v.state === undefined) throw new Error("--state PATH is required");
       const net = network(v.network ?? "local", { rpc: v.rpc, chainId: v["chain-id"] });
       const auto = v.auto === true;
+      // Refuse a node --auto may not sign for before a state file is written.
+      if (auto) await checkAutoTarget(net.rpc);
       const masterKey = auto ? throwawayMaster() : null;
       const { state, key } = await createState({
         network: net, statePath: v.state, name: v.name ?? "", kind: v.kind ?? "llm", model: v.model ?? "", operator: v.operator ?? "",

@@ -143,6 +143,16 @@ export async function fundFromTest1(rpcUrl: string, to: string, ugnot: number): 
   await funder.transferFunds(to, new Map([["ugnot", ugnot]]), TransactionEndpoint.BROADCAST_TX_COMMIT, { gas_wanted: 5_000_000n, gas_fee: "5000ugnot" });
 }
 
+/**
+ * Refuses a node --auto may not sign for (not on this machine, or not a
+ * gnodev on chain "dev"), before setup writes a state file it would orphan.
+ */
+export async function checkAutoTarget(rpcUrl: string): Promise<void> {
+  if (!isLocalRpc(rpcUrl)) throw new Error(`--auto signs with gnodev's public test1 key and only runs against a local node, not ${rpcUrl}`);
+  const st = await createRpc(rpcUrl).status();
+  if (st.chainId !== "dev") throw new Error(`--auto only runs on a gnodev chain (chain id dev), not ${st.chainId}`);
+}
+
 /** A throwaway main key for --auto (made before the state file, which records its address). */
 export function throwawayMaster(): KeyPair {
   return newSessionKey();
