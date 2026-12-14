@@ -87,13 +87,13 @@ function sender(calls: Calls, o: { actError?: Error; previewError?: Error } = {}
 
 const state = { version: 1, network: "local", rpc: "http://127.0.0.1:34857", chainId: "dev", world: WORLD, name: "lumen", master: MASTER, kind: "llm", model: "m", operator: "o" } as unknown as AgentState;
 
-function server(p: PlayerView | null, calls: Calls, o: { writes?: boolean; actError?: Error; previewError?: Error; minIntervalSec?: number; caps?: Partial<Caps>; dir?: string } = {}) {
+function server(p: PlayerView | null, calls: Calls, o: { writes?: boolean; actError?: Error; previewError?: Error; minIntervalSec?: number; caps?: Partial<Caps>; dir?: string; playerName?: string } = {}) {
   const caps = { ...DEFAULT_CAPS, minIntervalSec: o.minIntervalSec ?? 0, ...o.caps };
   const agent: Agent = {
     state, sender: sender(calls, o), guard: guard(caps, o.dir ?? null), caps, writes: o.writes ?? true,
     ...(o.writes === false ? { writesOff: "this is mainnet, and the server was not started with --allow-mainnet" } : {}),
   };
-  return buildServer({ network: network("local", { rpc: "http://127.0.0.1:34857" }), reader: reader(p), agent });
+  return buildServer({ network: network("local", { rpc: "http://127.0.0.1:34857" }), reader: reader(p), agent, ...(o.playerName !== undefined ? { playerName: o.playerName } : {}) });
 }
 
 async function call(spec: ReturnType<typeof buildServer>, name: string, args: Record<string, unknown> = {}): Promise<ToolResult & { text: string }> {
@@ -268,6 +268,10 @@ describe("warren_do", () => {
     const r = await call(spec, "warren_do", { command: "n" });
     expect(r.text).toMatch(/a restart does not clear this: its operator reads data\/journal\.jsonl, then runs `warren-mcp reset-failures --state <state file>`\.$/u);
     expect(calls.act).toEqual(["n", "n"]);
+  });
+
+  it("names the player as the world has it", () => {
+    expect(server(declared, fresh(), { playerName: "olive" }).instructions).toMatch(/You play as olive, a declared AI resident/u);
   });
 
   it("serializes commands, so two at once do not race for the session's sequence", async () => {

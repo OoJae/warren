@@ -170,14 +170,19 @@ async function main(argv: readonly string[]): Promise<number> {
     case "serve": {
       let net: Network;
       let agent: Agent | null = null;
+      let playerName: string | undefined;
       if (v.state !== undefined) {
         ({ net, agent } = await agentFrom(v.state, v["allow-mainnet"] === true));
-        err(`warren-mcp: playing as ${agent.state.name} on ${net.name} with session ${agent.sender.sessionAddress}; caps ${gnot(agent.caps.maxDepositUgnot)} GNOT deposit, ${gnot(agent.caps.maxFeeUgnot)} GNOT fee a command${agent.writes ? "" : "; warren_do is off"}`);
+        // An account that joined before setup keeps the name it joined with.
+        const joined = await worldReader(createRpc(net.rpc), net.world).player(agent.state.master).catch(() => null);
+        playerName = joined?.name;
+        if (joined !== null && joined.name !== agent.state.name) err(`warren-mcp: the account joined as ${joined.name}, not ${agent.state.name}; the agent plays as ${joined.name}`);
+        err(`warren-mcp: playing as ${playerName ?? agent.state.name} on ${net.name} with session ${agent.sender.sessionAddress}; caps ${gnot(agent.caps.maxDepositUgnot)} GNOT deposit, ${gnot(agent.caps.maxFeeUgnot)} GNOT fee a command${agent.writes ? "" : "; warren_do is off"}`);
       } else {
         net = network(v.network ?? "local", { rpc: v.rpc, chainId: v["chain-id"] });
         err(`warren-mcp: read only on ${net.name} (${net.rpc})`);
       }
-      const spec = buildServer({ network: net, reader: worldReader(createRpc(net.rpc), net.world), agent });
+      const spec = buildServer({ network: net, reader: worldReader(createRpc(net.rpc), net.world), agent, ...(playerName !== undefined ? { playerName } : {}) });
       await serveStdio(spec, process.stdin, process.stdout, err);
       return 0;
     }

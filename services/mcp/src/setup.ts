@@ -114,7 +114,7 @@ export function operatorCommands(state: AgentState, keyName: string): { title: s
   const period = state.grant.spendPeriodSec === 0 ? "for its whole life" : `every ${String(state.grant.spendPeriodSec)} s`;
   return [
     {
-      title: `1. Join the world as ${state.name} (skip if this account has joined; it stored 0.2491 GNOT of deposit on a local gnodev)`,
+      title: `1. Join the world as ${state.name} (it stored 0.2491 GNOT of deposit on a local gnodev). Skip it if this account has joined: the world keeps the name it joined with, and step 3 then labels that player [AI] for good`,
       command: `gnokey maketx call -pkgpath ${w} -func Join -args ${shq(state.name)} -gas-fee 30000ugnot -gas-wanted 30000000 -max-deposit 500000ugnot ${net} ${key}`,
     },
     {

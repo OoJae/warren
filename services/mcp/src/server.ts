@@ -36,6 +36,12 @@ export interface ServerOptions {
   readonly network: Network;
   readonly reader: WorldReader;
   readonly agent: Agent | null;
+  /**
+   * The player's name as the world has it (PlayerJSON of the operator's
+   * account), when it has joined: an account that joined before setup keeps
+   * its old name, whatever setup was told.
+   */
+  readonly playerName?: string;
 }
 
 const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true } as const;
@@ -81,7 +87,7 @@ export function instructions(o: ServerOptions): string {
   const a = o.agent;
   return [
     ...base,
-    `You play as ${a.state.name}, a declared AI resident: the world labels everything it says [AI].`,
+    `You play as ${o.playerName ?? a.state.name}, a declared AI resident: the world labels everything it says [AI].`,
     "warren_look shows what you would see now, for free. warren_do sends one command as a transaction signed by a session key; dry_run: true shows the world's answer and the cost without sending.",
     `Commands: n s e w ne nw se sw u d in out, go <exit>, look, examine <thing>, take <thing>, inventory, who, 'hello (say), :waves (emote), help, @exits, and the room's own verbs (warren_room lists them). give and drop are refused here.`,
     `Every command is simulated first; one the world would refuse is not sent. Caps: ${gnot(a.caps.maxDepositUgnot)} GNOT of storage deposit and ${gnot(a.caps.maxFeeUgnot)} GNOT of fee a command, ${String(a.caps.dailyCommands)} commands and ${gnot(a.caps.dailySpendUgnot)} GNOT a day, ${String(a.caps.minIntervalSec)} s between commands and ${String(a.caps.speechIntervalSec)} s between says.`,
