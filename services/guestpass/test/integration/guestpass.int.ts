@@ -153,9 +153,15 @@ describe("a dispensed full pass", () => {
     expect(await rpc.account(key.address)).toBeNull();
     const s = await rpc.session(pass.master, key.address);
     const after = await rpc.account(pass.master);
-    expect((before?.ugnot ?? 0n) - (after?.ugnot ?? 0n)).toBe(s?.spendUsed);
+    // The allowance counts fees and deposits as paid. Storage a command frees
+    // (a room's log dropping old lines, on a chain that has been played on)
+    // refunds its deposit to the pool account and does not lower spend_used,
+    // so the account can lose a little less than the allowance used.
+    const drop = (before?.ugnot ?? 0n) - (after?.ugnot ?? 0n);
+    expect(drop).toBeLessThanOrEqual(s?.spendUsed ?? 0n);
+    expect((s?.spendUsed ?? 0n) - drop).toBeLessThan(100_000n);
     expect(s?.spendUsed).toBeLessThan(1_500_000n);
-    evidence["fullQuest"] = { commands: rows.length, spendUsed: s?.spendUsed, fees: sum(rows, "fee"), deposits: sum(rows, "deposit"), maxGas: maxGas(rows), rows };
+    evidence["fullQuest"] = { commands: rows.length, spendUsed: s?.spendUsed, accountDrop: drop, fees: sum(rows, "fee"), deposits: sum(rows, "deposit"), maxGas: maxGas(rows), rows };
 
     // Return it early: one transaction revokes the session and Leaves.
     const r = await post("/v1/return", { id: pass.id, token }, "client-a");
