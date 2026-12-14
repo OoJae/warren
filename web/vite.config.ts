@@ -88,6 +88,8 @@ export default defineConfig(({ mode, command }) => {
       alias: { crypto: fileURLToPath(new URL("../packages/session-signer/src/shims/crypto.ts", import.meta.url)) },
     },
     define: { global: "globalThis" },
+    // A second dev server of this app (the e2e suite runs two) needs a cache, and a Vite lock, of its own.
+    cacheDir: process.env["WARREN_VITE_CACHE_DIR"] ?? "node_modules/.vite",
     server: { port: Number(process.env["WARREN_APP_PORT"] ?? "5181"), strictPort: true, host: "127.0.0.1" },
     preview: { port: Number(process.env["WARREN_APP_PORT"] ?? "5181"), strictPort: true, host: "127.0.0.1", headers },
     build: { target: "es2022", sourcemap: true, assetsInlineLimit: 0 },
