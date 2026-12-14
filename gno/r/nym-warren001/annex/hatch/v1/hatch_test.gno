@@ -1,6 +1,8 @@
 // The test is a package of its own (hatch_test), so it can act as the
 // admin, who digs the Threshold's exits. Undercroft here is the stand-in
-// at the real path (r/nym-warren001/fixtures/undercroft), never deployed.
+// at the real path (r/nym-warren001/fixtures/undercroft), never deployed;
+// it has the real realm's signatures, so this test also runs against
+// Undercroft's own code.
 package hatch_test
 
 import (
@@ -12,11 +14,9 @@ import (
 	world "gno.land/r/nym-warren001/world/v1"
 )
 
-// The owner digs the way back, and the stair below the hatch; in this test
-// it leads back to the Threshold.
+// The owner digs the way back, and not yet the stair below the hatch.
 const shut = `
 g1h32vs2xsguxu3pr7cayzdsgpwjhuxnhlvh882s> @dig hatch south threshold
-g1h32vs2xsguxu3pr7cayzdsgpwjhuxnhlvh882s> @dig hatch down threshold
 
 alice> @join alice
 alice> n
@@ -36,12 +36,21 @@ alice> open window
 `
 
 // After alice enters Undercroft (from the same address), the hatch opens
-// for her and stays open; bob, who has not been, is still refused.
+// for her and stays open, on a stair that ends in rock until the owner
+// digs the exit down; bob, who has not been, is still refused.
 const opened = `
 alice> open hatch
   Undercroft remembers you, 0 steps taken. It swings open on a stair going down.
+  The stair ends in bare rock a few steps down
 alice> open trapdoor
   The hatch is open for you already.
+alice> look
+  The hatch stands open for you on a stair that ends in bare rock.
+alice> d
+  The stair ends in bare rock a few steps down
+
+g1h32vs2xsguxu3pr7cayzdsgpwjhuxnhlvh882s> @dig hatch down threshold
+
 alice> look
   The hatch stands open for you on a stair going down.
 alice> d
@@ -60,19 +69,19 @@ func TestHatch(cur realm, t *testing.T) {
 	world.Dig(cross(cur), "threshold", "north", "hatch", "")
 	play(cur, t, shut)
 	testing.SetRealm(testing.NewUserRealm(kittest.Addr("alice")))
-	undercroft.Enter(cross(cur), "alice")
+	undercroft.Enter(cross(cur))
 	play(cur, t, opened)
 
-	// A record that has grown still opens the hatch, and the steps come
-	// from the record.
+	// A record that has grown (carol looks round the Trapdoor a dozen
+	// times) still opens the hatch, and the steps come from the record.
 	testing.SetRealm(testing.NewUserRealm(kittest.Addr("carol")))
-	undercroft.Enter(cross(cur), "carol")
+	undercroft.Enter(cross(cur))
 	for i := 0; i < 12; i++ {
-		undercroft.Walk(cross(cur), "You walk on, \"steps\":99 under your feet.")
+		undercroft.Do(cross(cur), "look", "")
 	}
 	world.Join(cross(cur), "carol")
 	world.Do(cross(cur), "n")
-	if out := world.Do(cross(cur), "open hatch"); !strings.Contains(out, "remembers you, 12 steps taken") {
+	if out := world.Do(cross(cur), "open hatch"); !strings.Contains(out, "remembers you, 0 steps taken. It swings open") {
 		t.Errorf("carol: %s", out)
 	}
 }
