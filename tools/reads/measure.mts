@@ -6,6 +6,7 @@
 //
 // It deploys passport/v1, the Registry and three fixtures (the mimic room,
 // the readgas rig and the stargazers importer) with gnodev's test1 key,
+// recording each deploy's gas and storage deposit,
 // lists the mimic and digs both rooms in from the Portal Hall, then makes
 // three more players: heavy (24 ordinary items), mimicked (22 items, five
 // flags and resident fields written to look like the world's JSON) and
@@ -18,10 +19,11 @@
 // with test1 and the players' keys in <dir>. Run it again on the same chain
 // and it skips what is done, except the measurements.
 
+import { execFile } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
-  type CallResult, type ChainEnv, LAUNCH_KEY, addKey, addPackage, call, makeEnv, mustCall, propose, qeval, repoRoot, rpcCall, sendCoins,
+  type CallResult, type ChainEnv, LAUNCH_KEY, addKey, call, makeEnv, mustCall, propose, qeval, repoRoot, rpcCall, sendCoins,
 } from "../../web/e2e/support/chain.ts";
 
 const NS = "gno.land/r/nym-warren001";
@@ -66,10 +68,31 @@ const roomJSON = async (slug: string): Promise<{ listed: boolean; exits: { dir: 
 /** The value a call returned, from gnokey's output: ("yes" string). */
 const answer = (r: CallResult): string => /\("((?:[^"\\]|\\.)*)" string\)/u.exec(r.out)?.[1] ?? "";
 const stored = (r: CallResult): number => Number(/STORAGE DELTA:\s+(-?\d+)/u.exec(r.out)?.[1] ?? "0");
+const fee = (out: string): number => Number(/STORAGE FEE:\s+(-?\d+)ugnot/u.exec(out)?.[1] ?? "0");
+
+/** gnokey maketx addpkg, keeping its output (chain.ts's addPackage drops it). */
+function addpkg(pkg: string, dir: string): Promise<string> {
+  const args = [
+    "maketx", "addpkg", "-pkgpath", pkg, "-pkgdir", dir, "-gas-fee", "1000000ugnot", "-gas-wanted", "500000000",
+    "-max-deposit", "50000000ugnot", "-broadcast", "-chainid", env.chainId, "-remote", env.rpc.replace(/^https?:\/\//u, ""),
+    "-insecure-password-stdin", "-home", env.keysHome, LAUNCH_KEY,
+  ];
+  return new Promise((ok, fail) => {
+    const child = execFile(env.gnokey, args, { timeout: 120_000, maxBuffer: 16 << 20 }, (err, stdout, stderr) => {
+      const out = `${stdout}${stderr}`;
+      if (err || out.includes("--= Error =--")) fail(new Error(`addpkg ${pkg}: ${out.slice(0, 600)}`));
+      else ok(out);
+    });
+    child.stdin?.end("\n");
+  });
+}
 
 // --- the packages, the rooms' ways in --------------------------------------
+const deploys: { pkg: string; gas: number; stored: number; fee: number }[] = [];
 for (const [pkg, dir] of PACKAGES) {
-  if (!(await exists(pkg))) await addPackage(env, LAUNCH_KEY, join(repoRoot, dir), pkg);
+  if (await exists(pkg)) continue;
+  const out = await addpkg(pkg, join(repoRoot, dir));
+  deploys.push({ pkg, gas: Number(/GAS USED:\s+(\d+)/u.exec(out)?.[1] ?? "0"), stored: Number(/STORAGE DELTA:\s+(-?\d+)/u.exec(out)?.[1] ?? "0"), fee: fee(out) });
 }
 if ((await roomJSON("mimic"))?.listed !== true) await propose(env, "list", "mimic", "Measuring: list the mimic fixture.");
 const hall = await roomJSON("portalhall");
@@ -131,10 +154,10 @@ for (const p of players) {
 }
 
 // --- the Registry: sign, read, and the importer's gate --------------------------
-interface Extra { player: string; what: string; gas: number; stored: number; out: string }
+interface Extra { player: string; what: string; gas: number; stored: number; fee: number; out: string }
 const extra: Extra[] = [];
 const note = (player: string, what: string, r: CallResult): void => {
-  extra.push({ player, what, gas: r.gasUsed, stored: stored(r), out: r.ok ? answer(r) : (/Data: (.*)/u.exec(r.out)?.[1] ?? r.out.slice(0, 200)) });
+  extra.push({ player, what, gas: r.gasUsed, stored: stored(r), fee: fee(r.out), out: r.ok ? answer(r) : (/Data: (.*)/u.exec(r.out)?.[1] ?? r.out.slice(0, 200)) });
 };
 const sign = (p: Player, room: string): Promise<CallResult> => call(env, p.key, "Sign", [room], { pkg: REGISTRY, gas: GAS, maxDeposit: "3000000ugnot" });
 const short = (path: string): string => path.replace(`${NS}/`, "");
@@ -145,7 +168,7 @@ for (const p of players) {
   note(p.name, "stargazers.Enter", await call(env, p.key, "Enter", [], { pkg: STARGAZERS, gas: GAS, maxDeposit: "1000000ugnot" }));
   note(p.name, "stargazers.EnterSigned", await call(env, p.key, "EnterSigned", [], { pkg: STARGAZERS, gas: GAS, maxDeposit: "1000000ugnot" }));
 }
-const last = players[players.length - 1];
+const last = players.at(-1);
 if (last) {
   note(last.name, `registry.Sign(${short(OBSERVATORY)}) again`, await sign(last, OBSERVATORY));
   note(last.name, "registry.Erase", await mustCall(env, last.key, "Erase", [], { pkg: REGISTRY, gas: GAS }));
@@ -164,11 +187,13 @@ for (const p of players) {
 
 // --- the report ----------------------------------------------------------------
 const m = (g: number | undefined): string => (g === undefined ? "" : `${(g / 1e6).toFixed(2)}M`);
-let md = `| Player | Record (B) | ${QUESTIONS.join(" | ")} |\n|---|---:|${QUESTIONS.map(() => "---:").join("|")}|\n`;
+let md = "| Package | Deploy gas | Stored (B) | Deposit (ugnot) |\n|---|---:|---:|---:|\n";
+for (const d of deploys) md += `| ${d.pkg} | ${m(d.gas)} | ${String(d.stored)} | ${String(d.fee)} |\n`;
+md += `\n| Player | Record (B) | ${QUESTIONS.join(" | ")} |\n|---|---:|${QUESTIONS.map(() => "---:").join("|")}|\n`;
 for (const r of rows) md += `| ${r.player} | ${String(r.bytes)} | ${QUESTIONS.map((q) => `${m(r.gas[q])} (${r.answers[q] ?? ""})`).join(" | ")} |\n`;
-md += "\n| Player | Call | Gas | Stored (B) | Answer |\n|---|---|---:|---:|---|\n";
-for (const e of extra) md += `| ${e.player} | ${e.what} | ${m(e.gas)} | ${String(e.stored)} | ${e.out.replace(/\|/gu, "/")} |\n`;
+md += "\n| Player | Call | Gas | Stored (B) | Deposit (ugnot) | Answer |\n|---|---|---:|---:|---:|---|\n";
+for (const e of extra) md += `| ${e.player} | ${e.what} | ${m(e.gas)} | ${String(e.stored)} | ${String(e.fee)} | ${e.out.replace(/\|/gu, "/")} |\n`;
 md += "\n| Player | Query | ms | Answer |\n|---|---|---:|---|\n";
 for (const t of timings) md += `| ${t.player} | ${t.expr.replace(/g1[a-z0-9]{38}/u, "…")} | ${String(t.ms)} | ${t.out} |\n`;
 console.log(md);
-if (outFile) await writeFile(outFile, JSON.stringify({ rpc, rows, extra, timings }, null, 2));
+if (outFile) await writeFile(outFile, JSON.stringify({ rpc, deploys, rows, extra, timings }, null, 2));
