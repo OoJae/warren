@@ -10,7 +10,7 @@ import { parse } from "../src/command/grammar.ts";
 import { createQueue } from "../src/command/queue.ts";
 import type { Trial, TrialAnswer } from "../src/play/trial.ts";
 import { TRIAL_LABEL, trialState } from "../src/terminal/trial.ts";
-import { TRIAL_DEADLINE_MS, type TrialRunDeps, runTrial } from "../src/terminal/trialRun.ts";
+import { TRIAL_DEADLINE_MS, TRIAL_QUIET_MS, type TrialRunDeps, runTrial } from "../src/terminal/trialRun.ts";
 import type { Line, LineInit } from "../src/terminal/types.ts";
 import { room } from "./helpers.ts";
 
@@ -52,6 +52,7 @@ function harness(line = "talk to warden", today: readonly LineInit[] = [nudge()]
 beforeEach(() => {
   trialState.at = null;
   trialState.over = false;
+  trialState.quietUntil = 0;
   engine.pageTrial.mockReset();
 });
 afterEach(() => { vi.useRealTimers(); });
@@ -65,6 +66,11 @@ describe("a trial command in the terminal", () => {
     expect(h.lines.length).toBeGreaterThanOrEqual(2);
     for (const l of h.lines) expect(l.trial, l.text).toBe(true);
     expect(h.lines.map((l) => l.text)).toContain("The Warden looks up from a ledger thick with names.");
+    // the banner says what is and is not sent, and that the picture is the saved world
+    expect(h.lines[0]?.text).toBe(
+      "A trial: this room's own code answers a simulated guest. Nothing is signed, broadcast or saved, and no other player sees it. "
+      + "The scene and the side panel still show the saved world.",
+    );
     // the guest stands here now: a look here goes to the trial
     expect(trialState.at).toBe(commons.path);
   });
@@ -96,6 +102,47 @@ describe("a trial command in the terminal", () => {
     expect(h.lines).toEqual([nudge()]);
   });
 
+  it("after a failure, leaves a look or an examine to the ghost for a minute", async () => {
+    engine.pageTrial.mockResolvedValue(fakeTrial(no("down")));
+    const before = Date.now();
+    await runTrial(harness().d);
+    expect(trialState.quietUntil).toBeGreaterThanOrEqual(before + TRIAL_QUIET_MS);
+    // an answer, even a refusal, is not a failure
+    trialState.quietUntil = 0;
+    engine.pageTrial.mockResolvedValue(fakeTrial(no("blocked", { roomPath: commons.path })));
+    await runTrial(harness("look at telescope").d);
+    expect(trialState.quietUntil).toBe(0);
+  });
+
+  it("runs one trial command at a time on the page, even from two terminals", async () => {
+    // a terminal that unmounted and the one that replaced it: each has its own queue
+    let inFlight = 0;
+    let most = 0;
+    const gates: (() => void)[] = [];
+    const t: Trial = {
+      run: async () => {
+        inFlight++;
+        most = Math.max(most, inFlight);
+        await new Promise<void>((resolve) => { gates.push(resolve); });
+        inFlight--;
+        return OK;
+      },
+      reset: () => undefined, name: "guest-abc123", used: 1, roomPath: commons.path,
+    };
+    engine.pageTrial.mockResolvedValue(t);
+    const a = harness();
+    const b = harness("choose 2");
+    const both = Promise.all([runTrial(a.d), runTrial(b.d)]);
+    await vi.waitFor(() => { expect(gates).toHaveLength(1); });
+    gates[0]?.();
+    await vi.waitFor(() => { expect(gates).toHaveLength(2); });
+    gates[1]?.();
+    await both;
+    expect(most).toBe(1);
+    expect(a.lines.map((l) => l.text)).toContain(OK.lines[0]);
+    expect(b.lines.map((l) => l.text)).toContain(OK.lines[0]);
+  });
+
   it("gives today's answer when the trial takes too long", async () => {
     vi.useFakeTimers();
     engine.pageTrial.mockResolvedValue(fakeTrial(new Promise<TrialAnswer>(() => undefined)));
@@ -112,7 +159,7 @@ describe("a trial command in the terminal", () => {
     const h = harness();
     await runTrial(h.d);
     expect(h.lines.map((l) => l.text)).toEqual(["That was the trial: 20 commands, none of them saved.", nudge().text]);
-    expect(trialState).toEqual({ at: null, over: true });
+    expect(trialState).toMatchObject({ at: null, over: true });
   });
 
   it("reports a gated door in the room's words and where the guest stands", async () => {

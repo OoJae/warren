@@ -12,7 +12,7 @@ import type { WarrenTxError } from "@warren/session-signer/core";
 import { classifyOutput } from "../command/classify.ts";
 import type { Cmd } from "../command/grammar.ts";
 import { dropHeard } from "../command/heard.ts";
-import type { CommandQueue } from "../command/queue.ts";
+import { type CommandQueue, QueueFullError } from "../command/queue.ts";
 import { network } from "../config/networks.ts";
 import type { Trial, TrialAnswer } from "../play/trial.ts";
 import { engine } from "../session/start.ts";
@@ -23,6 +23,22 @@ import type { Line, LineInit, Token } from "./types.ts";
 
 /** How long a trial command may take, loading included, before the visitor gets today's answer instead. */
 export const TRIAL_DEADLINE_MS = 20_000;
+/** After the trial failed to answer, how long a look or an examine stays the ghost's own (trialState.quietUntil). */
+export const TRIAL_QUIET_MS = 60_000;
+
+/**
+ * One trial command at a time on this page. The trial is the page's
+ * (pageTrial), but a terminal's own queue goes with it when the terminal
+ * unmounts (on the map or the Workshop and back), so a command from the new
+ * terminal waits here for one still running from the old.
+ */
+let turn: Promise<unknown> = Promise.resolve();
+/** Run `job` after the page's earlier trial commands; the next may start once it ends or `deadline` comes, whichever is first. */
+function oneAtATime<T>(job: () => Promise<T>, deadline: Promise<unknown>): Promise<T> {
+  const p = turn.then(job);
+  turn = Promise.race([p, deadline]).catch(() => undefined);
+  return p;
+}
 
 const joinText = (tokens: readonly Token[]): string => tokens.map((t) => t.text).join("");
 const trialLine = (l: LineInit): LineInit => ({ ...l, trial: true });
@@ -49,7 +65,7 @@ export function trialReceipt(used: number, max: number): string {
 export function trialBanner(): LineInit {
   return trialLine({
     lane: "client", kind: "system",
-    text: "A trial: this room's own code answers a simulated guest. Nothing is signed, sent or saved, and nobody else sees it.",
+    text: "A trial: this room's own code answers a simulated guest. Nothing is signed, broadcast or saved, and no other player sees it. The scene and the side panel still show the saved world.",
   });
 }
 
@@ -79,11 +95,12 @@ export function refusedLines(e: WarrenTxError): LineInit[] {
   return out;
 }
 
-/** After the guest got something: none of it is kept. */
+/** After the guest got something: none of it is kept, and a player who joins starts with nothing. */
 export function keptLine(gained: readonly string[], solved: boolean): LineInit | null {
   if (gained.length === 0 && !solved) return null;
   const what = gained.length > 0 ? `the ${gained.map((g) => clean(g, 32)).join(" and the ")}` : "this solve";
-  return hint([{ text: `In a trial nothing is kept, ${what} included: type ` }, play, { text: " to keep it." }]);
+  const then = gained.length > 1 ? " to earn them for real." : gained.length > 0 ? " to earn it for real." : " to solve this room for real.";
+  return hint([{ text: `In a trial nothing is kept, ${what} included: type ` }, play, { text: then }]);
 }
 
 /** The trial is used up: said once, before today's answer (the nudge to join). */
@@ -134,6 +151,10 @@ export async function runTrial(d: TrialRunDeps): Promise<void> {
     d.update(d.echoId, { pending: false, receipt: "" });
     d.append(d.fresh(lines));
   };
+  const failed = (): void => {
+    trialState.quietUntil = Date.now() + TRIAL_QUIET_MS;
+    giveUp();
+  };
   let answer: TrialAnswer;
   let trial: Trial;
   try {
@@ -142,11 +163,12 @@ export async function runTrial(d: TrialRunDeps): Promise<void> {
       let waiting = true;
       let timer: ReturnType<typeof setTimeout> | undefined;
       const late = new Promise<null>((resolve) => { timer = setTimeout(() => { waiting = false; resolve(null); }, TRIAL_DEADLINE_MS); });
-      const job = (async (): Promise<[TrialAnswer, Trial]> => {
+      const job = oneAtATime(async (): Promise<[TrialAnswer, Trial]> => {
+        if (!waiting) throw new Error("the trial took too long");
         const e = await engine();
         const t = await e.pageTrial(network, { spawnPath: d.spawnPath, room: (p) => d.room(p) });
         return [await t.run(d.line, d.here.path, () => waiting), t];
-      })();
+      }, late);
       job.catch(() => undefined);
       try {
         const got = await Promise.race([job, late]);
@@ -156,21 +178,22 @@ export async function runTrial(d: TrialRunDeps): Promise<void> {
         clearTimeout(timer);
       }
     });
-  } catch {
+  } catch (e) {
     // the chunk, the account, the node, the queue or the deadline: the trial stays out of the way
-    giveUp();
+    if (e instanceof QueueFullError) giveUp();
+    else failed();
     return;
   }
   try {
     trialState.at = trial.used > 0 ? trial.roomPath : null;
-    await show(d, answer, giveUp);
+    await show(d, answer, giveUp, failed);
   } catch {
     // printing failed part way (a room read, say): the echo must not stay pending
     d.update(d.echoId, { pending: false });
   }
 }
 
-async function show(d: TrialRunDeps, answer: TrialAnswer, giveUp: (lines?: readonly LineInit[]) => void): Promise<void> {
+async function show(d: TrialRunDeps, answer: TrialAnswer, giveUp: (lines?: readonly LineInit[]) => void, failed: () => void): Promise<void> {
   const { here } = d;
   if (!answer.ok) {
     if (answer.why === "limit") {
@@ -180,7 +203,7 @@ async function show(d: TrialRunDeps, answer: TrialAnswer, giveUp: (lines?: reado
     } else if (answer.why === "reset") {
       giveUp([resetLine(), ...d.today]);
     } else if (answer.why === "down") {
-      giveUp();
+      failed();
     } else {
       d.update(d.echoId, { pending: false, trial: true, receipt: trialReceipt(answer.used, answer.max) });
       const lines: LineInit[] = answer.first ? [trialBanner()] : [];

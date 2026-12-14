@@ -377,6 +377,22 @@ describe("the terminal's side", () => {
     }
   });
 
+  it("leaves a look or an examine to the ghost for a minute after the trial failed to answer", () => {
+    const look = [{ lane: "world", kind: "title", text: "The Commons" }] as const;
+    try {
+      trialState.at = P("commons");
+      trialState.quietUntil = 60_000;
+      expect(wantsTrial(parse("look"), look, P("commons"), 59_999)).toBe(false);
+      expect(wantsTrial(parse("examine fountain"), look, P("commons"), 59_999)).toBe(false);
+      // what only the trial can answer still goes to it
+      expect(wantsTrial(parse("talk to warden"), [nudge()], P("commons"), 59_999)).toBe(true);
+      expect(wantsTrial(parse("look"), look, P("commons"), 60_000)).toBe(true);
+    } finally {
+      trialState.at = null;
+      trialState.quietUntil = 0;
+    }
+  });
+
   it("is on only with a well-formed address", () => {
     expect(trialAddressOf(TRIAL.address)).toBe(TRIAL.address);
     expect(trialAddressOf(undefined)).toBeNull();
@@ -424,6 +440,10 @@ describe("the terminal's side", () => {
       ["client", "This room's code failed, so nothing happened. It said:"], ["world", "boom"],
     ]);
     expect(keptLine([], false)).toBeNull();
+    // joining does not keep what the guest got: a new player earns it again
+    expect(keptLine(["silver feather"], true)?.text).toBe("In a trial nothing is kept, the silver feather included: type play to earn it for real.");
+    expect(keptLine(["silver feather", "brass lens"], false)?.text).toBe("In a trial nothing is kept, the silver feather and the brass lens included: type play to earn them for real.");
+    expect(keptLine([], true)?.text).toBe("In a trial nothing is kept, this solve included: type play to solve this room for real.");
     expect(limitLine(20).text).toBe("That was the trial: 20 commands, none of them saved.");
   });
 });
