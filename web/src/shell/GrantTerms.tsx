@@ -52,7 +52,8 @@ export function GrantTerms(props: { choice: GrantChoice; onChoice: (c: GrantChoi
             </label>
           ))}
         </fieldset>
-        <p className="muted small">A command costs about 0.01–0.025 GNOT in gas plus up to 0.03 GNOT of storage; a reward about 0.25 GNOT.</p>
+        {/* the Star Chart played on Onyx, 14 December 2026: commands 2 to 18 (README, "A tour with receipts") */}
+        <p className="muted small">On the Onyx testnet a command cost 0.009 to 0.022 GNOT in gas and locked up to 0.08 GNOT of storage; a quest step that hands you an item locked 0.20 to 0.24 GNOT.</p>
       </details>
       <p className="grant-tip">In Adena, select your <b>main account</b>, not a session account: only the main account can grant sessions.</p>
     </div>

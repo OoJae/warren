@@ -431,8 +431,9 @@ refills at `spend_reset + spend_period`.
 **Grant defaults:** `allow_paths: ["vm/exec:<worldPath>"]` (one entry, exact
 path), `spend_limit: "5000000ugnot"` (5 GNOT, gas and deposits together),
 `spend_period: 86400` (refills daily), `expires_at: chainNow + 7 days`.
-**Advanced** offers 1/5/20 GNOT a day and 1/7/30 days. A command costs ~0.01–0.025
-GNOT in gas plus 0–0.03 GNOT of deposit; a reward ~0.25 GNOT. **Renew** makes a
+**Advanced** offers 1/5/20 GNOT a day and 1/7/30 days. On Onyx (the tour in
+README.md) a command cost 0.009–0.022 GNOT in gas plus 0–0.08 GNOT of deposit,
+and a quest step that grants an item 0.20–0.24 GNOT of deposit. **Renew** makes a
 new key and sends `[m_revoke_session old…, m_create_session new]` in one
 approval, revoking every live session of this world's exact allow path the
 chain lists for the master (`auth/accounts/<master>/sessions` carries each
