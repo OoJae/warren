@@ -49,6 +49,15 @@ gnokey maketx send -to <your g1 address> -send 50000000ugnot -gas-fee 10000ugnot
 **Play on testnet without a wallet** works locally too: it shows a fresh
 address; send it a few GNOT from `test1` the same way and it joins.
 
+**The ghost trial** works locally too: `node:dev` funds the e2e suite's
+trial account (one that nothing signs for), so start the app
+with its address and public key from `e2e/support/trial.ts`:
+
+```sh
+VITE_WARREN_NETWORK=local VITE_WARREN_TRIAL_ADDRESS=g1xuzmdjjaa6g8rvxursdh766vkpd0rfz8ut885q \
+  VITE_WARREN_TRIAL_PUBKEY=A49EQqePsIKqT+PRqVcJzAnhkSbaEOl4XYD/+bB91J5a npm run dev -w @warren/web
+```
+
 ## Configure the network
 
 The build talks to one network, chosen at build time:
@@ -59,6 +68,8 @@ The build talks to one network, chosen at build time:
 | `VITE_RPC_URL` | Onyx: `https://rpc.onyx.testnets.gno.land:443`; local: `http://127.0.0.1:26657` | JSON-RPC endpoint (reads, simulation, broadcast) |
 | `VITE_GNOWEB_URL` | Onyx: `https://onyx.testnets.gno.land`; local: `http://127.0.0.1:8888` | links to room source and gnoweb pages |
 | `WARREN_APP_PORT` | `5181` | port of `vite dev` / `vite preview` |
+| `VITE_WARREN_TRIAL_ADDRESS` | unset (no trial) | the ghost trial's account on this build's network: a plain account holding at least 1.5 GNOT that never signs and never joins. Set, a ghost's command that would get the nudge to join is simulated as a guest of that account instead ([design-web §1.3](../docs/design-web.md)) |
+| `VITE_WARREN_TRIAL_PUBKEY` | unset | that account's public key (base64 of the 33 bytes, or `gpub1…` as `gnokey list` prints it), needed until the account has signed something and the chain holds its key |
 
 Dev builds also accept `?net=local` or `?net=onyx`. Production builds carry a
 Content-Security-Policy `<meta>` whose `connect-src` is the RPC origin (plus
@@ -169,7 +180,8 @@ npm run e2e -w @warren/web       # Playwright against a fresh gnodev (started an
 ```
 
 The e2e run starts gnodev on `WARREN_E2E_RPC_PORT` / `WARREN_E2E_WEB_PORT`
-(default 29757 / 9788) and the app on `WARREN_APP_PORT` (5181), launches and
+(default 29757 / 9788) and the app on `WARREN_APP_PORT` (5181), plus the
+same app with a ghost-trial account on `WARREN_TRIAL_APP_PORT` (5191), launches and
 seeds the world as `node:dev` does (about a minute), and runs headless
 Chromium:
 
@@ -202,6 +214,14 @@ Chromium:
   each registering.
 - `shots.spec.ts`, `play-shots.spec.ts`: screenshots at 1280 and 390 wide,
   only when `WARREN_SHOTS_DIR` is set.
+- `trial.spec.ts`: the ghost trial, on a second dev server on
+  `WARREN_TRIAL_APP_PORT` (default 5191) built with a trial account that the
+  seeded chain funds (`e2e/support/trial.ts`): the Warden's reply under the
+  label, a conversation and the floor carried from command to command, the
+  guest walking to the ghost, the library's ladder stopping it in the room's
+  words, the cap of 20, the nudge with the RPC blocked, simulations refused,
+  or the account short of funds or missing, and nothing simulated by the app
+  every other spec runs, which has no trial account.
 
 If a node already answers on the e2e port, the run reuses it and needs
 `WARREN_KEYS_DIR` pointing at its keys (from `npm run node:dev`). No test or

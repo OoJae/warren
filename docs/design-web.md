@@ -62,6 +62,50 @@ or typing. Ghost commands run in the client from `RoomJSON`:
 Type `play` to join.* An exit whose `slug` is `""` or whose room is unlisted
 reads *That way is closed.*
 
+**Ghost trial (a build with a trial account).** When the build sets
+`VITE_WARREN_TRIAL_ADDRESS` (`config/networks.ts`), a ghost's command that
+would get the nudge is tried instead (`play/trial.ts`, `terminal/trialRun.ts`,
+both loaded with the first such command). The trial account is a plain,
+funded account that never signs and never joins. Each command is one
+unsigned transaction sent to `.app/simulate`: `Join(guest-xxxxxx)`, then a
+`Do` for every earlier trial command, then this one, all with the trial
+account as caller, an empty signature, 600M gas wanted and a 1 ugnot fee. State
+carries from message to message, nothing is committed, and the last reply is
+what the room said. The node charges the replay's storage deposits against
+the account's balance in the simulation, so the client offers the trial only
+when the account holds at least 1.5 GNOT (Onyx, measured: 1.107 GNOT for
+Join and 20 commands, the whole Star Chart included). An account that has
+never signed has no public key on chain; the build then needs it too
+(`VITE_WARREN_TRIAL_PUBKEY`, base64 or gnokey's `gpub1…`).
+- Every trial line carries a label: the echo *trial · simulated · not saved ·
+  N of 20*, every other line *trial · not saved*, and the first answer opens
+  with *A trial: this room's own code answers a simulated guest. Nothing is
+  signed, sent or saved, and nobody else sees it.* An item or a solve adds
+  *In a trial nothing is kept…: type `play` to keep it.*
+- The ghost walks as a ghost. Before a command the guest walks to the ghost's
+  room inside the simulation (breadth first over `RoomJSON` exits); a door
+  that stops it is reported in the room's own words, with where the guest
+  stands (*It stands in The Lamplit Library, so this room's code did not
+  run.*).
+- What a trial shows comes from the simulation: the reply, and while the
+  guest stands in the ghost's room, `look` and `examine` go to the trial too,
+  so the things on the floor, the exits and what the room's code says of
+  itself are the simulated ones. The scene picture and the side panel stay
+  the saved world's.
+- `give`, `drop`, `tip` and `leave` (main key only) and speech are refused in
+  one sentence each, with nothing sent.
+- 20 commands; the guest's walking does not count, and a replay holds at
+  most 64 messages. Then *That was the trial: 20 commands, none of them
+  saved.* and the nudge, and after that only the nudge.
+- It fails closed: the chunk not loading, the account missing or short of
+  funds, the node down or refusing (rate limits included), a request past
+  10 s or a command past 20 s, Join refused, a deposit or gas failure, a
+  reply that cannot be read: the visitor gets today's answer (the nudge, or a
+  ghost's look). An earlier command that no longer replays (the live world
+  moved) starts the trial over, and says so.
+- With no address set the client is as before: nothing of the trial loads
+  and nothing is simulated.
+
 **Play with Adena (recommended).** `play` or the Play button opens the
 chooser. (1) `AddEstablish("Warren", [chainId])`, a pop-up unless already
 connected. (2) Not joined (`PlayerJSON(master) == null`): the Join dialog
