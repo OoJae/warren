@@ -1,0 +1,4 @@
+# Session keys, counters and the server's journal: never commit these.
+.mcp-state/
+*.state.json
+state.json
