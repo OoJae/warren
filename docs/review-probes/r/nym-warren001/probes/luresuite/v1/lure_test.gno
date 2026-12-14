@@ -30,7 +30,8 @@ func try(f func()) string {
 
 // TestLure: carol signs a call to relay.Greet, which calls lure.Hello,
 // which registers lure as a room in carol's name. A policy governs, as on
-// Onyx and mainnet, and the room is listed at once because it has no code.
+// Onyx (and as planned for mainnet), and the room is listed at once because
+// it has no code.
 // Anyone can then change its words through lure; carol can only hand the
 // room on, and only the policy can unlist it.
 //
