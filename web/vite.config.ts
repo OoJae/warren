@@ -76,8 +76,24 @@ function csp(env: Record<string, string>): Plugin {
   };
 }
 
+/**
+ * A production build names its network: without VITE_WARREN_NETWORK it would
+ * quietly be some other network's build at the address it is deployed to.
+ * VITE_WARREN_TWIN_URL, when set, must be an absolute http(s) address.
+ */
+function checkEnv(env: Record<string, string>, build: boolean): void {
+  if (build && (env["VITE_WARREN_NETWORK"] ?? "") === "") {
+    throw new Error("VITE_WARREN_NETWORK is required for a production build: mainnet, onyx or local (web/README.md, \"Configure the network\")");
+  }
+  const twin = env["VITE_WARREN_TWIN_URL"] ?? "";
+  if (twin !== "" && !/^https?:\/\/[^/@\s]+(?:\/\S*)?$/.test(twin)) {
+    throw new Error(`VITE_WARREN_TWIN_URL must be an absolute http(s) address, not ${twin}`);
+  }
+}
+
 export default defineConfig(({ mode, command }) => {
   const env = loadEnv(mode, process.cwd(), "VITE_");
+  checkEnv(env, command === "build");
   const { headers } = policies(env);
   return {
     plugins: [react(), csp(env), noscriptLink(env, command === "serve")],

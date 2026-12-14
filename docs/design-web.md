@@ -266,7 +266,10 @@ also accept `?net=local|onyx|mainnet`. Mainnet (pre-freeze): `gnoland-1`,
 `vite.config.ts` keeps the same three entries as origins: the CSP's
 `connect-src` is the build's RPC origin plus its indexer's (none for
 local), and the no-script link is the build's gnoweb world page; an
-unknown `VITE_WARREN_NETWORK` fails the build. `tools/launch.sh -n
+unknown `VITE_WARREN_NETWORK` fails the build, and so does a production
+build without one. A mainnet build may name a testnet twin
+(`VITE_WARREN_TWIN_URL`, the same client built for Onyx), linked where a
+visitor has no wallet or no GNOT (web/README.md). `tools/launch.sh -n
 mainnet` launches the world there (design-core §15).
 
 ### 3.4 Reads
