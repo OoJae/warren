@@ -178,7 +178,7 @@ func TestEveryState(t *testing.T) {
 		before := run(st, h)
 		for _, verb := range []string{"light", "count"} {
 			ctx := kit.Ctx{Name: "p", Verb: verb, Height: h, Scene: st, Exits: []string{"west", "north"}}
-			r := answer(ctx)
+			r, _ := answer(ctx)
 			n++
 			if why := kit.Validate(r, ctx); why != "" {
 				t.Fatalf("%v, %s: %s", st, verb, why)
@@ -212,7 +212,7 @@ func TestScene(t *testing.T) {
 // run is how many lanterns burn at height h in a hall whose scene state is
 // st: the run lit from l1, if the gears show h's watch.
 func run(st []string, h int64) int {
-	r := answer(kit.Ctx{Verb: "count", Height: h, Scene: st})
+	r, _ := answer(kit.Ctx{Verb: "count", Height: h, Scene: st})
 	k, _ := strconv.Atoi(r.Lines[0][:1])
 	return k
 }

@@ -77,12 +77,16 @@ func owner(cur realm) address {
 // under this realm's authority; everything it changes is in its reply.
 func handle(cur realm, ctx kit.Ctx) kit.Reply {
 	kit.Check(ctx, cur)
-	return answer(ctx)
+	if r, ok := answer(ctx); ok {
+		return r
+	}
+	return kit.Unknown(ctx)
 }
 
-// answer is the room's reply to ctx. It reads nothing but ctx and writes
-// nothing at all, so the tests can put it every scene state there is.
-func answer(ctx kit.Ctx) kit.Reply {
+// answer is the room's reply to ctx, and false for a verb it does not
+// know. It reads nothing but ctx and writes nothing at all, so the tests
+// can put it in every scene state there is.
+func answer(ctx kit.Ctx) (kit.Reply, bool) {
 	w := ctx.Height / Watch
 	// The gear states that stand for this watch, numbered modulo 4 in Gray
 	// code, so that the next watch turns or stops one gear.
@@ -146,11 +150,11 @@ func answer(ctx kit.Ctx) kit.Reply {
 	switch ctx.Verb {
 	case "light":
 		if mine {
-			return tidy(kit.Say("You have lit a lantern this watch already. One each."))
+			return tidy(kit.Say("You have lit a lantern this watch already. One each.")), true
 		}
 		if k == 7 {
 			// The hall is open: a late hand still counts as one who lit.
-			return kit.Say("All seven burn. You hold your flame to the seventh, and the gate knows you now.").Set("lit", watch)
+			return kit.Say("All seven burn. You hold your flame to the seventh, and the gate knows you now.").Set("lit", watch), true
 		}
 		k++
 		n := string(rune('0' + k))
@@ -171,7 +175,7 @@ func answer(ctx kit.Ctx) kit.Reply {
 			const opens = "The seventh flame catches, and the gate swings open for the seven who lit them."
 			r = r.Then(opens).Echo(opens).Show("gate", "open")
 		}
-		return tidy(r)
+		return tidy(r), true
 	case "go":
 		exit := ctx.Arg(0)
 		if !ctx.HasExit(exit) {
@@ -179,20 +183,20 @@ func answer(ctx kit.Ctx) kit.Reply {
 		}
 		switch {
 		case exit != gate:
-			return tidy(kit.Reply{}.Go(exit))
+			return tidy(kit.Reply{}.Go(exit)), true
 		case k < 7:
-			return tidy(kit.Say("The gate is shut. " + string(rune('0'+k)) + " of seven lanterns burn this watch; it opens when all seven do."))
+			return tidy(kit.Say("The gate is shut. " + string(rune('0'+k)) + " of seven lanterns burn this watch; it opens when all seven do.")), true
 		case !mine:
-			return kit.Say("The gate stands open, but only for those who lit a lantern this watch. Light one first: light.")
+			return kit.Say("The gate stands open, but only for those who lit a lantern this watch. Light one first: light."), true
 		}
-		return kit.Say("You walk through the open gate.").Echo(ctx.Name + ", who lit a lantern, walks through the gate.").Go(gate).Solve()
+		return kit.Say("You walk through the open gate.").Echo(ctx.Name + ", who lit a lantern, walks through the gate.").Go(gate).Solve(), true
 	case "count":
 		left := strconv.FormatInt((w+1)*Watch-ctx.Height, 10)
-		return tidy(kit.Say(string(rune('0'+k)) + " of seven lanterns burn this watch. The watch ends in " + left + " blocks."))
+		return tidy(kit.Say(string(rune('0'+k)) + " of seven lanterns burn this watch. The watch ends in " + left + " blocks.")), true
 	case "read", "examine":
 		if len(ctx.Args) == 0 || ctx.Mentions("plaque", "lantern", "lanterns", "gate", "gear", "gears") {
-			return tidy(kit.Say(plaque, watchNote))
+			return tidy(kit.Say(plaque, watchNote)), true
 		}
 	}
-	return kit.Unknown(ctx)
+	return kit.Reply{}, false
 }
