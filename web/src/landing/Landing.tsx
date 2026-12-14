@@ -19,6 +19,7 @@ import type { Room } from "../world/types.ts";
 import { Sprite } from "../brand/Sprite.tsx";
 import { usePageTitle } from "../marketing/title.ts";
 import { CHAMBERS, type Chamber, LEVER, YOURS_LIT_SPEC, YOURS_SPEC, lead, splitTitle } from "./chambers.ts";
+import { Tunnel } from "./Tunnel.tsx";
 import { type DigRoom, useDig } from "./useDig.ts";
 import "./landing.css";
 
@@ -152,11 +153,14 @@ export function Landing(): ReactNode {
   };
   const tinkerState = lever === null ? tinker.state : LEVER[lever].state;
 
+  // the empty chamber lights while its invitation is pointed at, and once the tunnel's lantern has walked into it
   const [lit, setLit] = useState(false);
+  const [arrived, setArrived] = useState(false);
+  const shine = lit || arrived;
   // one string for the scenes, so the rooms (and the renderer's work) change only when a scene does
   const roomsKey = JSON.stringify([
     ...chambers.map((c, i): DigRoom => ({ spec: c.spec, state: i === LEVER.room ? tinkerState : c.state })),
-    { spec: lit ? YOURS_LIT_SPEC : YOURS_SPEC, state: "", unlit: !lit },
+    { spec: shine ? YOURS_LIT_SPEC : YOURS_SPEC, state: "", unlit: !shine },
   ]);
   const rooms = useRooms(roomsKey);
 
@@ -189,6 +193,7 @@ export function Landing(): ReactNode {
   const hero = chambers[0];
   return (
     <div ref={root} className={`ld${gl ? " is-gl" : ""}${reduce ? " is-still" : ""}${diving ? " is-diving" : ""}`}>
+      <Tunnel root={root} moving={!reduce} onArrive={setArrived} />
       <canvas ref={canvas} className="ld-canvas" aria-hidden="true" />
 
       <section className="ld-hero" ref={heroRef} aria-labelledby="ld-h1">

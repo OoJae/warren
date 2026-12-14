@@ -16,6 +16,40 @@
   image-rendering: pixelated;
 }
 
+/* the tunnel (Tunnel.tsx): under the canvas, so a room hides the lantern while it is in the room */
+.ld-tunnel {
+  position: absolute;
+  left: 0;
+  z-index: 0;
+  display: block;
+  pointer-events: none;
+}
+
+.ld-tn-stub {
+  stroke-dasharray: var(--len);
+  stroke-dashoffset: var(--len);
+}
+
+.ld-tn-stub[data-lit] {
+  stroke-dashoffset: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ld-tn-stub {
+    transition: stroke-dashoffset 240ms steps(4);
+  }
+}
+
+.ld-tunnel[data-arrived] .ld-tn-lamp {
+  visibility: hidden;
+}
+
+@media (max-width: 860px) {
+  .ld-tunnel {
+    display: none;
+  }
+}
+
 .ld > section {
   position: relative;
   z-index: 1;

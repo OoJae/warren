@@ -67,6 +67,45 @@ test("the lever is a preview the page says is one", async ({ page }) => {
   await expect(page.locator(".prompt-label")).toHaveCount(0);
 });
 
+test("a lantern goes down the tunnel with the page, and walks into the empty chamber to light it", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  const tunnel = page.locator(".ld-tunnel");
+  await expect(tunnel).toHaveCount(1);
+  // a side passage into each chamber but the last
+  await expect(page.locator(".ld-tn-stub")).toHaveCount(4);
+  const lamp = page.locator(".ld-tn-lamp");
+  const where = (): Promise<string | null> => lamp.getAttribute("transform");
+  await page.evaluate(() => { window.scrollTo(0, (document.querySelector(".ld-dig")?.getBoundingClientRect().top ?? 0) + window.scrollY + 200); });
+  await expect.poll(where).not.toBe("translate(-100 -100)");
+  const first = await where();
+  await page.evaluate(() => { window.scrollBy(0, 700); });
+  await expect.poll(where).not.toBe(first);
+  // it passes the passages it lights, and the trail behind it
+  await expect(page.locator(".ld-tn-stub[data-lit]")).not.toHaveCount(0);
+  await expect(tunnel).not.toHaveAttribute("data-arrived");
+  // past the last chamber's middle, it has walked in
+  await page.evaluate(() => {
+    const st = document.querySelectorAll(".ld-ch-stage")[4]?.getBoundingClientRect();
+    if (st) window.scrollTo(0, window.scrollY + st.top + st.height / 2 - window.innerHeight * 0.55 + 260);
+  });
+  await expect(tunnel).toHaveAttribute("data-arrived", "");
+  await expect(page.locator(".ld-tn-stub[data-lit]")).toHaveCount(4);
+  // and back up, it is out of the chamber again
+  await page.evaluate(() => { window.scrollTo(0, 0); });
+  await expect(tunnel).not.toHaveAttribute("data-arrived");
+});
+
+test("the tunnel keeps still under reduced motion, and leaves a phone's narrow page alone", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await expect(page.locator(".ld-tunnel")).toHaveCount(1);
+  await expect(page.locator(".ld-tn-lamp")).toHaveCount(0);
+  await page.setViewportSize({ width: 375, height: 800 });
+  await expect(page.locator(".ld-tunnel")).toHaveCount(0);
+});
+
 test("with reduced motion the rooms are still pictures", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
