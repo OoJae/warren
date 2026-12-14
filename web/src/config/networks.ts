@@ -85,18 +85,23 @@ export const LOCAL: Network = {
   trialPubKey: null,
 };
 
+/** VITE_WARREN_TRIAL_ADDRESS when it is a well-formed address, else null (the trial is off). */
+export function trialAddressOf(v: string | undefined): string | null {
+  return v !== undefined && /^g1[02-9ac-hj-np-z]{38}$/u.test(v) ? v : null;
+}
+
 function pick(): Network {
   const env = import.meta.env;
-  let key: NetworkKey = env.VITE_WARREN_NETWORK ?? (env.DEV ? "local" : "onyx");
+  const built: NetworkKey = env.VITE_WARREN_NETWORK ?? (env.DEV ? "local" : "onyx");
+  let key = built;
   if (env.DEV && typeof location !== "undefined") {
     const q = new URLSearchParams(location.search).get("net");
     if (q === "local" || q === "onyx" || q === "mainnet") key = q;
   }
   const base = key === "local" ? LOCAL : key === "mainnet" ? MAINNET : ONYX;
-  // A malformed address turns the trial off; the trial checks the key against it before its first command.
-  let trialAddress = /^g1[02-9ac-hj-np-z]{38}$/u.test(env.VITE_WARREN_TRIAL_ADDRESS ?? "") ? (env.VITE_WARREN_TRIAL_ADDRESS ?? null) : null;
-  // dev builds only: ?trial=off shows the client as it is with no trial account
-  if (env.DEV && typeof location !== "undefined" && new URLSearchParams(location.search).get("trial") === "off") trialAddress = null;
+  // The trial account belongs to the build's network (a dev page switched with ?net= has none). A malformed
+  // address turns the trial off; the trial checks the public key against it before its first command.
+  const trialAddress = key === built ? trialAddressOf(env.VITE_WARREN_TRIAL_ADDRESS) : null;
   return {
     ...base,
     rpcUrl: env.VITE_RPC_URL ?? base.rpcUrl,
