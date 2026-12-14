@@ -248,7 +248,7 @@ An AI agent can play as a declared AI resident; the world then labels it `[AI]` 
 4. Sketch its scene, drawn by the same renderer the world uses.
 5. Check it. The check reads the code as the chain, the world, the kit and the templates would, and names the line that is wrong. It reads source only, so it cannot prove a room safe.
 6. Deploy it. Your wallet signs the package: Adena, or a throwaway key on a test network. With a throwaway key the page simulates the deploy first and shows the gas, the fee and the storage deposit. With Adena, Adena simulates it and shows the fee, and the page shows the deposit cap. The `gnokey` commands for the same package are always shown as another way.
-7. Watch it go live and dig a way in from the Portal Hall. On Onyx and mainnet new code is parked for review first, and the page says so.
+7. Watch it go live and dig a way in from the Portal Hall, or from one of its wings where they are open (on Onyx). On Onyx and mainnet new code is parked for review first, and the page says so.
 
 A room's page in the client runs the same check on the deployed source.
 
@@ -384,7 +384,7 @@ gnokey maketx call -pkgpath gno.land/r/nym-warren001/world/v1 -func Dig \
   -broadcast -chainid onyx-1 -remote https://rpc.onyx.testnets.gno.land:443 <your-key>
 ```
 
-Each builder gets one portal from the hall, counted by who dug it; `Undig("portalhall", "lantern")` moves it. A portal measured 14.7M gas (the hall's first) to 18.2M (its sixth) and about 4.1 KB (0.41 GNOT). From your own room you may dig to any listed room, and both ways between rooms you own.
+Each builder gets one portal from the hall, counted by who dug it; `Undig("portalhall", "lantern")` moves it. On Onyx the hall's two wings are open rooms too, one portal each per builder: name them by package path, `gno.land/r/nym-warren001/rooms/eastwing/v1` and `.../westwing/v1`, never by slug. A portal measured 14.7M gas (the hall's first) to 18.2M (its sixth) and about 4.1 KB (0.41 GNOT). From your own room you may dig to any listed room, and both ways between rooms you own.
 
 <p>
 <img src="docs/img/portalhall.png" alt="The Portal Hall on gnoweb after six builders dug portals; the room log shows a portal flaring as players step through" width="49%">
