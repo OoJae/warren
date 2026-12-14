@@ -108,12 +108,16 @@ describe("connecting Adena (§3.6)", () => {
     expect(f.calls).toEqual(["AddEstablish", "GetNetwork", "GetAccount"]);
   });
 
-  it("says so when Adena reads a different node", async () => {
-    const f = fakeAdena({ on: "onyx-1", rpcUrl: "https://elsewhere.example:443" });
+  it("says nothing when Adena knows the chain at its own node, as every Adena does for Onyx and mainnet", async () => {
+    // Adena 1.24's built-in Onyx endpoint is not Warren's. Every DoContract names
+    // Warren's endpoint (networkInfo), and Adena approves through it, so there
+    // is nothing to tell the player (approve-transaction-main, v1.24.0).
+    const f = fakeAdena({ on: "gnoland-1", rpcUrl: "https://onyx.rpc.onbloc.xyz" });
     vi.stubGlobal("window", { adena: f.api });
     const w = new AdenaWallet(rpc(), { waitMs: 0 });
     await w.connect(ONYX);
-    expect(w.notice).toMatch(/elsewhere\.example/);
+    expect(f.calls).toContain("SwitchNetwork onyx-1");
+    expect(w.notice).toBeNull();
   });
 
   it("explains a declined connection or switch", async () => {

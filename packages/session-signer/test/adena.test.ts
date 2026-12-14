@@ -1,12 +1,12 @@
 // The Adena adapter against a mock of window.adena that answers as Adena
-// v1.23.0 does (it resolves, never throws; a dApp's DoContract broadcasts
-// with broadcast_tx_sync and returns the hash).
+// v1.23.0 to v1.24.0 do (it resolves, never throws; a dApp's DoContract
+// broadcasts with broadcast_tx_sync and returns the hash, in hex from 1.24).
 
 import { describe, expect, it, vi } from "vitest";
 
 import {
-  WarrenTxError, adenaSigner, callMessage, grantMessage, newSessionKey, toBase64,
-  type AdenaContractOptions, type AdenaDoContractParams, type AdenaLike, type AdenaResponse,
+  WarrenTxError, adenaSigner, callMessage, grantMessage, newSessionKey, revokeMessage, toBase64,
+  type AdenaContractOptions, type AdenaDoContractParams, type AdenaLike, type AdenaResponse, type Rpc,
 } from "../src/index.ts";
 import type { AdenaMessage } from "../src/types.ts";
 import { WORLD, fakeRpc, outcome, sim } from "./helpers.ts";
@@ -77,6 +77,36 @@ describe("adenaSigner", () => {
     }
   });
 
+  it("maps Adena 1.24's refusals at CheckTx (\"broadcast_tx_sync failed: <@type>\")", async () => {
+    // gno-provider.ts sendTransactionSync throws TM2Error("broadcast_tx_sync failed: " + @type, log);
+    // the approval window answers TRANSACTION_FAILED with data {hash (hex), error: String(that error), log}.
+    const rpc = fakeRpc({});
+    const hex = Buffer.from(HASH, "base64").toString("hex");
+    const at = (error: string, log = ""): AdenaResponse => ({ code: 4001, status: "failure", type: "TRANSACTION_FAILED", message: "", data: { hash: hex, error, log } });
+    const cases: [AdenaResponse, string][] = [
+      [at("Error: broadcast_tx_sync failed: /std.InsufficientFeeError", "insufficient fees; got: {Gas-Wanted: 2000000000, Gas-Fee 100000ugnot}, required (minimum): 2000000ugnot"), "insufficient-fee"],
+      [at("Error: broadcast_tx_sync failed: /std.InsufficientFundsError", "insufficient funds to pay for fees; 0ugnot < 2000ugnot"), "insufficient-funds"],
+      [at("Error: broadcast_tx_sync failed: /std.UnknownAddressError", "account g1x does not exist"), "insufficient-funds"],
+      [at("Error: broadcast_tx_sync failed: /std.UnauthorizedError", "signature verification failed; verify correct account, sequence, and chain-id"), "sequence"],
+      [at("Error: broadcast_tx_sync failed: /std.SessionNotFoundError"), "session-missing"],
+      [at("Error: broadcast_tx_sync failed: /std.SessionLimitError"), "too-many-sessions"],
+      [at("Error: broadcast_tx_sync failed"), "unknown"],
+      [at("Error: Request failed with status code 502"), "unknown"],
+    ];
+    for (const [resp, code] of cases) {
+      const e = await failure(adenaSigner(adena(resp), { rpc, chainId: "dev", rpcUrl: RPC_URL, address: k.address }).send(msgs, ""));
+      expect(e.code, String((resp.data as { error: string }).error)).toBe(code);
+    }
+  });
+
+  it("does not promise a retry it will not make when the fee Adena signed was too low", async () => {
+    const resp: AdenaResponse = { code: 4001, status: "failure", type: "TRANSACTION_FAILED", message: "", data: { hash: "", error: "Error: broadcast_tx_sync failed: /std.InsufficientFeeError", log: "insufficient fees" } };
+    const e = await failure(adenaSigner(adena(resp), { rpc: fakeRpc({}), chainId: "dev", rpcUrl: RPC_URL, address: k.address }).send(msgs, ""));
+    expect(e.code).toBe("insufficient-fee");
+    expect(e.message).not.toMatch(/retrying/iu);
+    expect(e.message).toMatch(/nothing happened/iu);
+  });
+
   it("treats a thrown DoContract as a lost connection", async () => {
     const e = await failure(adenaSigner(adena(new Error("Extension context invalidated.")), { rpc: fakeRpc({}), chainId: "dev", rpcUrl: RPC_URL, address: k.address }).send(msgs, ""));
     expect(e).toMatchObject({ code: "not-connected", action: "reconnect" });
@@ -116,6 +146,79 @@ describe("adenaSigner", () => {
     };
     await expect(m.send([unsorted], "")).rejects.toThrow(/sorted by name/u);
     expect(a.calls).toHaveLength(0);
+  });
+
+  describe("a transaction of session messages only", () => {
+    // Adena 1.23.0 to 1.24.0 neither simulates nor prices such a transaction:
+    // it signs the gasWanted and gasFee the page passes, or 2,000,000,000 gas
+    // for 100,000 ugnot when it passes none, twenty times under the chain's
+    // price (hooks/wallet/transaction-gas/session-admin-static-fee.ts,
+    // services/transaction/transaction.ts createDocument).
+    const sessionPub = newSessionKey().pub;
+    const revoke = revokeMessage(k.address, sessionPub);
+    const grant = grantMessage({ master: k.address, sessionPub: newSessionKey().pub, worldPath: WORLD, spendLimitUgnot: 5_000_000n, spendPeriodSec: 86_400, expiresAt: 1_800_000_000 });
+    const found = (): Promise<ReturnType<typeof outcome>> => Promise.resolve(outcome({ hash: HASH }));
+    const chain = (over: Partial<Rpc> = {}): Rpc => fakeRpc({
+      account: (a) => Promise.resolve({ address: a, accountNumber: "1", sequence: "4", ugnot: 50_000_000n, pubKeyB64: toBase64(k.pub) }),
+      gasPrice: () => Promise.resolve({ gas: 1000n, amount: 1n }),
+      txByHash: found,
+      ...over,
+    });
+    const params = (a: ReturnType<typeof adena>): AdenaDoContractParams | undefined => a.calls.at(0)?.[0];
+
+    it("passes gas and fee sized from the chain's simulation, at the chain's price", async () => {
+      const a = adena(ok);
+      const simulate = vi.fn(() => Promise.resolve(sim(935_164n)));
+      const m = adenaSigner(a, { rpc: chain({ simulate }), chainId: "dev", rpcUrl: RPC_URL, address: k.address, pubKeyB64: toBase64(k.pub), pollMs: 1 });
+      await m.send([revoke], "warren: revoke the play session");
+      expect(simulate).toHaveBeenCalledTimes(1);
+      // ceil(935,164 × 1.2) + 500,000 is under the 2,000,000 floor; at 1 ugnot per 1,000 gas that is 2,000 ugnot
+      expect(params(a)).toEqual({ messages: [revoke], memo: "warren: revoke the play session", networkInfo: { chainId: "dev", rpcUrl: RPC_URL }, gasWanted: 2_000_000, gasFee: 2_000 });
+      const big = adena(ok);
+      const dear = chain({ simulate: () => Promise.resolve(sim(9_000_000n)), gasPrice: () => Promise.resolve({ gas: 1000n, amount: 3n }) });
+      await adenaSigner(big, { rpc: dear, chainId: "dev", rpcUrl: RPC_URL, address: k.address, pubKeyB64: toBase64(k.pub), pollMs: 1 }).send([revoke, grant], "");
+      // ceil(9,000,000 × 1.2) + 500,000 = 11,300,000 gas, at 3 ugnot per 1,000
+      expect(params(big)).toMatchObject({ gasWanted: 11_300_000, gasFee: 33_900 });
+    });
+
+    it("falls back to 2,000,000 gas a message when the chain cannot simulate it first", async () => {
+      // no public key from Adena (an account that never signed), or a simulation that fails: Adena's own session screens fall back the same way
+      const blind = adena(ok);
+      await adenaSigner(blind, { rpc: chain(), chainId: "dev", rpcUrl: RPC_URL, address: k.address, pollMs: 1 }).send([revoke, grant], "");
+      expect(params(blind)).toMatchObject({ gasWanted: 4_000_000, gasFee: 4_000 });
+      const failing = adena(ok);
+      const refused = chain({ simulate: () => Promise.reject(new WarrenTxError({ code: "network", message: "Can't reach the chain." })) });
+      await adenaSigner(failing, { rpc: refused, chainId: "dev", rpcUrl: RPC_URL, address: k.address, pubKeyB64: toBase64(k.pub), pollMs: 1 }).send([grant], "");
+      expect(params(failing)).toMatchObject({ gasWanted: 2_000_000, gasFee: 2_000 });
+      // no price from the node: the chain's floor
+      const unpriced = adena(ok);
+      await adenaSigner(unpriced, { rpc: chain({ gasPrice: () => Promise.reject(new Error("down")) }), chainId: "dev", rpcUrl: RPC_URL, address: k.address, pollMs: 1 }).send([revoke], "");
+      expect(params(unpriced)).toMatchObject({ gasWanted: 2_000_000, gasFee: 2_000 });
+    });
+
+    it("never passes a zero fee (Adena would sign its 100,000 ugnot default instead)", async () => {
+      const a = adena(ok);
+      await adenaSigner(a, { rpc: chain({ gasPrice: () => Promise.resolve({ gas: 1000n, amount: 0n }) }), chainId: "dev", rpcUrl: RPC_URL, address: k.address, pollMs: 1 }).send([revoke], "");
+      expect(params(a)).toMatchObject({ gasWanted: 2_000_000, gasFee: 1 });
+    });
+
+    it("refuses to price one at a gas price far above the chain's floor", async () => {
+      const a = adena(ok);
+      const spike = chain({ gasPrice: () => Promise.resolve({ gas: 1000n, amount: 50n }) });
+      const e = await failure(adenaSigner(a, { rpc: spike, chainId: "dev", rpcUrl: RPC_URL, address: k.address, pollMs: 1 }).send([revoke], ""));
+      expect(e.code).toBe("price-spike");
+      expect(a.calls).toHaveLength(0);
+    });
+
+    it("leaves a transaction with a call to Adena's own simulation", async () => {
+      const a = adena(ok);
+      const simulate = vi.fn(() => Promise.resolve(sim(9_000_000n)));
+      await adenaSigner(a, { rpc: chain({ simulate }), chainId: "dev", rpcUrl: RPC_URL, address: k.address, pubKeyB64: toBase64(k.pub), pollMs: 1 })
+        .send([callMessage(k.address, WORLD, "Leave", []), revoke], "");
+      expect(simulate).not.toHaveBeenCalled();
+      expect(params(a)).not.toHaveProperty("gasWanted");
+      expect(params(a)).not.toHaveProperty("gasFee");
+    });
   });
 
   it("previews the cost from the public key, when Adena shared it", async () => {
