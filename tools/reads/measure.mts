@@ -143,7 +143,7 @@ for (const [pkg, dir] of PACKAGES) {
 }
 if ((await roomJSON("lookalike"))?.listed !== true) await propose(env, "list", "lookalike", "Measuring: list the lookalike fixture.");
 const hall = await roomJSON("portalhall");
-for (const [dir, to] of [["glass", "lookalike"], ["ledger", "registry"]] as const) {
+for (const [dir, to] of [["mirror", "lookalike"], ["ledger", "registry"]] as const) {
   if (hall?.exits.some((e) => e.dir === dir) !== true) await mustCall(env, LAUNCH_KEY, "Dig", ["portalhall", dir, to, "out"], { maxDeposit: "3000000ugnot" });
 }
 
@@ -179,13 +179,13 @@ const made: Record<string, (p: Player) => Promise<void>> = {
   heavy: async (p) => {
     await go(p, "s", "threshold");
     await go(p, "s", "portalhall");
-    await go(p, "glass", "lookalike");
+    await go(p, "mirror", "lookalike");
     for (let i = 0; i < 24; i++) await act(p, "buy", "A mirror sells you a trinket.");
   },
   mimicked: async (p) => {
     await go(p, "s", "threshold");
     await go(p, "s", "portalhall");
-    await go(p, "glass", "lookalike");
+    await go(p, "mirror", "lookalike");
     for (let i = 0; i < 22; i++) await act(p, `forge ${String(i)}`, "A mirror hands you something.");
     for (let i = 0; i < 5; i++) await act(p, `mark ${String(i)}`, "A mirror remembers you.");
     await act(p, "mimic", "The mirrors agree that you solved it.");
@@ -213,7 +213,7 @@ const made: Record<string, (p: Player) => Promise<void>> = {
     await go(p, "west", "portalhall");
     await go(p, "west", "hog");
     await go(p, "east", "portalhall");
-    await go(p, "glass", "lookalike");
+    await go(p, "mirror", "lookalike");
     for (let i = 0; i < 5; i++) await act(p, `mark ${String(i)}`, "A mirror remembers you.");
     await go(p, "out", "portalhall");
     await go(p, "ledger", "registry");
