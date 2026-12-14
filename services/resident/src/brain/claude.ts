@@ -137,12 +137,27 @@ export function claudeBrain(o: ClaudeBrainOptions): Brain {
       async check(signal?: AbortSignal): Promise<Failure | null> {
         const lookup = o.lookup;
         if (!lookup) return null;
+        let found: { readonly id: string };
         try {
-          await lookup(o.config.model, signal);
-          return null;
+          found = await lookup(o.config.model, signal);
         } catch (e) {
+          // Every failure of the API itself is an SDK error. Anything else (a base URL that is
+          // not a URL, say) means no request could be made at all: every call would fail the same way.
+          if (!(e instanceof Anthropic.AnthropicError)) {
+            return { kind: "fatal", reason: `the SDK could not make a request: ${e instanceof Error ? e.message.slice(0, 200) : String(e)}` };
+          }
           return errorFailure(e);
         }
+        // The Models API resolves an alias to the model's id, and answers name that id: under
+        // a declaration of the alias every answer would be dropped. Say so now, not at the first answer.
+        if (found.id !== o.config.model) {
+          return {
+            kind: "fatal",
+            reason: `the API serves ${o.config.model} as ${found.id}, and its answers would name ${found.id}, not the model declared on chain: ` +
+              `declare ${found.id} (commands --brain claude --model ${found.id}) and run with --model ${found.id}`,
+          };
+        }
+        return null;
       },
     } : {}),
     async decide(obs, signal) {

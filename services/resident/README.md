@@ -108,9 +108,13 @@ run (exit 14):
 - five bad requests in a row.
 
 Before its first decision, a model resident looks its model up once in the
-Models API (`GET /v1/models/{id}`, no tokens). Missing credentials, a bad
-key or an unknown model stop it there, before anyone arrives. If the lookup
-fails for another reason (an outage), it logs that and starts anyway.
+Models API (`GET /v1/models/{id}`, no tokens). These stop it there, before
+anyone arrives: missing credentials, a bad key, an unknown model, an SDK
+that cannot make a request at all (a base URL that is not a URL), and a
+model name the API resolves to another id (an alias such as
+`claude-haiku-4-5`, whose answers would name `claude-haiku-4-5-20251001`:
+declare and run the full id). If the lookup fails for another reason (an
+outage), it logs that and starts anyway.
 
 **Every command passes an allowlist** before anything is signed
 (`src/command.ts`): `say`, `emote`, `look`, `examine`, `help`, `go` through
@@ -459,7 +463,8 @@ The unit tests cover:
 - a model that fails: it is silent, logs one line, and is retried. A refusal
   is silent too. A 401 stops the run with nothing sent. With no credentials,
   the real SDK (pointed at a closed local port) refuses before any request,
-  and that stops the run before it starts;
+  and that stops the run before it starts; so do a base URL that is not a
+  URL and an alias the Models API resolves to another id;
 - pacing in the loop: pinned, a model's `look`, `examine`, `help` or wave is
   paid from the replies and the next question is answered; roaming, an
   errand of its own its pool cannot pay never holds up a reply;
