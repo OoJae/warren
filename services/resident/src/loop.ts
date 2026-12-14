@@ -394,9 +394,11 @@ export async function runResident(d: LoopDeps): Promise<RunResult> {
     badRequests = 0;
 
     const proposed = decision.command.trim();
+    const sources = echoSources(obs, room, d.name, d.ownPhrases ?? []);
     const settle = async (answered: readonly string[] = []): Promise<void> => {
       ob.consume(mem, obs, proposed, answered);
-      if (decision.note !== "") addNote(mem, obs.room.slug, decision.note);
+      // The travelogue is for people to read: a note that repeats a player's words is not kept.
+      if (decision.note !== "" && echoOf(decision.note, sources) === null) addNote(mem, obs.room.slug, decision.note);
       await d.store.saveMemory(mem);
       await d.store.travelogue(travelogueMarkdown(d.name, mem, here));
     };
@@ -422,7 +424,7 @@ export async function runResident(d: LoopDeps): Promise<RunResult> {
       await drop("quiet rule", verdict.command);
       continue;
     }
-    const echoed = echoOf(speaks ? verdict.text : verdict.args.join(" "), echoSources(obs, room, d.name, d.ownPhrases ?? []));
+    const echoed = echoOf(speaks ? verdict.text : verdict.args.join(" "), sources);
     if (echoed !== null) {
       await drop(`repeats a player's words ("${echoed.slice(0, 40)}")`, verdict.command);
       continue;

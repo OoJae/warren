@@ -1,23 +1,27 @@
 // The echo guard. A resident labelled [AI] must not become a loudspeaker
 // for whatever someone else typed: what players say (and what rooms narrate
 // about them) is its input, never its output. Before a command is signed,
-// its words are compared with the room's untrusted text; the command is
-// dropped if it repeats
+// its words are compared with the room's untrusted text.
+//
+// First, each word of the command is marked as the resident's own or not.
+// A word is its own if it is a name of a player present, or if it and the
+// word before or after it stand together in one of the resident's own
+// texts: the room's title and description, the exits, verbs and map (what
+// "the room actually says"), the scripted brain's fixed phrases and its own
+// earlier lines. Then the command is dropped if, among the words that are
+// not its own, it repeats
 //
 //   - a run of ECHO_RUN or more words in a row from someone else's line,
-//   - a long word (ECHO_LONG_WORD letters or more) only someone else used, or
+//   - a long word (ECHO_LONG_WORD letters or more) only someone else used,
+//     also when it is joined to other letters, or
 //   - ECHO_LETTERS or more letters and digits in a row from someone else's
 //     line, with spaces, punctuation and case ignored (so "free-gnot-here",
-//     "free gnot here" and "FreeGnotHere" are the same run),
+//     "free gnot here" and "FreeGnotHere" are the same run).
 //
-// unless those same words are also the resident's own: the room's title and
-// description, the exits, verbs and map (what "the room actually says"), the
-// names of the players present, and the scripted brain's fixed phrases.
 // Words are split at every character that is not a letter or a digit, after
-// the cleaning a spoken line gets and Unicode NFKC folding.
-//
-// So the most of a player's line the resident can repeat is two words in a
-// row, each under ten letters, and under twenty letters in a row in all.
+// the cleaning a spoken line gets and Unicode NFKC folding. So the most of a
+// player's line the resident can repeat in words not its own is two words in
+// a row, each under ten letters, and under twenty letters in a row in all.
 //
 // This holds whichever brain proposed the command. It errs on the side of
 // silence: a player who says the resident's answer first can make it hold
@@ -60,32 +64,57 @@ export interface EchoSources {
   readonly names: readonly string[];
 }
 
+/** Which words of `ws` are the resident's own: a name, or one of two words in a row that one of its own texts has. */
+export function ownWords(ws: readonly string[], src: EchoSources): boolean[] {
+  const ours = src.trusted.map(wordsOf);
+  const pairs = new Set(ours.flatMap((w) => grams(w, 2)));
+  const singles = new Set([...ours.filter((w) => w.length === 1).flat(), ...src.names.flatMap(wordsOf)]);
+  return ws.map((w, i) =>
+    singles.has(w) ||
+    (i > 0 && pairs.has(`${ws[i - 1] ?? ""} ${w}`)) ||
+    (i + 1 < ws.length && pairs.has(`${w} ${ws[i + 1] ?? ""}`)));
+}
+
 /** The repeated words if `text` echoes someone else's line, else null. */
 export function echoOf(text: string, src: EchoSources): string | null {
   const ws = wordsOf(text);
   if (ws.length === 0) return null;
+  const own = ownWords(ws, src);
   const theirs = src.untrusted.map(wordsOf);
   const ours = src.trusted.map(wordsOf);
+
   const theirGrams = new Set(theirs.flatMap((w) => grams(w, ECHO_RUN)));
-  const ourGrams = new Set(ours.flatMap((w) => grams(w, ECHO_RUN)));
-  for (const g of grams(ws, ECHO_RUN)) {
-    if (theirGrams.has(g) && !ourGrams.has(g)) return g;
+  for (let i = 0; i + ECHO_RUN <= ws.length; i++) {
+    if (own.slice(i, i + ECHO_RUN).some((x) => x)) continue;
+    const g = ws.slice(i, i + ECHO_RUN).join(" ");
+    if (theirGrams.has(g)) return g;
   }
-  const theirWords = new Set(theirs.flat());
-  const ourWords = new Set([...ours.flat(), ...src.names.flatMap(wordsOf)]);
-  for (const w of ws) {
-    if (w.length >= ECHO_LONG_WORD && theirWords.has(w) && !ourWords.has(w)) return w;
+
+  // Letters in a row, whatever separates them, across the words that are not
+  // its own: a long word of theirs inside them (also when joined to another
+  // word), or a long enough run of their letters.
+  const ourWords = new Set(ours.flat());
+  const theirLong = [...new Set(theirs.flat())].filter((w) => w.length >= ECHO_LONG_WORD && !ourWords.has(w));
+  const theirRuns = theirs.map((w) => w.join("")).filter((x) => x.length >= ECHO_LETTERS);
+  const ourRuns = ours.map((w) => w.join("")).filter((x) => x.length >= ECHO_LETTERS);
+  const runs: string[] = [];
+  let run = "";
+  for (const [i, w] of ws.entries()) {
+    if (own[i]) {
+      runs.push(run);
+      run = "";
+    } else {
+      run += w;
+    }
   }
-  // Letters in a row, whatever separates them: a run of the reply that is in
-  // someone else's line and inside none of the resident's own texts.
-  const mine = ws.join("");
-  if (mine.length < ECHO_LETTERS) return null;
-  const theirRuns = theirs.map((w) => w.join("")).filter((s) => s.length >= ECHO_LETTERS);
-  if (theirRuns.length === 0) return null;
-  const ourRuns = [...ours, ...src.names.map(wordsOf)].map((w) => w.join("")).filter((s) => s.length >= ECHO_LETTERS);
-  for (let i = 0; i + ECHO_LETTERS <= mine.length; i++) {
-    const run = mine.slice(i, i + ECHO_LETTERS);
-    if (theirRuns.some((t) => t.includes(run)) && !ourRuns.some((o) => o.includes(run))) return run;
+  runs.push(run);
+  for (const r of runs) {
+    const long = theirLong.find((w) => r.includes(w));
+    if (long !== undefined) return long;
+    for (let i = 0; i + ECHO_LETTERS <= r.length; i++) {
+      const piece = r.slice(i, i + ECHO_LETTERS);
+      if (theirRuns.some((t) => t.includes(piece)) && !ourRuns.some((o) => o.includes(piece))) return piece;
+    }
   }
   return null;
 }
