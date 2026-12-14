@@ -109,7 +109,7 @@ export function operatorCommands(state: AgentState, keyName: string): { title: s
   const period = state.grant.spendPeriodSec === 0 ? "for its whole life" : `every ${String(state.grant.spendPeriodSec)} s`;
   return [
     {
-      title: `1. Join the world as ${state.name} (skip if this account has joined; about 0.25 GNOT of deposit, refunded on Leave)`,
+      title: `1. Join the world as ${state.name} (skip if this account has joined; it stored 0.2491 GNOT of deposit on a local gnodev)`,
       command: `gnokey maketx call -pkgpath ${w} -func Join -args ${shq(state.name)} -gas-fee 30000ugnot -gas-wanted 30000000 -max-deposit 500000ugnot ${net} ${key}`,
     },
     {
