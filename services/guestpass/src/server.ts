@@ -83,7 +83,19 @@ export function clientAddress(req: IncomingMessage, trustHeader: string): string
   return req.socket.remoteAddress ?? "unknown";
 }
 
+/** How long one answer to GET /v1/status is reused: it costs about two RPC reads per account. */
+export const STATUS_REUSE_MS = 10_000;
+
 export function dispenser(pool: Pool, o: ServerOptions, log: Log): Server {
+  let status: { at: number; body: Promise<unknown> } | null = null;
+  const publicStatus = async (): Promise<unknown> => {
+    const r = await pool.report();
+    return {
+      chainId: r.chainId, world: r.world, kind: r.kind, start: r.start, capUgnot: r.capUgnot, ttlSec: r.ttlSec, floorUgnot: r.floorUgnot,
+      floatUgnot: r.floatUgnot, belowFloor: r.belowFloor, drawnUgnot: r.drawnUgnot, burn: r.burn, passes: r.passes,
+    };
+  };
+
   async function route(req: IncomingMessage, client: string): Promise<{ status: number; body: unknown; headers?: Record<string, string> }> {
     const path = (req.url ?? "/").split("?")[0] ?? "/";
     if (req.method === "POST" && path === "/v1/pass") {
@@ -100,14 +112,14 @@ export function dispenser(pool: Pool, o: ServerOptions, log: Log): Server {
       return { status: 200, body: { returned: true, burnUgnot: closed?.burn ?? "" } };
     }
     if (req.method === "GET" && path === "/v1/status") {
-      const r = await pool.report();
-      return {
-        status: 200,
-        body: {
-          chainId: r.chainId, world: r.world, kind: r.kind, start: r.start, capUgnot: r.capUgnot, ttlSec: r.ttlSec, floorUgnot: r.floorUgnot,
-          floatUgnot: r.floatUgnot, belowFloor: r.belowFloor, drawnUgnot: r.drawnUgnot, burn: r.burn, passes: r.passes,
-        },
-      };
+      // Many callers share one report, so the endpoint cannot be used to flood the RPC.
+      const now = Date.now();
+      if (status === null || now - status.at >= STATUS_REUSE_MS) {
+        const body = publicStatus();
+        status = { at: now, body };
+        body.catch(() => { if (status?.body === body) status = null; });
+      }
+      return { status: 200, body: await status.body };
     }
     if (req.method === "GET" && path === "/v1/pool") return { status: 200, body: pool.publicList() };
     throw new HttpError(404, "not-found", "No such route.");

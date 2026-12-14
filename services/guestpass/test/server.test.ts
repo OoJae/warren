@@ -12,6 +12,7 @@ import { FakeChain } from "./fake.ts";
 
 describe("the dispenser's HTTP API", () => {
   const logs: string[] = [];
+  let reads = 0;
   let base = "";
   let close: () => void = () => undefined;
 
@@ -19,6 +20,8 @@ describe("the dispenser's HTTP API", () => {
     const chain = new FakeChain();
     const sponsor = await sponsorFromWords(newMnemonic());
     chain.balances.set(sponsor.treasury.address, 20_000_000n);
+    const balance = chain.balance.bind(chain);
+    chain.balance = (a: string) => { reads++; return balance(a); };
     const store = fileStore(join(await mkdtemp(join(tmpdir(), "guestpass-http-")), "state.json"));
     const pool = await Pool.open(chain, sponsor, store, { ...defaultConfig("full"), size: 2, floorUgnot: 1_000_000n });
     const server = dispenser(pool, { allowOrigin: "https://warren.example", trustHeader: "x-client", salt: "s" }, (l) => { logs.push(l); });
@@ -68,5 +71,13 @@ describe("the dispenser's HTTP API", () => {
     expect(JSON.stringify(st)).not.toMatch(/client|salt/u);
     const list = (await (await fetch(`${base}/v1/pool`)).json()) as { accounts: string[] };
     expect(list.accounts).toHaveLength(2);
+  });
+
+  it("reuses one status report for ten seconds, so the public route cannot flood the RPC", async () => {
+    const first = await (await fetch(`${base}/v1/status`)).text();
+    const before = reads;
+    const again = await Promise.all(Array.from({ length: 20 }, async () => (await fetch(`${base}/v1/status`)).text()));
+    expect(reads).toBe(before);
+    for (const a of again) expect(a).toBe(first);
   });
 });
