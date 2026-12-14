@@ -140,10 +140,9 @@ b {
   image-rendering: pixelated;
 }
 
+/* the brand's pixel wordmark (src/brand), in the link's colour */
 .wordmark-text {
-  font-size: var(--t-title);
-  letter-spacing: 4px;
-  text-shadow: 2px 2px 0 var(--dwood);
+  display: block;
 }
 
 .wordmark:hover {
@@ -278,6 +277,13 @@ b {
   color: var(--parch);
   text-decoration: none;
   border-bottom: 2px solid transparent;
+}
+
+/* a link the bar has room for only on a wide screen */
+@media (max-width: 1279px) {
+  .nav-wide {
+    display: none;
+  }
 }
 
 .nav-a:hover,
@@ -1675,6 +1681,17 @@ b {
   background: rgb(20 16 26 / 0.82);
 }
 
+/* a dialog rises into place in two steps (docs/brand.md, "Motion") */
+.dialog[open] .dialog-frame {
+  animation: dialog-rise 160ms steps(2) both;
+}
+
+@keyframes dialog-rise {
+  from {
+    transform: translateY(8px);
+  }
+}
+
 .dialog-frame {
   background: var(--shadow);
   padding: 20px 22px 22px;
@@ -2470,9 +2487,14 @@ b {
     min-width: 24px; /* the lantern */
     gap: 8px; /* so the name stays beside Play on Onyx at 360 px */
   }
+  /* the name takes what room is left beside the lantern, from 60 to 90 px wide;
+     given less than 60 it wraps out of sight */
   .wordmark-text {
-    font-size: var(--t-body);
-    letter-spacing: 2px;
+    flex: 1 1 60px;
+    min-width: 0;
+    max-width: 90px;
+    width: auto;
+    height: auto;
   }
   .wordmark-icon {
     width: 24px;
