@@ -3,7 +3,10 @@ package belfry
 
 // The rubbing is dated with the week (ctx.Height / WeekBlocks) and given
 // once a week to each player, so it is an item the Almanac may take: next
-// week the bell gives another. One flag, the week of the player's last
+// week the bell gives another. A player holds one rubbing of the Belfry's
+// at a time: an older one comes back to the rim and is waxed over, so
+// hands never fill with rubbings, and no command names a stack of them
+// (the world's cost for a command grows with each item it names). One flag, the week of the player's last
 // rubbing, is all the room remembers, and the world keeps it; the room
 // keeps nothing of its own. Any builder's room can be a station of the
 // Almanac this way: what the Almanac trusts is the realm that minted the
@@ -65,8 +68,24 @@ func handle(cur realm, ctx kit.Ctx) kit.Reply {
 		if ctx.Flag("wk") == wk {
 			return r.Then("You have this week's rubbing already. The rim takes a new one when the week turns, in " + left + " blocks.")
 		}
+		var old kit.ItemRef
+		bound := false
+		for _, it := range ctx.Items {
+			if it.Issuer == ctx.Room && it.Kind == "rubbing" {
+				old, bound = it, true
+				break
+			}
+		}
+		switch {
+		case bound:
+			r = r.Take(old).Then("While it hums you press your " + old.Name + " to its rim, and the wax takes the bell again.")
+		case ctx.Has(ctx.Room, "rubbing"):
+			return r.Then("You still carry a rubbing from an earlier week. Hold it to the rim (ring bell with rubbing) and the wax takes this week's bell over it.")
+		default:
+			r = r.Then("While it hums you press paper to its rim and take a rubbing.")
+		}
 		name := "bell rubbing, week " + wk
-		return r.Then("While it hums you press paper to its rim and take a rubbing.", "You receive the "+name+".").
+		return r.Then("You receive the "+name+".").
 			Give("rubbing", name, "Taken from the Belfry's great bell in week "+wk+". The Almanac asks for these.").
 			Set("wk", wk)
 	case ctx.Verb == "examine" || ctx.Verb == "read":

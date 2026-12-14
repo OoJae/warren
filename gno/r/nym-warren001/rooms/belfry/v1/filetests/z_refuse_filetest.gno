@@ -1,16 +1,19 @@
 // PKGPATH: gno.land/r/nym-warren001/zplayer
 
 // What the Belfry refuses: a second rubbing in one week (the bell still
-// rings, but no rubbing comes), a ring of something it does not have, and
-// a ghost, whom the world refuses before the room is asked. The Storage
+// rings, but no rubbing comes), a ring of something it does not have, a
+// new week's rubbing while the player still carries last week's and does
+// not bring it, and a ghost, whom the world refuses before the room is
+// asked. The Storage
 // golden shows the bytes each realm gained: the world keeps the players,
 // their rubbings and their flags; the Belfry gains 0 bytes.
 package zplayer
 
 import (
+	"chain/runtime"
 	"testing"
 
-	_ "gno.land/r/nym-warren001/rooms/belfry/v1"
+	belfry "gno.land/r/nym-warren001/rooms/belfry/v1"
 	world "gno.land/r/nym-warren001/world/v1"
 )
 
@@ -54,6 +57,12 @@ func main(cur realm) {
 	do(cur, carol, "ring the doorbell")
 	do(cur, carol, "toll")
 	do(cur, carol, "i")
+
+	testing.SkipHeights(belfry.WeekBlocks - runtime.ChainHeight()%belfry.WeekBlocks)
+	do(cur, carol, "ring bell")
+	do(cur, carol, "ring bell with rubbing")
+	do(cur, carol, "ring bell with rubbing")
+	do(cur, carol, "i")
 }
 
 // Output:
@@ -83,8 +92,20 @@ func main(cur realm) {
 // You have this week's rubbing already. The rim takes a new one when the week turns, in 172177 blocks.
 // > i
 // You carry: bell rubbing, week 0 (rubbing, from The Belfry).
+// > ring bell
+// You haul on the rope. High above, the great bell booms, and the tower hums with it.
+// You still carry a rubbing from an earlier week. Hold it to the rim (ring bell with rubbing) and the wax takes this week's bell over it.
+// > ring bell with rubbing
+// You haul on the rope. High above, the great bell booms, and the tower hums with it.
+// While it hums you press your bell rubbing, week 0 to its rim, and the wax takes the bell again.
+// You receive the bell rubbing, week 1.
+// > ring bell with rubbing
+// You haul on the rope. High above, the great bell booms, and the tower hums with it.
+// You have this week's rubbing already. The rim takes a new one when the week turns, in 172300 blocks.
+// > i
+// You carry: bell rubbing, week 1 (rubbing, from The Belfry).
 
 // Storage:
 // gno.land/r/nym-warren001/rooms/belfry/v1: 0
-// gno.land/r/nym-warren001/world/v1: 10624
+// gno.land/r/nym-warren001/world/v1: 10968
 // gno.land/r/nym-warren001/zplayer: 0

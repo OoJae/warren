@@ -58,14 +58,24 @@ alice> dance
   "dance" is not a command here.
 `
 
-// The week turns: a new rubbing for each, and the old one is kept.
+// The week turns: last week's rubbing comes back to the rim, and the wax
+// takes the new week over it, so each player carries one rubbing.
 const week1 = `
 alice> ring bell
+  You still carry a rubbing from an earlier week. Hold it to the rim (ring bell with rubbing)
+alice> i
+  You carry: bell rubbing, week 0 (rubbing, from The Belfry).
+alice> ring bell with rubbing
+  While it hums you press your bell rubbing, week 0 to its rim, and the wax takes the bell again.
   You receive the bell rubbing, week 1.
-alice> ring bell
+alice> ring bell with rubbing
   You have this week's rubbing already.
 alice> i
-  You carry: bell rubbing, week 0 (rubbing, from The Belfry), bell rubbing, week 1 (rubbing, from The Belfry).
+  You carry: bell rubbing, week 1 (rubbing, from The Belfry).
+bob> drop rubbing
+bob> ring bell
+  While it hums you press paper to its rim and take a rubbing.
+  You receive the bell rubbing, week 1.
 `
 
 func play(cur realm, t *testing.T, script string) {

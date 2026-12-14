@@ -79,11 +79,10 @@ func handle(cur realm, ctx kit.Ctx) kit.Reply {
 		case streak != "":
 			r = r.Then("Your streak: " + streak + ". Miss a week and the Almanac forgives it, once.")
 		}
-		r = r.Then("(" + hint(wants) + ")")
 		if ctx.Has(ctx.Room, "leaf") {
-			r = r.Then("Bring your last leaf too (" + hint(wants) + " and leaf) and the Almanac binds it into the new one, so you carry one leaf, not a stack.")
+			return r.Then("(" + bring(ctx, wants) + ": the Almanac writes each new week into the leaf you carry)")
 		}
-		return r
+		return r.Then("(" + hint(wants) + ")")
 	case "present", "offer", "show", "bring", "deliver", "hand":
 		if done {
 			return kit.Say("Your name is on this week's page already. The page turns in " + left + " blocks.")
@@ -144,6 +143,23 @@ func present(ctx kit.Ctx, w int64, wants []want, where string) kit.Reply {
 		}
 	}
 
+	// The leaf: one per player, written anew each week. A player who
+	// carries one of this room's leaves brings it with the errand, and the
+	// Almanac takes it back as it gives the new one, so hands never fill
+	// with old leaves, and a command never names a stack of them (each
+	// item a command names costs it gas).
+	var old kit.ItemRef
+	bound := false
+	for _, it := range ctx.Items {
+		if it.Issuer == ctx.Room && it.Kind == "leaf" {
+			old, bound = it, true
+			break
+		}
+	}
+	if !bound && ctx.Has(ctx.Room, "leaf") {
+		return kit.Say("Bring your leaf too: " + bring(ctx, wants) + ". The Almanac writes each new week into the leaf you carry.")
+	}
+
 	// The streak: a week in a row adds one; so does a week after a single
 	// missed one, once per streak (grace keeps the week forgiven); anything
 	// else starts again.
@@ -172,13 +188,8 @@ func present(ctx kit.Ctx, w int64, wants []want, where string) kit.Reply {
 		r = r.Then("It looks long at " + kept + ", copies it into the margin and gives it back.")
 	}
 	r = r.Then(line)
-	// A leaf of this room's that the command named too is bound into the
-	// new one: one leaf to carry, not one a week.
-	for _, it := range ctx.Items {
-		if it.Issuer == ctx.Room && it.Kind == "leaf" {
-			r = r.Take(it).Then("It binds your " + it.Name + " into the new one.")
-			break
-		}
+	if bound {
+		r = r.Take(old).Then("It binds your " + old.Name + " into the new one.")
 	}
 	for _, it := range takes {
 		r = r.Take(it)
@@ -197,7 +208,7 @@ func present(ctx kit.Ctx, w int64, wants []want, where string) kit.Reply {
 // name it, or does not have it yet.
 func missing(ctx kit.Ctx, wk string, wants []want, where string, x want) kit.Reply {
 	if !x.keep && ctx.Has(x.issuer, x.kind) {
-		return kit.Say("Name what you bring: " + hint(wants) + ".")
+		return kit.Say("Name what you bring: " + bring(ctx, wants) + ".")
 	}
 	return kit.Say("The page for week "+wk+" asks for "+list(wants)+".", "Still missing: "+x.what+". "+where)
 }
@@ -234,6 +245,15 @@ func hint(wants []want) string {
 	return "present " + s
 }
 
+// bring is the command that brings this week's errand for this player:
+// hint, and the leaf if they carry one of this room's.
+func bring(ctx kit.Ctx, wants []want) string {
+	if ctx.Has(ctx.Room, "leaf") {
+		return hint(wants) + " and leaf"
+	}
+	return hint(wants)
+}
+
 // and joins two phrases with " and ".
 func and(a, b string) string {
 	if a == "" {
@@ -247,14 +267,16 @@ func suffix(s, end string) bool {
 	return len(s) >= len(end) && s[len(s)-len(end):] == end
 }
 
-// days says how long n blocks are at mainnet's 3.51 s a block, roughly.
+// days says how long n blocks are at mainnet's 3.51 s a block, rounded.
 func days(n int64) string {
-	h := n * 351 / 360000
+	h := (n*351 + 180000) / 360000
 	switch {
-	case h < 1:
+	case n*351 < 360000:
 		return "under an hour"
+	case h <= 1:
+		return "about an hour"
 	case h < 48:
 		return "about " + strconv.FormatInt(h, 10) + " hours"
 	}
-	return "about " + strconv.FormatInt(h/24, 10) + " days"
+	return "about " + strconv.FormatInt((h+12)/24, 10) + " days"
 }

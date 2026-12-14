@@ -37,10 +37,12 @@ func TestPages(t *testing.T) {
 		for _, l := range []string{
 			"The Almanac lies open at week " + wk + ". The page asks for " + list(wants) + ".",
 			where,
-			"Next week's page asks for " + list(next) + ". This one turns in 172300 blocks (about 6 days).",
+			"Next week's page asks for " + list(next) + ". This one turns in 172300 blocks (about 7 days).",
 			"The page for week " + wk + " asks for " + list(wants) + ".",
 			"(" + hint(wants) + ")",
-			"Bring your last leaf too (" + hint(wants) + " and leaf) and the Almanac binds it into the new one, so you carry one leaf, not a stack.",
+			"(" + hint(wants) + " and leaf: the Almanac writes each new week into the leaf you carry)",
+			"Bring your leaf too: " + hint(wants) + " and leaf. The Almanac writes each new week into the leaf you carry.",
+			"Name what you bring: " + hint(wants) + " and leaf.",
 			"The Almanac takes the brass lens and the bell rubbing, week " + wk + ", and writes your name on the page for week " + wk + ".",
 		} {
 			if len(l) > kit.MaxLineLen || kit.Clean(l, kit.MaxLineLen) != l {
@@ -70,7 +72,7 @@ func TestHelpers(t *testing.T) {
 	for _, c := range []struct {
 		n    int64
 		want string
-	}{{0, "under an hour"}, {1000, "under an hour"}, {1100, "about 1 hours"}, {49000, "about 47 hours"}, {50000, "about 2 days"}, {172300, "about 6 days"}} {
+	}{{0, "under an hour"}, {1025, "under an hour"}, {1026, "about an hour"}, {1500, "about an hour"}, {1600, "about 2 hours"}, {47000, "about 46 hours"}, {49000, "about 2 days"}, {172300, "about 7 days"}} {
 		if got := days(c.n); got != c.want {
 			t.Errorf("days(%d) = %q, want %q", c.n, got, c.want)
 		}

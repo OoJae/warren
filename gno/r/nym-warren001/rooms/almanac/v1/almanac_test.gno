@@ -111,15 +111,15 @@ carol> i
 `
 
 // Week 1 asks for a rubbing of that week. alice rings the bell once (the
-// second ring gives nothing) and binds last week's leaf into the new one.
+// second ring gives nothing) and, asked for it, brings last week's leaf,
+// which the Almanac binds into the new one.
 // carol's copied rubbing and copied leaf are refused; her own rubbing is
 // taken, and the copied leaf stays hers.
 const week1 = `
 alice> read almanac
   The Almanac lies open at week 1. The page asks for a rubbing of the great bell, taken that week.
   Your streak: 1. Miss a week and the Almanac forgives it, once.
-  (present rubbing)
-  Bring your last leaf too (present rubbing and leaf)
+  (present rubbing and leaf: the Almanac writes each new week into the leaf you carry)
 alice> present rubbing
   Still missing: a rubbing of the great bell, taken that week. The Belfry is up the stair from here
 alice> u
@@ -130,6 +130,10 @@ alice> ring bell
 alice> ring bell
   You have this week's rubbing already.
 alice> d
+alice> present rubbing
+  Bring your leaf too: present rubbing and leaf. The Almanac writes each new week into the leaf you carry.
+alice> i
+  bell rubbing, week 1 (rubbing, from The Belfry)
 alice> present rubbing and leaf
   The Almanac takes the bell rubbing, week 1, and writes your name on the page for week 1.
   Streak: 2 weeks.
@@ -181,7 +185,7 @@ const week3 = `
 alice> read almanac
   The page asks for a brass lens from the Tinker's Workshop and a rubbing of the great bell, taken that week.
   Your streak: 2. Miss a week and the Almanac forgives it, once.
-  (present lens and rubbing)
+  (present lens and rubbing and leaf: the Almanac writes each new week into the leaf you carry)
 alice> u
 alice> ring bell
   You receive the bell rubbing, week 3.
@@ -197,7 +201,7 @@ alice> e
 alice> n
 alice> w
 alice> present rubbing
-  Name what you bring: present lens and rubbing.
+  Name what you bring: present lens and rubbing and leaf.
 alice> present lens and rubbing and leaf
   The Almanac takes the brass lens and the bell rubbing, week 3, and writes your name on the page for week 3.
   Streak: 3. The Almanac forgives the week you missed; miss another and the streak starts again.
@@ -259,8 +263,9 @@ alice> read almanac
 alice> u
 alice> ring bell
 alice> d
-alice> present rubbing
+alice> present rubbing and leaf
   A new streak begins: 1.
+  It binds your leaf of week 5, streak 5 into the new one.
   A leaf comes loose in your hand: leaf of week 7, streak 1.
 bob> present rubbing
   That is the bell rubbing, week 2. The page wants one from this week, week 7.
@@ -271,7 +276,7 @@ const week8 = `
 alice> u
 alice> ring bell
 alice> d
-alice> present rubbing
+alice> present rubbing and leaf
   It looks long at your chart, copies it into the margin and gives it back.
   Streak: 2 weeks.
 alice> i
