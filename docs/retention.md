@@ -33,13 +33,14 @@ Every transaction on Onyx so far is the team's. The deploy key sent 47: the 15 l
 
    The file's rule is that every address the team holds or funds goes in before it first calls a Warren realm. The census checks the file's shape before it counts (`checkTeamFile`).
 2. **Declared AI.** Every address that made a successful `DeclareResident` call on a Warren world is left out from its first transaction on, because a declared AI is not a person. The file's `declaredAI` list can name more.
+3. **Guest pass pool accounts.** Every transaction a pool account of `services/guestpass` signs carries the memo `warren guest pass (team-funded)`. Every address that signed such a transaction, failed or not, is left out from its first transaction on, so the pool's accounts drop out even before anyone lists them in the file. No pool has run on Onyx or mainnet yet.
 
 `excluded` in the output lists each address left out, why, and how many of its transactions were dropped. Anyone can read the file and rerun the census to check that nothing else was dropped.
 
 ## What the census cannot see
 
 - **Many accounts, one person.** Addresses are not people. Nothing on chain ties accounts together, so the census counts addresses and says so.
-- **Team-funded wallets that nobody listed.** The exclusion is only as good as the file. The rule above, list before the first call, is the defence.
+- **Team-funded wallets that nobody listed.** The exclusion is only as good as the file. The rule above, list before the first call, is the defence. The guest pass memo covers the pool, and only the pool.
 - **AI that does not declare itself.** `DeclareResident` is voluntary and one-way. An agent that never declares counts as a person.
 - **Reading without a transaction.** Ghost visits, gnoweb pages and `vm/qeval` reads leave no transaction and are not counted. Neither are simulations (field notes §6).
 

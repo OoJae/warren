@@ -26,6 +26,8 @@ export interface CallTx {
   readonly height: number;
   readonly index: number;
   readonly success: boolean;
+  /** the transaction's memo, when the indexer gave it */
+  readonly memo?: string;
   /** the transaction's MsgCalls into the scope (other messages are not kept) */
   readonly calls: readonly Call[];
 }
@@ -61,8 +63,16 @@ function isWorld(path: string): boolean {
 }
 
 /**
+ * The memo every transaction a guest pass pool account signs carries
+ * (services/guestpass/src/codes.ts, GUEST_MEMO). The pool is team-funded, so
+ * its accounts are left out even if team-addresses.json has not caught up.
+ */
+export const GUEST_MEMO = "warren guest pass (team-funded)";
+
+/**
  * The addresses left out, with why: the team file's addresses and declared
- * AI, then every caller of a successful DeclareResident on a world.
+ * AI, then every caller of a successful DeclareResident on a world, then
+ * every signer of a transaction with the guest pass memo (failed or not).
  */
 export function exclusions(team: TeamFile, txs: readonly CallTx[]): Map<string, string> {
   const out = new Map<string, string>();
@@ -74,6 +84,12 @@ export function exclusions(team: TeamFile, txs: readonly CallTx[]): Map<string, 
       if (c.func === "DeclareResident" && isWorld(c.pkgPath) && !out.has(c.caller)) {
         out.set(c.caller, `declared AI on chain (DeclareResident at height ${String(tx.height)})`);
       }
+    }
+  }
+  for (const tx of txs) {
+    if (tx.memo?.trim() !== GUEST_MEMO) continue;
+    for (const c of tx.calls) {
+      if (!out.has(c.caller)) out.set(c.caller, `guest pass pool: memo "${GUEST_MEMO}" at height ${String(tx.height)}`);
     }
   }
   return out;

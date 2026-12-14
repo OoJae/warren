@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkTeamFile, count, exclusions, importers, namespaceImports, releases, type CallTx, type TeamFile } from "./count.mts";
+import { checkTeamFile, count, exclusions, GUEST_MEMO, importers, namespaceImports, releases, type CallTx, type TeamFile } from "./count.mts";
 
 const W = "gno.land/r/nym-warren001/world/v1";
 const S = "gno.land/r/nym-warren001/stewards/v1";
@@ -64,6 +64,23 @@ test("team, failed and declared AI calls are left out; months and the last 30 da
 test("a DeclareResident outside a world, or one that failed, excludes nobody", () => {
   const txs = [tx(10, ALICE, "gno.land/r/someone/room/v1", "DeclareResident"), tx(10, BOB, W, "DeclareResident", false)];
   assert.equal(exclusions(team, txs).size, 1);
+});
+
+test("a guest pass pool account is left out by its memo, in every transaction it signed; a look-alike memo is not", () => {
+  const POOL = "g1pppppppppppppppppppppppppppppppppppppp";
+  const txs: CallTx[] = [
+    { ...tx(10, POOL, W, "Join"), memo: GUEST_MEMO },
+    tx(20, POOL, W), // no memo on this one: the address is out all the same
+    { ...tx(20, ALICE, W), memo: "warren guest pass" },
+    { ...tx(30, BOB, W, "Do", false), memo: ` ${GUEST_MEMO} ` }, // failed, padded: still the pool's
+  ];
+  const ex = exclusions(team, txs);
+  assert.match(ex.get(POOL) ?? "", /guest pass pool: memo .* at height 10/);
+  assert.match(ex.get(BOB) ?? "", /guest pass pool/);
+  assert.equal(ex.has(ALICE), false);
+  const c = count(txs, times, ex, "2027-01-05T00:00:00Z");
+  assert.equal(c.counted.transactions, 1);
+  assert.equal(c.counted.uniqueAddresses, 1);
 });
 
 test("a transaction with two calls counts once", () => {

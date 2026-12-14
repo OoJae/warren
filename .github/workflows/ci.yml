@@ -195,13 +195,16 @@ jobs:
 
       # Tools outside the workspaces, on the root's tooling: the room lint
       # harness (every room in gno/ through the Workshop's lint), the typed
-      # reads' measuring script, and the sandbox (its proxy, faucet and lister).
-      - name: Tool tests (rooms lint, reads, sandbox)
+      # reads' measuring script, the census (who counts as a user), and the
+      # sandbox (its proxy, faucet and lister).
+      - name: Tool tests (rooms lint, reads, census, sandbox)
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
           npx vitest run --config tools/rooms-measure/vitest.config.mts
           npx vitest run --root tools/reads
           npx tsc -p tools/reads
+          node --test tools/census/*.test.mts
+          npx tsc -p tools/census
           cd tools/sandbox
           npm test
           npm run lint

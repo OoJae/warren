@@ -38,13 +38,14 @@ interface RawTx {
   index: number;
   success: boolean;
   block_height: number;
+  memo: string;
   messages: { typeUrl: string; value: { __typename?: string; caller?: string; pkg_path?: string; func?: string } | null }[];
 }
 
 const latest = await ix.latestHeight();
 const raw = await ix.transactions<RawTx>(
   { messages: { typeUrl: { eq: "exec" }, value: { MsgCall: { pkg_path: { like: escaped } } } } },
-  "hash index success block_height messages { typeUrl value { __typename ... on MsgCall { caller pkg_path func } } }",
+  "hash index success block_height memo messages { typeUrl value { __typename ... on MsgCall { caller pkg_path func } } }",
   from,
   latest,
 );
@@ -54,7 +55,7 @@ for (const t of raw) {
     .map((m) => m.value)
     .filter((v): v is NonNullable<typeof v> => v !== null && v.__typename === "MsgCall" && inScope(v.pkg_path ?? ""))
     .map((v) => ({ caller: v.caller ?? "", pkgPath: v.pkg_path ?? "", func: v.func ?? "" }));
-  if (calls.length > 0) txs.push({ hash: t.hash, height: t.block_height, index: t.index, success: t.success, calls });
+  if (calls.length > 0) txs.push({ hash: t.hash, height: t.block_height, index: t.index, success: t.success, memo: t.memo, calls });
 }
 
 // Packages: the namespace's deploys and enables, and deploys elsewhere whose
