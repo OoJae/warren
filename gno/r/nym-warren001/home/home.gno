@@ -1,6 +1,5 @@
-// Package home is Warren's front page: what this shared world of rooms is, the
-// room newcomers arrive in and the map around it as they are now, and where to
-// play it, read its code and check it.
+// Package home is Warren's front page: what the world is, where to play it,
+// and where to read and check its code.
 package home
 
 import (
@@ -64,11 +63,10 @@ const (
 	underHi uint64 = 1 << 31            // '_'
 )
 
-const intro = "Warren is a shared world in text and pixel art, made of rooms. " +
-	"A builder adds a room by deploying a realm, which registers itself with the world realm and can hand it a crossing function. " +
-	"The world stores that function and calls it when a player types a command in the room: " +
-	"the room's code runs as the room's own realm inside the player's transaction, " +
-	"and the world applies nothing from the reply until it has checked the reply against its own records.\n\n"
+const intro = "Warren is a shared world of rooms in text and pixel art, built so that strangers can add rooms to it. " +
+	"A builder adds a room by deploying a realm that registers with the world and can hand it a crossing function, " +
+	"which the world stores and calls, as the room's own realm, whenever a player types a command in that room. " +
+	"The world applies nothing from the room's reply until it has checked it against its own records.\n\n"
 
 // One line for each package, linked to its source. Each line says what the
 // code at that path is, which cannot change.
@@ -81,7 +79,7 @@ const contents = "## Packages\n\n" +
 	"- [r/nym-warren001/rooms/observatory/v1](" + realms + "/rooms/observatory/v1$source): the Observatory, where a player with a lens from the tinker's realm dials their own bearing and is given a star chart.\n" +
 	"- [r/nym-warren001/rooms/portalhall/v1](" + realms + "/rooms/portalhall/v1$source): the Portal Hall, the room from which builders dig a way into rooms of their own.\n" +
 	"- [p/nym-warren001/kit/v1](" + kit + "$source): the contract between the world and a room: `Spec`, `Ctx`, `Reply`, `Check` and `Validate`.\n" +
-	"- [p/nym-warren001/grammar/v1](" + packages + "/grammar/v1$source): the command parser, which the world and the rooms share.\n" +
+	"- [p/nym-warren001/grammar/v1](" + packages + "/grammar/v1$source): the command parser, which turns what a player types into a verb and its words.\n" +
 	"- [p/nym-warren001/scene/v1](" + packages + "/scene/v1$source): the scene a room describes itself with, and its drawing as pixel art.\n" +
 	"- [p/nym-warren001/templates/v1](" + packages + "/templates/v1$source): ready-made room behaviour: `Door`, `ItemGate`, `Container`, `Riddle`, `Dialogue` and `Lock`.\n" +
 	"- [p/nym-warren001/mapsvg/v1](" + packages + "/mapsvg/v1$source): the drawing of the map and of a player's journey.\n" +
@@ -157,18 +155,19 @@ func page(wj, room, scene, chart string) string {
 	}
 
 	// The two pictures, each only if the page has room for it. Both do not
-	// always fit: the launch's spawn, the Commons, is some 24 KB as a data:
-	// URI and the launch's map some 9 KB, and each grows, the room with the
-	// players in it and the map with the rooms. The map is drawn first, as
-	// it is on no other page but the world's own, and the room's picture is
-	// also on its ghost page, which a note links to when it is left out.
-	// Where both are drawn, the room comes first.
+	// always fit: on a local chain just launched, the spawn, the Commons,
+	// was 20,766 bytes as a data: URI and the map 9,289, with some 5,300
+	// bytes of text, and each grows, the room with the players in it and
+	// the map with the rooms. The map is drawn first, as no page but the
+	// world's own carries it, and the room's picture is also on its ghost
+	// page, which a note links to when it is left out. Where both are
+	// drawn, the room comes first.
 	seen := "[the world's page](" + w + ")"
 	if slug != "" {
 		seen = "[its ghost page](" + w + ":ghost/" + slug + ")"
 	}
-	noScene := "*The picture of the room newcomers arrive in is left out, to keep this page small. It is on " + seen + ".*\n\n"
-	const noMap = "*The map is left out, to keep this page small. It is on [the world's page](" + w + ").*\n\n"
+	noScene := "*To keep this page small, the room newcomers arrive in is drawn on " + seen + " rather than here.*\n\n"
+	const noMap = "*To keep this page small, the map is drawn on [the world's page](" + w + ") rather than here.*\n\n"
 	shown, drawn := noScene, noMap
 	fixed := len(top) + len(live) + len(rest)
 	if s := picture("The map around the room newcomers arrive in, as it is now", chart, maxPage-fixed-len(noScene)); s != "" {

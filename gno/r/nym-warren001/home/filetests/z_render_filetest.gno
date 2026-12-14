@@ -83,14 +83,14 @@ func main(cur realm) {
 // within 32000 bytes: true
 // # Warren
 //
-// Warren is a shared world in text and pixel art, made of rooms. A builder adds a room by deploying a realm, which registers itself with the world realm and can hand it a crossing function. The world stores that function and calls it when a player types a command in the room: the room's code runs as the room's own realm inside the player's transaction, and the world applies nothing from the reply until it has checked the reply against its own records.
+// Warren is a shared world of rooms in text and pixel art, built so that strangers can add rooms to it. A builder adds a room by deploying a realm that registers with the world and can hand it a crossing function, which the world stores and calls, as the room's own realm, whenever a player types a command in that room. The world applies nothing from the room's reply until it has checked it against its own records.
 //
 // ## Play
 //
 // - [Walk in as a ghost](/r/nym-warren001/world/v1:ghost/threshold): look around and walk from room to room, with no wallet.
 // - [The world's page](/r/nym-warren001/world/v1): how to join with one transaction, play and build a room.
 //
-// *The picture of the room newcomers arrive in is left out, to keep this page small. It is on [its ghost page](/r/nym-warren001/world/v1:ghost/threshold).*
+// *To keep this page small, the room newcomers arrive in is drawn on [its ghost page](/r/nym-warren001/world/v1:ghost/threshold) rather than here.*
 //
 // ![The map around the room newcomers arrive in, as it is now](data:image/svg+xml, 9344 bytes)
 //
@@ -108,7 +108,7 @@ func main(cur realm) {
 // - [r/nym-warren001/rooms/observatory/v1](/r/nym-warren001/rooms/observatory/v1$source): the Observatory, where a player with a lens from the tinker's realm dials their own bearing and is given a star chart.
 // - [r/nym-warren001/rooms/portalhall/v1](/r/nym-warren001/rooms/portalhall/v1$source): the Portal Hall, the room from which builders dig a way into rooms of their own.
 // - [p/nym-warren001/kit/v1](/p/nym-warren001/kit/v1$source): the contract between the world and a room: `Spec`, `Ctx`, `Reply`, `Check` and `Validate`.
-// - [p/nym-warren001/grammar/v1](/p/nym-warren001/grammar/v1$source): the command parser, which the world and the rooms share.
+// - [p/nym-warren001/grammar/v1](/p/nym-warren001/grammar/v1$source): the command parser, which turns what a player types into a verb and its words.
 // - [p/nym-warren001/scene/v1](/p/nym-warren001/scene/v1$source): the scene a room describes itself with, and its drawing as pixel art.
 // - [p/nym-warren001/templates/v1](/p/nym-warren001/templates/v1$source): ready-made room behaviour: `Door`, `ItemGate`, `Container`, `Riddle`, `Dialogue` and `Lock`.
 // - [p/nym-warren001/mapsvg/v1](/p/nym-warren001/mapsvg/v1$source): the drawing of the map and of a player's journey.

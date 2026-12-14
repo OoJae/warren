@@ -152,7 +152,7 @@ func mustLack(t *testing.T, what, page string, bad ...string) {
 // The page as the launched world would give it, from fixed reads.
 func TestPage(t *testing.T) {
 	p := page(wjLaunched, roomCommons, "<svg>room</svg>", "<svg>map</svg>")
-	if !strings.HasPrefix(p, "# Warren\n\nWarren is a shared world in text and pixel art, made of rooms. ") {
+	if !strings.HasPrefix(p, "# Warren\n\nWarren is a shared world of rooms in text and pixel art, built so that strangers can add rooms to it. ") {
 		t.Fatalf("page opens with:\n%s", p[:120])
 	}
 	mustHave(t, "launched page", p,
@@ -170,7 +170,7 @@ func TestPage(t *testing.T) {
 		"`gno.land/r/nym-warren001/world/v1.RoomJSON(\"commons\")`",
 		"`gno.land/r/nym-warren001/world/v1.PlayerJSON(\"name\")`",
 	)
-	mustLack(t, "launched page", p, "has moved", "left out", "every room is a realm")
+	mustLack(t, "launched page", p, "has moved", "rather than here", "every room is a realm")
 	// The room's picture comes before the map, and both before the list.
 	if i, j, k := strings.Index(p, "![The room"), strings.Index(p, "![The map"), strings.Index(p, "## Packages"); !(i < j && j < k) {
 		t.Errorf("order: room %d, map %d, packages %d", i, j, k)
@@ -211,8 +211,8 @@ func TestPageHostileReads(t *testing.T) {
 		mustHave(t, "page for "+room, p,
 			"belong to the world's admin key, until a policy realm accepts governance. ",
 			"`gno.land/r/nym-warren001/world/v1.RoomJSON(\"threshold\")`",
-			"*The picture of the room newcomers arrive in is left out, to keep this page small. It is on [the world's page](/r/nym-warren001/world/v1).*",
-			"*The map is left out",
+			"*To keep this page small, the room newcomers arrive in is drawn on [the world's page](/r/nym-warren001/world/v1) rather than here.*",
+			"*To keep this page small, the map is drawn on [the world's page](/r/nym-warren001/world/v1) rather than here.*",
 		)
 	}
 }
@@ -228,8 +228,9 @@ func TestPageBound(t *testing.T) {
 	}{
 		{"both small", small, small, true, true},
 		{"both huge", strings.Repeat("x", 40000), strings.Repeat("y", 40000), false, false},
-		// As at the launch: a room of some 24 KB and a map of 9 KB.
-		{"room gives way", strings.Repeat("x", 24000), strings.Repeat("y", 9000), false, true},
+		// As at the launch, measured on a local chain: the Commons was
+		// 20,766 bytes as a data: URI and the map 9,289.
+		{"room gives way", strings.Repeat("x", 20700), strings.Repeat("y", 9250), false, true},
 		{"room alone fits", strings.Repeat("x", 15000), strings.Repeat("y", 30000), true, false},
 		{"map alone fits", strings.Repeat("x", 30000), strings.Repeat("y", 10000), false, true},
 		// '#' and '%' triple when encoded: 9000 bytes of them become 27000.
@@ -248,7 +249,7 @@ func TestPageBound(t *testing.T) {
 		}
 		mustHave(t, c.name, p, "## Packages", "## For a reviewer", "## For agents")
 		if !c.showRoom {
-			mustHave(t, c.name, p, "is left out, to keep this page small. It is on [its ghost page](/r/nym-warren001/world/v1:ghost/commons).*")
+			mustHave(t, c.name, p, "*To keep this page small, the room newcomers arrive in is drawn on [its ghost page](/r/nym-warren001/world/v1:ghost/commons) rather than here.*")
 		}
 	}
 	// Sizes on either side of the edge: never over.
