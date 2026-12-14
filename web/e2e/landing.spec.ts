@@ -86,8 +86,8 @@ test("a lantern goes down the tunnel with the page, and walks into the empty cha
   await expect(tunnel).not.toHaveAttribute("data-arrived");
   // past the last chamber's middle, it has walked in
   await page.evaluate(() => {
-    const st = document.querySelectorAll(".ld-ch-stage")[4]?.getBoundingClientRect();
-    if (st) window.scrollTo(0, window.scrollY + st.top + st.height / 2 - window.innerHeight * 0.55 + 260);
+    const st = document.querySelectorAll(".ld-ch-stage")[4].getBoundingClientRect();
+    window.scrollTo(0, window.scrollY + st.top + st.height / 2 - window.innerHeight * 0.55 + 260);
   });
   await expect(tunnel).toHaveAttribute("data-arrived", "");
   await expect(page.locator(".ld-tn-stub[data-lit]")).toHaveCount(4);

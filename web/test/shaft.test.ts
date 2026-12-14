@@ -18,7 +18,7 @@ describe("the tunnel's shaft", () => {
     for (let i = 1; i < t.main.length; i++) {
       const [a, b] = [t.main[i - 1], t.main[i]];
       // every stretch is straight down or straight across
-      expect(a?.[0] === b?.[0] || a?.[1] === b?.[1]).toBe(true);
+      expect(a[0] === b[0] || a[1] === b[1]).toBe(true);
     }
     // crossings lie on the boundaries between chambers
     for (const m of BOUNDS) expect(t.main.filter((p) => p[1] === m)).toHaveLength(2);
@@ -52,7 +52,7 @@ describe("the tunnel's shaft", () => {
       const c = CHAMBERS[k];
       expect(st.s).toBeGreaterThan(0);
       expect(st.s).toBeLessThan(t.total);
-      expect(st.from).toEqual([c?.x, c?.cy]);
+      expect(st.from).toEqual([c.x, c.cy]);
     });
   });
 
