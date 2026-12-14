@@ -1,0 +1,5 @@
+# A sponsor's mnemonic, pool state and test output: never commit these.
+.guestpass/
+*.mnemonic
+*.state.json
+state.json

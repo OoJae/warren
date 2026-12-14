@@ -1,0 +1,40 @@
+{
+  "name": "@warren/guestpass",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Guest passes: a team-funded pool of Warren accounts that lend a capped, expiring, world-only session to a visitor with no wallet. A minting tool for private passes and a dispenser that hands out one pass per request.",
+  "license": "MIT",
+  "bin": {
+    "warren-guestpass": "./src/cli.ts"
+  },
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "guestpass": "node src/cli.ts",
+    "test": "vitest run",
+    "test:integration": "vitest run -c vitest.integration.config.ts",
+    "build": "tsc -p tsconfig.lib.json",
+    "lint": "eslint . && tsc -p ."
+  },
+  "dependencies": {
+    "@gnolang/gno-js-client": "4.0.0",
+    "@gnolang/tm2-js-client": "4.0.0",
+    "@noble/curves": "2.4.0",
+    "@warren/feed": "*",
+    "@warren/session-signer": "*"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.11",
+    "eslint": "^10.16.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  }
+}
