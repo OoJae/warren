@@ -45,7 +45,7 @@ case $cmd in
     git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$GNO_VERSION" "$GNO_REPO" "$src"
     head=$(git -C "$src" rev-parse HEAD)
     [ "$head" = "$GNO_COMMIT" ] || { echo "$GNO_VERSION is $head, expected $GNO_COMMIT" >&2; exit 1; }
-    echo "gno $GNO_VERSION ($head) in $src; it wants $(sed -n 's/^go //p' "$src/go.mod" | head -1)"
+    echo "gno $GNO_VERSION ($head) in $src; it wants $(sed -n '/^go /{s///p;q;}' "$src/go.mod")"
     ;;
   build)
     [ -f "$src/Makefile" ] || { echo "no checkout at $src: run fetch first" >&2; exit 1; }
