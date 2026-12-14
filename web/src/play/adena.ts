@@ -102,7 +102,7 @@ export class AdenaWallet implements WalletAdapter {
   /** Put Adena on `net` (switch, adding it first when Adena does not know it). */
   private async ensureNetwork(net: Network): Promise<void> {
     const api = this.need();
-    if (!api.GetNetwork || !api.SwitchNetwork) return; // older Adena: DoContract's networkInfo still switches
+    if (!api.GetNetwork || !api.SwitchNetwork) return; // older Adena: DoContract's networkInfo still names the chain each approval runs on
     const cur = readNetwork(asResponse(await api.GetNetwork()));
     if (cur?.chainId !== net.chainId) {
       let s = asResponse(await api.SwitchNetwork(net.chainId));

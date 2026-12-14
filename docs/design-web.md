@@ -395,7 +395,7 @@ export interface WalletAdapter {
 
 - **Adena** (`wallet/adena.ts`): typed facade over `window.adena` (§4.3); waits
   up to 2 s for injection; every `DoContract` passes `networkInfo: {chainId,
-  rpcUrl}` (Adena switches network before approval) and `{withNotification:
+  rpcUrl}` (Adena approves on that chain through that endpoint, §4.3) and `{withNotification:
   false, isVisibleResult: false}`. Responses resolve, even on failure, as
   `{code, status, type, message, data}`. Output: `data.deliverTx ??
   data.deliver_tx` → `ResponseBase.Data`/`Events`; if absent, `tx` by
@@ -786,8 +786,11 @@ Payload sent to `window.adena.DoContract`:
   gas for 100,000 ugnot without them, which the chain refuses. So
   `adenaSigner` adds `gasWanted` and `gasFee` (numbers, ugnot) to exactly
   those requests: gas from an unsigned simulation (× 1.2 + 500k, at least
-  2M), or 2,000,000 a message without a public key; the fee at the chain's
-  price. A request with a call or a deploy goes without them, and Adena
+  2M), or 2,000,000 a message without a public key or when the simulation
+  fails; the fee at the chain's price. A simulation that is the chain
+  refusing the transaction itself (a session that is not there, too many
+  sessions, no funds) is shown instead, and Adena is not asked. A request
+  with a call or a deploy goes without them, and Adena
   sizes it. A request's `networkInfo` makes Adena approve on that chain
   through that endpoint, so the page no longer prints a notice when Adena's
   own endpoint for the chain differs from Warren's (it does for every Adena
@@ -1274,7 +1277,9 @@ Threshold title). The fixture rooms cannot be used (§0). Default ports:
 with `keySigner`, broadcasts to gnodev and answers in Adena's shapes
 (`TRANSACTION_SUCCESS` with `{hash, height, deliverTx}`; `TRANSACTION_REJECTED`
 4000; `UNSUPPORTED_TYPE` 4005 for "old Adena"). It records every call so tests
-count approvals and assert payloads.
+count approvals and assert payloads. What it answers as built, after reading
+Adena v1.24.0's source (a hex hash with no height, the static fee for a
+transaction of session messages only), is in §8.1, *Adena mock as built*.
 
 ### 6.4 Specs
 
@@ -1506,18 +1511,35 @@ poll every 3 s; at 1 GNOT it opens Join). `instantPlay` is also on for the
 local network, funded by hand from `test1`. Dialogs name themselves with a
 per-instance id (several stay mounted).
 
-**Adena mock as built (§6.3).** `e2e/support/adena-mock.ts`:
-`page.exposeFunction("__adenaBridge")` plus an init script defining
-`window.adena` (`AddEstablish`, `GetAccount`, `GetNetwork`, `DoContract`,
-`SignTx` → unsupported, `SwitchNetwork`, `AddNetwork`, `On`). It starts on
-`gnoland-1` knowing only mainnet and Onyx, so every run exercises add and
-switch. `DoContract` validates like Adena's executor (`INVALID_FORMAT`,
-`UNSUPPORTED_TYPE`, `ACCOUNT_MISMATCH`), simulates with `keySigner`, signs
-with `signTx`, broadcasts with `broadcast_tx_sync` and answers
-`TRANSACTION_SUCCESS {hash}` (so the page's hash polling runs) or
-`TRANSACTION_FAILED {hash, error: "Error: <tm2 name>", log}`. Knobs: `mode`
-(`approve`, `reject`, `old`), `grantExpiresIn` (test only: sign grants that
-expire sooner than asked), `revokeOutOfBand(pub)`, `emit(event)`.
+**Adena mock as built (§6.3).** `e2e/support/adena-mock.ts`, copied from
+a reading of Adena v1.24.0's source (the extension itself has never run
+against the suite): `page.exposeFunction("__adenaBridge")` plus an init
+script defining `window.adena` (`AddEstablish`, `GetAccount`, `GetNetwork`,
+`DoContract`, `SignTx` → unsupported, `SwitchNetwork`, `AddNetwork`, `On`).
+It starts on `gnoland-1` knowing only mainnet and Onyx, each at Adena's own
+built-in endpoint, so every run exercises add and switch. `DoContract`
+validates like Adena's executor (`INVALID_FORMAT`, `UNSUPPORTED_TYPE`,
+`ACCOUNT_MISMATCH`; calls, package deploys and session messages are taken)
+and approves on the chain and endpoint `networkInfo` names. A transaction of
+session messages only is not simulated: it is signed with the `gasWanted`
+and `gasFee` the page passed, or with Adena's 2,000,000,000 gas for 100,000
+ugnot, which the chain refuses. Any other transaction is simulated with the
+wallet's own key, which sizes its gas and fee (a failed simulation answers
+`TRANSACTION_REJECTED`, as the real window can only be closed). Package files
+are signed in the order given. It broadcasts with `broadcast_tx_sync` and
+answers `TRANSACTION_SUCCESS {hash}`, the hash lower-case hex with no height
+(so the page's hash polling runs), or `TRANSACTION_FAILED {hash, error:
+"Error: broadcast_tx_sync failed: <@type>", log}`. Knobs: `mode`
+(`approve`, `reject`, `old`, and `no-pairs`, a test knob that refuses a call
+and a session message in one transaction so the two-approval fallback runs),
+`knows` (the networks Adena knows), `keyFromChain` (`GetAccount` reports the
+public key the chain holds, none for an account that never signed),
+`grantExpiresIn` (test only: sign grants that expire sooner than asked),
+`revokeOutOfBand(pub)`, `emit(event)`. Not copied: the approval window
+itself, injection at document idle, a newer request closing an older one
+with `UNEXPECTED_ERROR` (here they queue), `AddNetwork` needing a connected
+site, the 5 s health check, a session account selected in the wallet,
+Ledger and air-gap accounts.
 
 **Specs as built (§6.4).** `session.spec.ts`: ghost walk → connect → one
 approval for `[Join, m_create_session]` (asserting `max_deposit`,

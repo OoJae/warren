@@ -213,8 +213,10 @@ interface SessionSigner {
 - `adenaSigner(adena, { rpc, chainId, rpcUrl, address, pubKeyB64?, notify?, pollMs?, waitMs? })`:
   a `MasterSigner` over `window.adena.DoContract`; `simulate` needs the
   account's public key (`GetAccount().data.publicKey.value`). A transaction
-  of session messages only carries its own `gasWanted` and `gasFee`
-  (`sessionOnly(msgs)`, above).
+  of session messages only (`sessionOnly(msgs)`) carries its own `gasWanted`
+  and `gasFee`, with `SESSION_ONLY_GAS_PER_MESSAGE` (2,000,000) a message
+  when the chain cannot simulate it first; see [Adena: verified and
+  not](#adena-verified-and-not).
 - `simulateUnsigned(rpc, msgs, pubKeyB64, { gasWanted? })`: simulate for an
   account known only by its public key (a cost preview before the wallet
   approves anything).
@@ -360,7 +362,10 @@ the extension:
   and `gasFee` (numbers, ugnot) for those: gas from an unsigned simulation
   (× 1.2 + 500k, at least 2M) when the public key is known, else 2,000,000 a
   message; the fee at the chain's gas price, refused above 10× its floor.
-  Any other transaction goes without them. Read in full in v1.24.0; the same
+  When that simulation is the chain refusing the transaction itself (a
+  session that is not there, too many sessions, no funds), the refusal is
+  shown and Adena is not asked; any other simulation failure falls back to
+  2,000,000 a message. Any other transaction goes without them. Read in full in v1.24.0; the same
   files exist at v1.23.0 and v1.23.1 (checked by path, not read line by
   line).
 - Adena signs a package's files in the order given; the chain refuses them
