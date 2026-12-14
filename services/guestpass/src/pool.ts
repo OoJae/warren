@@ -75,6 +75,12 @@ export interface PoolConfig {
   readonly perClientSec: number;
   /** a client whose pass flagged a room or paid storage elsewhere gets none for this long */
   readonly banSec: number;
+  /**
+   * Revoke an account's sessions one /auth.m_revoke_session each, not with
+   * one /auth.m_revoke_all_sessions: for a chain whose build lacks the
+   * second (checked on gnodev v1.8.1 only).
+   */
+  readonly revokeEach: boolean;
 }
 
 export function defaultConfig(kind: PassKind = "staged"): PoolConfig {
@@ -92,6 +98,7 @@ export function defaultConfig(kind: PassKind = "staged"): PoolConfig {
     minLeftUgnot: 15_000n,
     perClientSec: 6 * 3600,
     banSec: 7 * 86_400,
+    revokeEach: false,
   };
 }
 
@@ -326,12 +333,22 @@ export class Pool {
     return out;
   }
 
+  /**
+   * Messages that revoke every session the account holds. Only the
+   * account's own key can add a session (a session key cannot), so the list
+   * read here cannot grow before the transaction lands.
+   */
+  private revokeEvery(address: string, sessions: readonly SessionInfo[]): PoolMsg[] {
+    if (sessions.length === 0) return [];
+    if (!this.cfg.revokeEach || sessions.some((x) => (x.pubKeyB64 ?? "") === "")) return [revokeAllMsg(address)];
+    return sessions.map((x) => revokeMessage(address, fromBase64(x.pubKeyB64 ?? "")));
+  }
+
   /** Join under a fresh name; one retry if the name is taken. Earlier sessions are revoked in the same transaction. */
   private async join(slot: Slot, extra: (name: string) => PoolMsg[], what: string): Promise<{ name: string; out: TxOutcome }> {
     const k = await this.key(slot.index);
     for (let attempt = 0; ; attempt++) {
-      const msgs: PoolMsg[] = [];
-      if ((await this.chain.sessions(slot.address)).length > 0) msgs.push(revokeAllMsg(slot.address));
+      const msgs = this.revokeEvery(slot.address, await this.chain.sessions(slot.address));
       if ((await this.chain.player(slot.address)) !== null) msgs.push(callMessage(slot.address, this.chain.world, "Leave", []));
       const name = guestName();
       msgs.push(callMessage(k.address, this.chain.world, "Join", [name]), ...extra(name));
@@ -411,8 +428,7 @@ export class Pool {
     } else {
       const p = await this.chain.player(slot.address);
       if (p === null || p.name !== slot.name || p.at !== STAGES.staged.start) throw new Error(`account ${String(slot.index)} is not staged as expected`);
-      const msgs: PoolMsg[] = [];
-      if ((await this.chain.sessions(slot.address)).length > 0) msgs.push(revokeAllMsg(slot.address));
+      const msgs = this.revokeEvery(slot.address, await this.chain.sessions(slot.address));
       msgs.push(grantMsg);
       out = await this.sendFor(slot, msgs, "lend");
       name = slot.name;
@@ -518,8 +534,7 @@ export class Pool {
       const sessions = await this.chain.sessions(slot.address);
       const spend = lease ? sessions.find((x) => x.address === lease.session)?.spendUsed : undefined;
       const player = await this.chain.player(slot.address);
-      const msgs: PoolMsg[] = [];
-      if (sessions.length > 0) msgs.push(revokeAllMsg(slot.address));
+      const msgs = this.revokeEvery(slot.address, sessions);
       if (player !== null) msgs.push(callMessage(slot.address, this.chain.world, "Leave", []));
       let height = (await this.chain.status()).height;
       let endTx = "";
@@ -626,7 +641,7 @@ export class Pool {
           await this.release(slot.index, "stray session or player");
           done.push(`account ${String(slot.index)}: cleaned`);
         } else if (slot.status === "ready" && sessions.length > 0) {
-          await this.sendFor(slot, [revokeAllMsg(slot.address)], "revoke");
+          await this.sendFor(slot, this.revokeEvery(slot.address, sessions), "revoke");
           done.push(`account ${String(slot.index)}: revoked stray sessions`);
         }
       } catch (e) {

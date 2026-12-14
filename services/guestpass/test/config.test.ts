@@ -21,6 +21,9 @@ describe("config", () => {
     expect(() => loadConfig({ GUESTPASS_ACCOUNTS: "65" })).toThrow(/ACCOUNTS/u);
     expect(() => loadConfig({ GUESTPASS_TTL: "20s" })).toThrow(/tests only/u);
     expect(loadConfig({ GUESTPASS_TTL: "20s", GUESTPASS_ALLOW_SHORT_TTL: "1" }).pool.ttlSec).toBe(20);
+    expect(() => loadConfig({ GUESTPASS_REVOKE: "some" })).toThrow(/REVOKE/u);
+    expect(loadConfig({ GUESTPASS_REVOKE: "each" }).pool.revokeEach).toBe(true);
+    expect(loadConfig({}).pool.revokeEach).toBe(false);
     expect(durationSec("90")).toBe(90);
     expect(() => durationSec("2 weeks")).toThrow();
   });

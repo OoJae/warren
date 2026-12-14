@@ -76,6 +76,21 @@ describe("Pool", () => {
     expect((await r.chain.sessions(acct.address)).map((s) => s.address)).toEqual([k.address]);
   });
 
+  it("with GUESTPASS_REVOKE=each, revokes every listed session one by one, in the lend and in the release", async () => {
+    const e = await rig({ revokeEach: true });
+    const acct = await e.sponsor.account(1);
+    e.chain.balances.set(acct.address, 2n * G);
+    const strays = [newSessionKey(), newSessionKey()];
+    for (const st of strays) await e.chain.send(acct, [grantMessage({ master: acct.address, sessionPub: st.pub, worldPath: e.chain.world, spendLimitUgnot: G, spendPeriodSec: 0, expiresAt: e.chain.time + 99 })], "out of band");
+    const k = newSessionKey();
+    const { pass } = await e.pool.issue({ pub: k.pub, client: "", source: "minted" });
+    expect(e.chain.sent.at(-1)?.types).toEqual(["/auth.m_revoke_session", "/auth.m_revoke_session", "/vm.m_call:Join", "/auth.m_create_session"]);
+    expect((await e.chain.sessions(acct.address)).map((s) => s.address)).toEqual([k.address]);
+    await e.pool.release(e.pool.slotOf(pass.master)?.index ?? 0, "test");
+    expect(e.chain.sent.at(-1)?.types).toEqual(["/auth.m_revoke_session", "/vm.m_call:Leave"]);
+    expect(await e.chain.sessions(acct.address)).toEqual([]);
+  });
+
   it("never grants one key twice, even after the pass ended", async () => {
     const k = newSessionKey();
     const { pass } = await r.pool.issue({ pub: k.pub, client: "", source: "minted" });

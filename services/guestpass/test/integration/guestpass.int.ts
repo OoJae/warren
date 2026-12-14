@@ -27,7 +27,7 @@ import { dispenser } from "../../src/server.ts";
 import { watch } from "../../src/watch.ts";
 import { revokeAllMsg, sendMsg } from "../../src/tx.ts";
 import {
-  CHAIN_ID, FULL, RPC, STAGED_REST, WORLD, callWith, chainPast, guestSigner, handSigned, isLocalRpc, memoOf, play, refusal, rpc,
+  CHAIN_ID, FULL, RPC, STAGED_REST, WORLD, callWith, chainPast, fund, guestSigner, handSigned, isLocalRpc, memoOf, play, refusal, rpc,
   sleep, testPool, tick, type Row, type TestPool,
 } from "./helpers.ts";
 
@@ -368,6 +368,30 @@ describe("expiry, the 16-session limit and recycling", () => {
     expect(replies[0]).not.toContain("previous guest");
     await tp.pool.release(1, "test over");
     evidence["recycle"] = { first: pa.name, second: pb.name, staleBroadcast: stale };
+  });
+});
+
+describe("revoking one session at a time (GUESTPASS_REVOKE=each)", () => {
+  let tp: TestPool;
+  beforeAll(async () => { tp = await testPool({ size: 1, kind: "full", floorUgnot: G, revokeEach: true }, 4n * G); });
+  afterAll(async () => { await tp.close(); });
+
+  it("clears sixteen sessions in the lend's own transaction, then the guest's in the release", async () => {
+    const sponsorKey = await tp.sponsor.account(1);
+    await fund(sponsorKey.address, 100_000n);
+    const exp = (await rpc.status()).time + 3600;
+    const grants = Array.from({ length: 16 }, () => grantMessage({ master: sponsorKey.address, sessionPub: newSessionKey().pub, worldPath: WORLD, spendLimitUgnot: 1000n, spendPeriodSec: 0, expiresAt: exp }));
+    await tp.chain.send(sponsorKey, grants, "test: fill");
+    expect(await rpc.sessions(sponsorKey.address)).toHaveLength(16);
+    const key = newSessionKey();
+    const { pass } = await tp.pool.issue({ pub: key.pub, client: "", source: "minted" });
+    expect((await rpc.sessions(pass.master)).map((x) => x.address)).toEqual([key.address]);
+    const lend = await memoOf(tp.pool.snapshot().slots[0]?.lease?.grantTx ?? "");
+    expect(lend).toBe(`${GUEST_MEMO}: lend`);
+    await play(guestSigner(pass.master, key), ["look"]);
+    await tp.pool.release(1, "test over");
+    expect(await rpc.sessions(pass.master)).toHaveLength(0);
+    expect(await tp.chain.player(pass.master)).toBeNull();
   });
 });
 

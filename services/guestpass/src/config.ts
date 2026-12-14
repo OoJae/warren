@@ -85,6 +85,10 @@ export function loadConfig(env: Env, over: Readonly<Record<string, string>> = {}
     minLeftUgnot: opt("MIN_LEFT_UGNOT", (v) => ugnot("GUESTPASS_MIN_LEFT_UGNOT", v), d.minLeftUgnot),
     perClientSec: opt("PER_CLIENT", durationSec, d.perClientSec),
     banSec: opt("BAN", durationSec, d.banSec),
+    revokeEach: opt("REVOKE", (v) => {
+      if (v !== "all" && v !== "each") throw new ConfigError("GUESTPASS_REVOKE must be all or each");
+      return v === "each";
+    }, d.revokeEach),
   };
   if (pool.ttlSec < 60 && get("ALLOW_SHORT_TTL") !== "1") throw new ConfigError("GUESTPASS_TTL under a minute is for tests only (set GUESTPASS_ALLOW_SHORT_TTL=1)");
   if (pool.capUgnot <= 0n) throw new ConfigError("GUESTPASS_CAP_UGNOT must be positive");
