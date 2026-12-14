@@ -1,10 +1,14 @@
 // The tools against a fake world and a fake sender: the order of the gates
 // in warren_do, and what each tool says.
 
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { WarrenTxError } from "@warren/session-signer";
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_CAPS, network } from "../src/config.ts";
+import { DEFAULT_CAPS, network, type Caps } from "../src/config.ts";
 import { guard } from "../src/guard.ts";
 import { handleMessage, type ToolResult } from "../src/mcp.ts";
 import type { PlayerRow, PlayerView, RoomView, WorldReader } from "../src/reads.ts";
@@ -70,22 +74,23 @@ function sender(calls: Calls, o: { actError?: Error; previewError?: Error } = {}
       calls.preview.push(c);
       return o.previewError ? Promise.reject(o.previewError) : Promise.resolve(pv(c));
     },
-    act: (c) => {
-      calls.act.push(c);
+    send: (p) => {
+      calls.act.push(p.command);
       if (o.actError) return Promise.reject(o.actError);
-      const r: Receipt = { command: c, reply: "Done.", hash: "aGFzaA==", height: 5, gasSimulated: 7_000_000n, gasWanted: 8_400_000n, gasUsed: 7_100_000n, feeUgnot: 16_800n, depositUgnot: 1_000n };
+      const r: Receipt = { command: p.command, reply: "Done.", hash: "aGFzaA==", height: 5, gasSimulated: 7_000_000n, gasWanted: 8_400_000n, gasUsed: 7_100_000n, feeUgnot: 16_800n, depositUgnot: 1_000n };
       return Promise.resolve(r);
     },
+    act: () => Promise.reject(new Error("the server previews, then sends")),
     probe: () => Promise.resolve({ gasUsed: 6_500_000n, depositUgnot: 0n, reply: "== The Commons ==" }),
   };
 }
 
 const state = { version: 1, network: "local", rpc: "http://127.0.0.1:34857", chainId: "dev", world: WORLD, name: "lumen", master: MASTER, kind: "llm", model: "m", operator: "o" } as unknown as AgentState;
 
-function server(p: PlayerView | null, calls: Calls, o: { writes?: boolean; actError?: Error; previewError?: Error; minIntervalSec?: number } = {}) {
-  const caps = { ...DEFAULT_CAPS, minIntervalSec: o.minIntervalSec ?? 0 };
+function server(p: PlayerView | null, calls: Calls, o: { writes?: boolean; actError?: Error; previewError?: Error; minIntervalSec?: number; caps?: Partial<Caps>; dir?: string } = {}) {
+  const caps = { ...DEFAULT_CAPS, minIntervalSec: o.minIntervalSec ?? 0, ...o.caps };
   const agent: Agent = {
-    state, sender: sender(calls, o), guard: guard(caps, null), caps, writes: o.writes ?? true,
+    state, sender: sender(calls, o), guard: guard(caps, o.dir ?? null), caps, writes: o.writes ?? true,
     ...(o.writes === false ? { writesOff: "this is mainnet, and the server was not started with --allow-mainnet" } : {}),
   };
   return buildServer({ network: network("local", { rpc: "http://127.0.0.1:34857" }), reader: reader(p), agent });
@@ -221,6 +226,48 @@ describe("warren_do", () => {
     const d = await call(server(declared, fresh(), { previewError: cap }), "warren_do", { command: "talk to warden", dry_run: true });
     expect(d.text).toMatch(/^Would not be sent: That command would store/u);
     expect(d.structuredContent).toMatchObject({ code: "deposit-cap" });
+  });
+
+  it("journals every refusal of a command to be sent, and no dry run", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "warren-mcp-server-"));
+    try {
+      const journal = async (): Promise<Record<string, unknown>[]> =>
+        (await readFile(join(dir, "journal.jsonl"), "utf8").catch(() => "")).split("\n").filter((l) => l !== "").map((l) => JSON.parse(l) as Record<string, unknown>);
+      await call(server(declared, fresh(), { dir }), "warren_do", { command: "drop chart" });
+      await call(server(declared, fresh(), { dir, writes: false }), "warren_do", { command: "look" });
+      await call(server(player(null), fresh(), { dir }), "warren_do", { command: "look" });
+      await call(server(declared, fresh(), { dir, caps: { dailyCommands: 1 } }), "warren_do", { command: "look" });
+      const limited = server(declared, fresh(), { dir, caps: { dailyCommands: 1 } });
+      expect((await call(limited, "warren_do", { command: "look" })).text).toMatch(/commands are used up/u);
+      await call(server(player(null), fresh(), { dir }), "warren_do", { command: "look", dry_run: true });
+      expect((await journal()).map((e) => e["refused"] ?? "sent")).toEqual(["policy", "writes-off", "not-declared", "sent", "limits"]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("counts the next command's own cost against the day's spending cap", async () => {
+    const calls = fresh();
+    // Each command costs 16,800 fee + 0 deposit in preview: the second would pass a 30,000 cap.
+    const spec = server(declared, calls, { caps: { dailySpendUgnot: 30_000n } });
+    expect((await call(spec, "warren_do", { command: "n" })).isError).toBeUndefined();
+    const r = await call(spec, "warren_do", { command: "s" });
+    expect(r.isError).toBe(true);
+    expect(r.text).toMatch(/^Not sent: this command would cost 16800 ugnot; with the 17800 ugnot spent today that passes the day's cap of 30000 ugnot \(0\.03 GNOT\)/u);
+    expect(calls.act).toEqual(["n"]);
+  });
+
+  it("counts the fee of a command that landed and failed, and stops after too many", async () => {
+    const landed = new WarrenTxError({ code: "world-refusal", message: "The world said no.", hash: "eA==", height: 5 });
+    const calls = fresh();
+    const spec = server(declared, calls, { actError: landed, caps: { maxFailures: 2 } });
+    await call(spec, "warren_do", { command: "n" });
+    await call(spec, "warren_do", { command: "n" });
+    const status = await call(spec, "warren_status");
+    expect(status.text).toContain("0.0336 GNOT spent, 2 refused in a row");
+    const r = await call(spec, "warren_do", { command: "n" });
+    expect(r.text).toMatch(/a restart does not clear this: its operator reads data\/journal\.jsonl, then runs `warren-mcp reset-failures --state <state file>`\.$/u);
+    expect(calls.act).toEqual(["n", "n"]);
   });
 
   it("serializes commands, so two at once do not race for the session's sequence", async () => {

@@ -113,7 +113,9 @@ export interface Sender {
   budget(): Promise<Budget>;
   /** Simulates Do(command) as the session and checks it against the caps; throws WarrenTxError on refusal, StopError when the session cannot go on. */
   preview(command: string): Promise<Preview>;
-  /** preview, then sign and send. */
+  /** Signs and sends a previewed command, with the gas and fee its preview found. */
+  send(pv: Preview): Promise<Receipt>;
+  /** preview, then send. */
   act(command: string): Promise<Receipt>;
   /** Simulates any world function as the session, without sending. */
   probe(func: string, args: readonly string[]): Promise<{ gasUsed: bigint; depositUgnot: bigint; reply: string }>;
@@ -319,8 +321,8 @@ export function sessionSender(o: SenderOptions): Sender {
     return { command, reply: sim.reply, gasSimulated: sim.gasUsed, gasWanted, feeUgnot: fee, depositUgnot: sim.depositUgnot, events: sim.events, budget: b };
   }
 
-  async function act(command: string): Promise<Receipt> {
-    const pv = await preview(command);
+  async function send(pv: Preview): Promise<Receipt> {
+    const { command } = pv;
     const sendWith = async (s: SessionInfo): Promise<Receipt> => {
       const bytes = signTx(build("Do", [command], pv.gasWanted, pv.feeUgnot), o.key, { chainId: o.chainId, accountNumber: s.accountNumber, sequence: s.sequence }, sessionAddress);
       const out = await broadcast(o.rpc, bytes);
@@ -338,11 +340,15 @@ export function sessionSender(o: SenderOptions): Sender {
     }
   }
 
+  async function act(command: string): Promise<Receipt> {
+    return send(await preview(command));
+  }
+
   async function probe(func: string, args: readonly string[]): Promise<{ gasUsed: bigint; depositUgnot: bigint; reply: string }> {
     const b = await budget();
     const r = await simulateAs(func, args, b, await price());
     return { gasUsed: r.gasUsed, depositUgnot: r.depositUgnot, reply: r.reply };
   }
 
-  return { sessionAddress, master: o.master, budget, preview, act, probe };
+  return { sessionAddress, master: o.master, budget, preview, send, act, probe };
 }

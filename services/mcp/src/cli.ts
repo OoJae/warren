@@ -4,6 +4,7 @@
 // process (except the throwaway main key `setup --auto` makes on a local
 // gnodev, which is never saved).
 
+import { join } from "node:path";
 import { parseArgs } from "node:util";
 
 import { createRpc, gnot } from "@warren/session-signer";
@@ -25,6 +26,7 @@ const HELP = `warren-mcp: Warren for AI agents, over the Model Context Protocol 
   setup    make a session key and print the operator's gnokey commands (Join, session, DeclareResident)
   status   check the player, the AI declaration and the session on chain (read only)
   revoke   print the gnokey command that revokes the session
+  reset-failures   clear the stop after repeated failures (read data/journal.jsonl first)
   serve    run the MCP server on stdin/stdout
   table    print the table of declared AI and undeclared players (read only)
 
@@ -144,6 +146,15 @@ async function main(argv: readonly string[]): Promise<number> {
     case "revoke": {
       if (v.state === undefined) throw new Error("--state PATH is required");
       out(revokeCommand(await readState(v.state), v["key-name"] ?? "mykey"));
+      return 0;
+    }
+    case "reset-failures": {
+      if (v.state === undefined) throw new Error("--state PATH is required");
+      await readState(v.state);
+      const g = guard(capsFromEnv(process.env), dataDirFor(v.state));
+      const before = (await g.counters()).failures;
+      await g.resetFailures();
+      out(`Cleared ${String(before)} failure${before === 1 ? "" : "s"} in a row; warren_do may send again. The journal is ${join(dataDirFor(v.state), "journal.jsonl")}.`);
       return 0;
     }
     case "status": {

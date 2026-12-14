@@ -13,7 +13,7 @@ import type { Caps, Network } from "./config.ts";
 import type { Guard } from "./guard.ts";
 import { toolError, type ServerSpec, type Tool, type ToolResult } from "./mcp.ts";
 import { count, describeRoom, describeUnlistedRoom, fence, shown, unlistedRoom, type PlayerView, type WorldReader } from "./reads.ts";
-import { StopError, stopOf, type Sender } from "./sender.ts";
+import { StopError, stopOf, type Preview, type Sender } from "./sender.ts";
 import type { AgentState } from "./state.ts";
 
 export const SERVER_NAME = "warren-mcp";
@@ -256,17 +256,19 @@ export function buildServer(o: ServerOptions): ServerSpec {
     handler: (args) => serial(async () => {
       const dry = args["dry_run"] === true;
       const v = checkCommand(args["command"]);
-      if (!v.ok) {
-        await agent.guard.journal({ command: String(args["command"]).slice(0, 200), refused: "policy", reason: v.reason });
-        return toolError(`Not sent: ${v.reason}.`);
-      }
-      if (!dry && !agent.writes) return toolError(`Not sent: warren_do is off (${agent.writesOff ?? "read only"}). dry_run still works.`);
+      // Every refusal of a command to be sent is journaled; dry runs are not.
+      const refuse = async (command: string, refused: string, reason: string): Promise<ToolResult> => {
+        if (!dry) await agent.guard.journal({ command: command.slice(0, 200), refused, reason: reason.slice(0, 300) });
+        return toolError(`Not sent: ${reason}.`);
+      };
+      if (!v.ok) return refuse(String(args["command"]), "policy", v.reason);
+      if (!dry && !agent.writes) return refuse(v.command, "writes-off", `warren_do is off (${agent.writesOff ?? "read only"}); dry_run still works`);
       if (!dry) {
         const wait = await agent.guard.check(v.speech);
-        if (wait !== null) return toolError(`Not sent: ${wait}.`);
+        if (wait !== null) return refuse(v.command, "limits", wait);
       }
       const why = await notDeclared();
-      if (why !== null) return toolError(`Not sent: ${why}.`);
+      if (why !== null) return refuse(v.command, "not-declared", why);
       if (dry) {
         try {
           const pv = await agent.sender.preview(v.command);
@@ -278,8 +280,13 @@ export function buildServer(o: ServerOptions): ServerSpec {
           return toolError(`Would not be sent: ${errorText(e)}`, { sent: false, command: v.command, code: e instanceof WarrenTxError ? e.code : stopOf(e)?.reason ?? "error" });
         }
       }
+      let pv: Preview | null = null;
       try {
-        const r = await agent.sender.act(v.command);
+        pv = await agent.sender.preview(v.command);
+        // The day's spending cap, with this command's own cost counted.
+        const over = await agent.guard.affords(pv.feeUgnot + pv.depositUgnot);
+        if (over !== null) return await refuse(v.command, "limits", over);
+        const r = await agent.sender.send(pv);
         await agent.guard.sent(v.speech, r.feeUgnot + r.depositUgnot);
         await agent.guard.journal({
           command: v.command, hash: r.hash, height: r.height, gasSimulated: r.gasSimulated.toString(), gasWanted: r.gasWanted.toString(),
@@ -294,7 +301,8 @@ export function buildServer(o: ServerOptions): ServerSpec {
         );
       } catch (e) {
         const landed = e instanceof WarrenTxError && e.hash !== null;
-        if (landed) await agent.guard.failed();
+        // A tx that landed and failed still paid its whole fee.
+        if (landed) await agent.guard.failed(pv?.feeUgnot ?? 0n);
         await agent.guard.journal({
           command: v.command, refused: landed ? "chain" : "simulation", code: e instanceof WarrenTxError ? e.code : stopOf(e)?.reason ?? "error",
           hash: e instanceof WarrenTxError ? e.hash : null, reason: errorText(e).slice(0, 300),
