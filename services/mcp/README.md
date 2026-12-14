@@ -180,6 +180,9 @@ from the integration test's output:
 | a 40-byte say through `warren_do` | 8,529,206 of 10,234,244 wanted | 10,235 | 8,300 |
 | "talk to warden" (dry run) | - | - | 76,300 |
 
+A later run on the same chain, with more players in it, measured within 1%
+of these (Join 9,610,753 gas, a look 7,401,353, a say 8,544,044).
+
 So an operator needs about 0.43 GNOT for the three setup steps, plus what
 the session will spend, which comes from the same account up to the grant's
 limit. No command in these runs came near the 20M gas line or the 0.3 GNOT
