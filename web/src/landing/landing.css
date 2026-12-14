@@ -148,30 +148,6 @@
   gap: 16px 32px;
 }
 
-.mk .ld-text-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  color: var(--white);
-  font-weight: 600;
-  text-decoration: none;
-  background: linear-gradient(var(--gold), var(--gold)) no-repeat left calc(100% - 8px) / 0 2px;
-  transition: background-size var(--dur-swap) var(--ease-out);
-}
-
-.mk .ld-text-link span {
-  transition: transform var(--dur-swap) var(--ease-out);
-}
-
-.mk .ld-text-link:hover {
-  background-size: 100% 2px;
-}
-
-.mk .ld-text-link:hover span {
-  transform: translateX(4px);
-}
-
 /* ------------------------------------------------------------- the dig */
 
 .ld-ch {

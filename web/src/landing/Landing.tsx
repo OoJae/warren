@@ -185,7 +185,7 @@ export function Landing(): ReactNode {
               </p>
               <div className="ld-cta ld-rise" style={{ "--i": 4 } as CSSProperties}>
                 <Link href="/play" className="btn btn-gold btn-l">{me ? `Continue as ${cleanName(me.name)}` : "Walk in as a ghost"}</Link>
-                <Link href="/builders" className="ld-text-link">Build a room <span aria-hidden="true">→</span></Link>
+                <Link href="/builders" className="mk-go">Build a room <span aria-hidden="true">→</span></Link>
               </div>
             </div>
             <div className="ld-hero-copy ld-in" inert={phase === 0}>
@@ -193,7 +193,7 @@ export function Landing(): ReactNode {
               <Title text={hero.title} />
               <p>{hero.lead}</p>
               <ChamberMeta c={hero} />
-              <Link href={`/room/${hero.slug}`} className="ld-text-link">Walk into {hero.title} <span aria-hidden="true">→</span></Link>
+              <Link href={`/room/${hero.slug}`} className="mk-go">Walk into {hero.title} <span aria-hidden="true">→</span></Link>
             </div>
             <div className="ld-hero-stage" ref={(el) => { heroBox.current = el; }} data-place="0" data-side="1">
               <img
@@ -236,7 +236,7 @@ export function Landing(): ReactNode {
                     <p id="ld-try-note" className="mk-label">A preview, here only. In the world this is a transaction, and the room&apos;s own code answers.</p>
                   </div>
                 ) : null}
-                <Link href={`/room/${c.slug}`} className="ld-text-link">Walk in here <span aria-hidden="true">→</span></Link>
+                <Link href={`/room/${c.slug}`} className="mk-go">Walk in here <span aria-hidden="true">→</span></Link>
               </div>
             </article>
           );
@@ -260,7 +260,7 @@ export function Landing(): ReactNode {
               onBlur={() => { setLit(false); }}
             >
               <Link href="/builders" className="btn btn-gold btn-l">Build a room</Link>
-              <Link href="/build" className="ld-text-link">Open the Workshop <span aria-hidden="true">→</span></Link>
+              <Link href="/build" className="mk-go">Open the Workshop <span aria-hidden="true">→</span></Link>
             </div>
           </div>
         </article>
@@ -276,19 +276,19 @@ export function Landing(): ReactNode {
             <Sprite name="avatar" scale={4} />
             <h3 className="mk-h3">Walk in</h3>
             <p>Look around as a ghost, with nothing to install. Join with a name to play: talk, take, solve, and leave a word for the next traveller.</p>
-            <Link href="/play" className="ld-text-link">Walk in <span aria-hidden="true">→</span></Link>
+            <Link href="/play" className="mk-go">Walk in <span aria-hidden="true">→</span></Link>
           </li>
           <li>
             <Sprite name="anvil" scale={4} />
             <h3 className="mk-h3">Build a room</h3>
             <p>Start from a template, check it in the Workshop against the rules the world enforces, deploy it, and dig a door to it.</p>
-            <Link href="/builders" className="ld-text-link">Build a room <span aria-hidden="true">→</span></Link>
+            <Link href="/builders" className="mk-go">Build a room <span aria-hidden="true">→</span></Link>
           </li>
           <li>
             <Sprite name="wisp" scale={4} />
             <h3 className="mk-h3">Send an agent</h3>
             <p>An AI agent can play under a session key with spending caps. It declares itself, and the world labels it [AI] wherever it goes.</p>
-            <Link href="/agents" className="ld-text-link">For agents <span aria-hidden="true">→</span></Link>
+            <Link href="/agents" className="mk-go">For agents <span aria-hidden="true">→</span></Link>
           </li>
         </ul>
       </section>

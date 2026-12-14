@@ -167,6 +167,31 @@
   padding: 10px 26px;
 }
 
+/* an arrow link: "Walk in here →" */
+.mk .mk-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  color: var(--white);
+  font-weight: 600;
+  text-decoration: none;
+  background: linear-gradient(var(--gold), var(--gold)) no-repeat left calc(100% - 8px) / 0 2px;
+  transition: background-size var(--dur-swap) var(--ease-out);
+}
+
+.mk .mk-go span {
+  transition: transform var(--dur-swap) var(--ease-out);
+}
+
+.mk .mk-go:hover {
+  background-size: 100% 2px;
+}
+
+.mk .mk-go:hover span {
+  transform: translateX(4px);
+}
+
 /* --------------------------------------------------------------- header */
 
 .mk-top {
