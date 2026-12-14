@@ -962,6 +962,31 @@ b {
   white-space: nowrap;
 }
 
+/* A ghost trial's lines (src/terminal/trial.ts): a dashed rule down the
+   gutter and the label on each, so nothing simulated reads as saved play. */
+.ln-trial {
+  background-image: repeating-linear-gradient(var(--crystal) 0 4px, transparent 4px 8px);
+  background-size: 2px 100%;
+  background-repeat: no-repeat;
+}
+
+/* shown on phones too, where other receipts are hidden: it is the label */
+.ln-echo.ln-trial .receipt {
+  display: inline;
+  color: var(--crystal);
+  white-space: normal;
+  text-align: right;
+}
+
+.trial-tag {
+  flex: 0 0 auto;
+  align-self: baseline;
+  margin-left: 12px;
+  color: var(--crystal);
+  font-size: var(--t-micro);
+  white-space: nowrap;
+}
+
 .dots::after {
   content: "";
   display: inline-block;

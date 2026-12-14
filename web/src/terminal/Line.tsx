@@ -7,6 +7,7 @@
 
 import { type ReactNode, memo } from "react";
 import { AiBadge } from "../ui/Badge.tsx";
+import { TRIAL_TAG } from "./trial.ts";
 import type { Act, Line, Token } from "./types.ts";
 
 const GUTTER: Partial<Record<Line["kind"], string>> = {
@@ -92,7 +93,7 @@ export function plainText(line: Line): string {
 export const LineView = memo(function LineView(props: { line: Line; onAct: (a: Act) => void; reveal: number | null }): ReactNode {
   const { line, onAct, reveal } = props;
   const label = GUTTER[line.kind];
-  const cls = `ln ln-${line.lane} ln-${line.kind}${line.live ? " ln-live" : ""}${line.pending ? " ln-pending" : ""}`;
+  const cls = `ln ln-${line.lane} ln-${line.kind}${line.live ? " ln-live" : ""}${line.pending ? " ln-pending" : ""}${line.trial ? " ln-trial" : ""}`;
   if (line.kind === "echo") {
     return (
       <li className={cls} data-line={line.id}>
@@ -112,6 +113,7 @@ export const LineView = memo(function LineView(props: { line: Line; onAct: (a: A
       <span className="body">
         <Body line={line} onAct={onAct} reveal={reveal} />
       </span>
+      {line.trial ? <span className="trial-tag">{TRIAL_TAG}</span> : null}
     </li>
   );
 });

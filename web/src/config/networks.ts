@@ -22,6 +22,18 @@ export interface Network {
   readonly worldPath: typeof WORLD_PATH;
   /** burner (play without a wallet) allowed */
   readonly instantPlay: boolean;
+  /**
+   * The ghost trial's account (VITE_WARREN_TRIAL_ADDRESS): a plain funded
+   * account that never signs and never joins, as which a ghost's commands are
+   * simulated (src/play/trial.ts). null turns the trial off.
+   */
+  readonly trialAddress: string | null;
+  /**
+   * Its public key (VITE_WARREN_TRIAL_PUBKEY: base64 of the 33 bytes, or
+   * gnokey's gpub1…). Needed only while the chain has none for the account,
+   * which is until it has signed something.
+   */
+  readonly trialPubKey: string | null;
 }
 
 export const ONYX: Network = {
@@ -36,6 +48,8 @@ export const ONYX: Network = {
   gpasUrl: "https://gpas.onyx.testnets.gno.land",
   worldPath: WORLD_PATH,
   instantPlay: true,
+  trialAddress: null,
+  trialPubKey: null,
 };
 
 /** gno.land itself: real GNOT, so no burners (a throwaway key is for free testnet GNOT only). */
@@ -51,6 +65,8 @@ export const MAINNET: Network = {
   gpasUrl: "https://gpas.gno.land",
   worldPath: WORLD_PATH,
   instantPlay: false,
+  trialAddress: null,
+  trialPubKey: null,
 };
 
 export const LOCAL: Network = {
@@ -65,6 +81,8 @@ export const LOCAL: Network = {
   gpasUrl: null,
   worldPath: WORLD_PATH,
   instantPlay: true,
+  trialAddress: null,
+  trialPubKey: null,
 };
 
 function pick(): Network {
@@ -75,10 +93,16 @@ function pick(): Network {
     if (q === "local" || q === "onyx" || q === "mainnet") key = q;
   }
   const base = key === "local" ? LOCAL : key === "mainnet" ? MAINNET : ONYX;
+  // A malformed address turns the trial off; the trial checks the key against it before its first command.
+  let trialAddress = /^g1[02-9ac-hj-np-z]{38}$/u.test(env.VITE_WARREN_TRIAL_ADDRESS ?? "") ? (env.VITE_WARREN_TRIAL_ADDRESS ?? null) : null;
+  // dev builds only: ?trial=off shows the client as it is with no trial account
+  if (env.DEV && typeof location !== "undefined" && new URLSearchParams(location.search).get("trial") === "off") trialAddress = null;
   return {
     ...base,
     rpcUrl: env.VITE_RPC_URL ?? base.rpcUrl,
     gnowebUrl: env.VITE_GNOWEB_URL ?? base.gnowebUrl,
+    trialAddress,
+    trialPubKey: trialAddress === null ? null : (env.VITE_WARREN_TRIAL_PUBKEY ?? null),
   };
 }
 

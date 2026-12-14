@@ -51,6 +51,8 @@ export interface Line {
   readonly fresh?: boolean;
   /** arrived from the live log */
   readonly live?: boolean;
+  /** a ghost trial's line: simulated, never saved; drawn with the trial label (src/terminal/trial.ts) */
+  readonly trial?: true;
 }
 
 export type LineInit = Omit<Line, "id">;

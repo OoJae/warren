@@ -7,8 +7,8 @@ import { type ReactNode, createContext, useCallback, useContext, useEffect, useM
 import { useLocation } from "wouter";
 import { type TxOutcome, WarrenTxError, callMessage, gnot } from "@warren/session-signer/core";
 import { network } from "../config/networks.ts";
-import { type GhostResult, ghost, playHint } from "../command/ghost.ts";
-import { parse } from "../command/grammar.ts";
+import { type GhostResult, ghost, nudge, playHint } from "../command/ghost.ts";
+import { type Cmd, parse } from "../command/grammar.ts";
 import { classifyOutput } from "../command/classify.ts";
 import { dropHeard, newEntries } from "../command/heard.ts";
 import { actorOf, heardText, logLine, lookLines, movesOf } from "../command/look.ts";
@@ -16,6 +16,8 @@ import { type CommandQueue, QueueFullError, createQueue } from "../command/queue
 import { joinName, linesOf, route, runCommand } from "../command/pipeline.ts";
 import { touch } from "../live/activity.ts";
 import { useFx } from "../live/fx.ts";
+import type { TrialAnswer } from "../play/trial.ts";
+import { engine } from "../session/start.ts";
 import { usePlay } from "../session/store.ts";
 import { setWorldPrinter } from "./outlet.ts";
 import { useSettings } from "../session/settings.ts";
@@ -29,6 +31,10 @@ import { isExitName, nameProblem } from "../world/validate.ts";
 import { type ErrorContext, errorLines } from "./errors.ts";
 import { secretProblem } from "./secrets.ts";
 import { useTerminal } from "./store.ts";
+import {
+  TRIAL_DEADLINE_MS, blockedLines, isNudge, keptLine, limitLines, refusedLines, resetLine, trialBanner, trialReceipt, trialRefusal,
+  walkedLine,
+} from "./trial.ts";
 import { ask } from "../ui/ask.tsx";
 import type { Act, LineInit } from "./types.ts";
 
@@ -325,6 +331,91 @@ export function CommandProvider(props: { slug: string; children: ReactNode }): R
     }
   }, [append, update, fx, qc, slug, navigate, directory, fresh, settings.receipts, playerQ.data, errorCtx, follow]);
 
+  /** RoomJSON by slug or path, from the cache when fresh: the trial guest's walking and the rooms it ends up in. */
+  const roomOf = useCallback((ref: string): Promise<Room | null> => qc.query({ queryKey: keys.room(ref), queryFn: () => reads.room(ref), staleTime: 30_000 }), [qc]);
+
+  /**
+   * A ghost's command that would get the nudge, tried as the network's trial
+   * account in a simulation (src/play/trial.ts). Any failure that is not the
+   * room's own answer gives the nudge, as before.
+   */
+  const trialCommand = useCallback(async (line: string, cmd: Cmd, echoId: number, nudged: readonly LineInit[]): Promise<void> => {
+    const refused = trialRefusal(cmd);
+    if (refused) {
+      append([refused]);
+      return;
+    }
+    const here = roomRef.current;
+    if (!here || spawnPath === null) {
+      append(fresh(nudged));
+      return;
+    }
+    update(echoId, { pending: true });
+    const giveUp = (lines: readonly LineInit[] = nudged): void => {
+      update(echoId, { pending: false, receipt: "" });
+      append(fresh(lines));
+    };
+    let answer: TrialAnswer;
+    try {
+      answer = await queue.current.push(async () => {
+        // the deadline starts when this command's turn comes; past it, the trial drops whatever arrives late
+        let waiting = true;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const late = new Promise<null>((resolve) => { timer = setTimeout(() => { waiting = false; resolve(null); }, TRIAL_DEADLINE_MS); });
+        const job = (async () => {
+          const e = await engine();
+          const trial = await e.pageTrial(network, { spawnPath, room: roomOf });
+          return trial.run(line, here.path, () => waiting);
+        })();
+        job.catch(() => undefined);
+        try {
+          const got = await Promise.race([job, late]);
+          if (got === null) throw new Error("the trial took too long");
+          return got;
+        } finally {
+          clearTimeout(timer);
+        }
+      });
+    } catch {
+      // the chunk, the account, the node or the deadline: the trial stays out of the way
+      giveUp();
+      return;
+    }
+    if (!answer.ok) {
+      if (answer.why === "limit") giveUp([...limitLines(answer.max), nudge()]);
+      else if (answer.why === "reset") giveUp([resetLine(), ...nudged]);
+      else if (answer.why === "down") giveUp();
+      else {
+        update(echoId, { pending: false, trial: true, receipt: trialReceipt(answer.used, answer.max) });
+        const lines: LineInit[] = answer.first ? [trialBanner()] : [];
+        if (answer.why === "blocked") {
+          const stands = answer.roomPath === null ? null : await roomOf(answer.roomPath).catch(() => null);
+          lines.push(...blockedLines(answer.worldText, stands ? cleanTitle(stands.title) : null));
+        } else if (answer.error) {
+          lines.push(...refusedLines(answer.error));
+        }
+        append(fresh(lines));
+        fx.refuse();
+      }
+      return;
+    }
+    update(echoId, { pending: false, trial: true, receipt: trialReceipt(answer.used, answer.max) });
+    const next = answer.nowPath !== answer.roomPath ? await roomOf(answer.nowPath).catch(() => null) : null;
+    const lines: LineInit[] = answer.first ? [trialBanner()] : [];
+    if (answer.walked.length > 0) lines.push(walkedLine(answer.walked));
+    const out = dropHeard(answer.lines, heardShown.current);
+    lines.push(...classifyOutput(out, { room: here, next, self: answer.name }).map((l): LineInit => ({ ...l, trial: true })));
+    const kept = keptLine(answer.gained, answer.solved);
+    if (kept) lines.push(kept);
+    append(fresh(lines));
+    if (answer.solved) fx.celebrate();
+    // the guest moved on (a room's own verb took it): the ghost follows, without a second look
+    if (next && next.slug !== here.slug && (next.listed || next.path === spawnPath)) {
+      suppressLook.current = next.slug;
+      navigate(roomRoute(next.slug));
+    }
+  }, [append, update, fresh, fx, spawnPath, roomOf, navigate]);
+
   const run = useCallback((typed: string): void => {
     touch();
     useTerminal.getState().settle();
@@ -388,6 +479,11 @@ export function CommandProvider(props: { slug: string; children: ReactNode }): R
     }
     const r = ghost(cmd, { room, net: network, players: world?.players ?? null, directory, spawnPath, spawnSlug });
     if (r.kind === "lines") {
+      // with a trial account on this network, what a ghost cannot do is tried in a simulation instead
+      if (network.trialAddress !== null && st.status === "ghost" && echoId !== undefined && isNudge(r.lines) && (room.listed || room.path === spawnPath)) {
+        void trialCommand(line, cmd, echoId, r.lines);
+        return;
+      }
       append(fresh(r.lines));
       if (r.lines.some((l) => l.kind === "refusal")) fx.refuse();
     } else if (r.kind === "go") {
@@ -395,7 +491,7 @@ export function CommandProvider(props: { slug: string; children: ReactNode }): R
     } else {
       clientCommand(r.command);
     }
-  }, [append, update, self, room, world, directory, spawnPath, spawnSlug, clientCommand, playCommand, goTo, fresh, fx]);
+  }, [append, update, self, room, world, directory, spawnPath, spawnSlug, clientCommand, playCommand, trialCommand, goTo, fresh, fx]);
 
   const act = useCallback((a: Act): void => {
     // an exit is walked as "go <exit>": a bare exit name could be any command ("clear", "say", "tip")
