@@ -190,6 +190,33 @@ func TestPage(t *testing.T) {
 	)
 }
 
+// No figure on the page is kept by hand: once the package paths and the
+// pictures are taken out, every digit left is one the world's JSON gave.
+func TestNoHandKeptFigures(t *testing.T) {
+	p := page(wjLaunched, roomCommons, "<svg>0</svg>", "<svg>1</svg>")
+	live := "At block 1842396 the world holds 6 rooms, 1 player and 0 items.\n\n"
+	if !strings.Contains(p, live) {
+		t.Fatalf("the page lacks the live line")
+	}
+	p = strings.Replace(p, live, "", 1)
+	for _, cut := range []string{svgURI("<svg>0</svg>"), svgURI("<svg>1</svg>"), "nym-warren001", "v1", "v2"} {
+		p = strings.ReplaceAll(p, cut, "")
+	}
+	for i := 0; i < len(p); i++ {
+		if p[i] >= '0' && p[i] <= '9' {
+			lo, hi := i-40, i+40
+			if lo < 0 {
+				lo = 0
+			}
+			if hi > len(p) {
+				hi = len(p)
+			}
+			t.Errorf("a digit kept by hand: %q", p[lo:hi])
+			return
+		}
+	}
+}
+
 // Nothing the world's JSON holds reaches the page unless it has the shape
 // of what it should be.
 func TestPageHostileReads(t *testing.T) {
