@@ -158,6 +158,12 @@ b {
   display: none;
 }
 
+/* the commit the world on this network runs, when it is not this repository's (Onyx) */
+.net-code {
+  color: var(--parch);
+  text-transform: none;
+}
+
 .counts {
   display: flex;
   gap: 18px;
