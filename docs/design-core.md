@@ -28,7 +28,8 @@ Package names must be ≥ 2 letters (`w` is rejected; `wrld` is fine).
 | `gno.land/r/nym-warren001/world/v1` | the core realm | done (wave 2; gas work and play fixes in wave 3; narration, the player-index tree, did-you-mean and four files in wave 4) |
 | `gno.land/r/nym-warren001/stewards/v1` | k-of-n listing policy realm (§14) | done (wave 3) |
 | `gno.land/r/nym-warren001/rooms/{commons,library,tinker,observatory,portalhall}/v1` | launch rooms (§11) | done (wave 3; narration, commons as spawn and a deposit diet in wave 4) |
-| `gno.land/r/nym-warren001/attacks/<name>/v1` | hostile rooms used by the attack suite (§12) | done (wave 2, red team; `ventriloquist` in wave 4) |
+| `gno.land/r/nym-warren001/home` | the namespace's front page: only `Render`, no state, drawn from the world's reads; the last package the launch deploys (§15) | done (after wave 4) |
+| `gno.land/r/nym-warren001/attacks/<name>/v1` | hostile rooms used by the attack suite (§12) | done (wave 2; `ventriloquist` in wave 4) |
 | `gno.land/r/nym-warren001/fixtures/{study,rogue,bare}/v1` | test rooms, never deployed | done (wave 2) |
 | `gno.land/r/nym-warren001/fixtures/latecomer/v1` | an honest room that registers after a policy accepts (unlisted); used by the stewards' tests | done (wave 3) |
 | `gno.land/r/nym-warren001/fixtures/forger/v1` | test only: a stall south of the Threshold that sells look-alike feathers and lenses | done (wave 3) |
@@ -2378,7 +2379,9 @@ page shows Offered office); that steward proposes `accept`, which executes
 at once with threshold 1. Then add stewards (`addmember`) and raise the
 threshold. After the accept the admin can no longer list or unlist; rooms
 with code that register from then on wait for `Propose("list", <slug or
-path>, reason)`.
+path>, reason)`. The launch takes office first, then has the council list
+its five rooms and set the spawn, each with a recorded reason, so the
+council's page starts with 7 acts.
 
 **Testing.** Under `gno test` the admin and the first steward are both the
 empty address, and only a test function can act as them, before its first
@@ -2400,93 +2403,165 @@ recovering from a panic in a test does not roll back state, so the tests
 build on each other and run in order (`gno test -run TestCouncil` alone
 fails).
 
-## 15. Launch (as built; rehearsed on gnodev)
+## 15. Launch (as built; rehearsed on gnodev and on a local chain that parks packages)
 
-**Scripts.** `tools/launch.sh` (the whole launch, safe to run again),
-`tools/deploy.sh` (packages; skips what is live, waits for what is parked)
-and `tools/chain.sh` (shared, sourced: every transaction is simulated
-first, then sent with `-gas-wanted` = simulated x `WARREN_GAS_MARGIN`
-(130%) and `-gas-fee` at the chain's price, never below 1 ugnot per 1000
-gas). They need gnokey v1.8.1, jq and bash 3.2 or later. The key's
-password is piped from `WARREN_PASSFILE` (default
-`~/.warren/<net>-dev.pass`) into gnokey and never printed. A simulation is
-a signed transaction the node runs without committing, so a node that
-broadcast it would charge its fee and deposit: calls are simulated with
-100M gas (a 0.1 GNOT fee) and a 10 GNOT deposit cap, addpkg with 2B gas
-and 100 GNOT; point `WARREN_RPC` only at a node you trust. Env:
-`GNOKEY`, `GNOKEY_HOME` (or `-H`), `WARREN_PASSFILE`, `WARREN_RPC`,
+**Scripts.** `tools/launch.sh` (the whole launch: safe to run again, and to
+stop at any point), `tools/deploy.sh` (packages: submits what is absent,
+never resubmits what is parked, waits until they are live) and
+`tools/chain.sh` (shared, sourced: every transaction is simulated first,
+then sent with `-gas-wanted` = simulated x `WARREN_GAS_MARGIN` (130%) and
+`-gas-fee` at the chain's price, never below 1 ugnot per 1000 gas). They
+need gnokey v1.8.1, jq and bash 3.2 or later. The key's password is piped
+from `WARREN_PASSFILE` (default `~/.warren/<net>-dev.pass`) into gnokey and
+never printed. A simulation is a signed transaction the node runs without
+committing, so a node that broadcast it would charge its fee and deposit:
+calls are simulated with 100M gas (a 0.1 GNOT fee) and a 10 GNOT deposit
+cap, addpkg with 2B gas and 100 GNOT; point `WARREN_RPC` only at a node you
+trust. gnokey's output is tested with here-strings, never with
+`printf ... | grep -q`: under `pipefail` that pipe could read a committed
+transaction as a failed one, when printf died of SIGPIPE after grep had
+stopped reading. `-T` deploys without `*_test.gno` and `*_filetest.gno`
+(about a third less gas, the same deposit; gnoweb then shows no tests).
+
+Env: `GNOKEY`, `GNOKEY_HOME` (or `-H`), `WARREN_PASSFILE`, `WARREN_RPC`,
 `WARREN_WEB` (for the links printed at the end), `WARREN_GAS_MARGIN`,
 `WARREN_SIM_GAS`, `WARREN_SIM_CALL_GAS`, `WARREN_SIM_DEPOSIT`,
-`WARREN_SIM_CALL_DEPOSIT`, `WARREN_LIVE_WAIT` (seconds to wait for the
-oracle, 1800), `WARREN_DEPOSIT_PER_BYTE` (400) and `WARREN_DEPOSIT_MIN`
-(5 GNOT). `-T` deploys without `*_test.gno` and `*_filetest.gno` (about a
-third less gas, the same deposit; gnoweb then shows no tests).
+`WARREN_SIM_CALL_DEPOSIT` and `WARREN_REFUSAL_WAITS` (below); for deploy.sh,
+`WARREN_LIVE_WAIT` (seconds to wait for the packages: 345,600, four days,
+on Onyx and mainnet, 1,800 on a local chain), `WARREN_POLL` (seconds
+between looks: 30 where packages park, 5 otherwise), `WARREN_BALANCE_EVERY`
+(600), `WARREN_ABSENT_RECHECK` (5), `WARREN_DEPOSIT_PER_BYTE` (400) and
+`WARREN_DEPOSIT_MIN` (5 GNOT); for launch.sh, `WARREN_MIN_BALANCE`,
+`WARREN_REGISTER_NAME`, `WARREN_ATTEMPTS` (50 on Onyx and mainnet, 1 on a
+local chain), `WARREN_RETRY_SLEEP` (300) and `WARREN_LOCK_DIR` (`$TMPDIR`).
 
-**What `tools/launch.sh -n onyx` does, in order** (every step reads the
-chain first and skips what is done; the first error stops the run):
+**Exit status.** 0 done; 1 failed, and running again is the remedy (a node
+that did not answer, a transaction that failed): launch.sh runs itself
+again, up to `WARREN_ATTEMPTS` runs, `WARREN_RETRY_SLEEP` seconds apart; 2
+usage, or another launch on the same chain with the same key is running; 3
+stopped for a person (someone else's package or namespace, too little
+money, a package an approver rejected, a launch room its init did not
+register, a transaction whose simulation the chain refuses), never run
+again by itself. A refused simulation is one the node ran and turned down
+(gnokey's "deliver transaction failed": the realm panicked, the package
+does not type-check, the key cannot pay the deposit). Running again would
+meet the same refusal, but a node behind a public address can lag, so on
+Onyx and mainnet the simulation is tried again after 30 and then 60
+seconds before the run stops. Each run sits in a process group of its own,
+so `kill <pid>` stops it and everything it started, and the launcher says
+so when a signal stopped its run. It holds a lock, a directory named for
+the chain, the key and (on a local chain) the node, while it or its run is
+alive.
 
-1. Deploy `p/kit`, `p/grammar`, `p/scene`, `p/templates`, `p/mapsvg`,
-   `p/kittest` and `r/world`, waiting up to `WARREN_LIVE_WAIT` for each to
-   go live. A package already at its path counts as deployed only if the
-   launch key submitted it (`vm/qpkgmeta_json`'s `creator`); otherwise the
-   run stops (`kit/v1 is live but was submitted by g1..., not by <key>`).
-2. Check that the key owns the Threshold, and close it
-   (`SetOpen("threshold", false)`) before anything else is deployed, so no
-   stranger can dig a scenery room's exit onto every newcomer's first look
-   (§9.7, known costs). Builders open portals in the portal hall instead.
-3. Deploy `r/stewards` and the five launch rooms (each registers itself in
-   its `init`, owned by the key, and the ones with code register unlisted).
-4. As the admin: list every launch room that is unlisted (`SetListed`), dig
-   the layout of §11 both ways (Threshold n/s commons, e/w library, w/e
-   tinker, s/n portalhall; library u/d observatory), warning about any
-   other exit the Threshold has, and open the portal hall (`SetOpen`). A
-   Dig the world refuses stops the run with a hint to `Undig` what is in
-   the way.
-5. As the admin, make the commons the spawn (`SetSpawn("commons")`), after
-   the rooms are listed and dug and before `SetPolicy` (wave 4): newcomers
-   arrive beside the Warden, `home` leads there, and the home page opens
-   on its picture.
-6. Hand governance to the stewards: check that the key submitted
-   `stewards/v1`, offer it (`SetPolicy`), and accept it as the first
-   steward (`stewards.Propose("accept", "", reason)`, threshold 1).
+**What `tools/launch.sh -n mainnet` does, in order** (every step reads the
+chain first and skips what is done):
 
-The log's sections are `## 1. packages`, `## 2. rooms`, `## 3. ways`, `## 4.
-spawn` and `## 5. governance` (steps 1 and 2 above share the first). On an
-empty chain the first run sends 28 transactions: 13 addpkg,
-`SetOpen(threshold, false)`, 5 `SetListed`, 5 `Dig` (each both ways),
-`SetOpen(portalhall, true)`, `SetSpawn(commons)`, `SetPolicy` and
-`Propose(accept)`.
+0. On a run that finds the world live (a launch that resumes), close the
+   Threshold before anything else (step 2 says why), whatever stops the run
+   later.
+1. The namespace and the money. `nym-warren001` must be the key's: if
+   nobody holds it, the key registers it (`r/sys/namereg/v0.Register`, free
+   on Onyx and mainnet when this was written); if another address does, the
+   run stops. On a local chain this is skipped unless
+   `WARREN_REGISTER_NAME=1`: a gnodev loads the registry on the first query
+   to it and replays its chain. Before the first package the key must hold
+   `WARREN_MIN_BALANCE`. On Onyx and mainnet its default is worked out from
+   the table of deposits in tools/chain.sh (`deposit_of`): every package's,
+   the calls' and (when the run registers) Register's, with the 25% headroom
+   the wait warns at (step 2), plus the launch's fees, rounded up to a whole
+   GNOT. That is 53 GNOT, or 54 when the run registers the name. A key
+   funded with exactly 53 GNOT ran the launch, with test files, on a local
+   chain that parks packages without a single shortfall warning, and ended
+   with 10.77 GNOT.
+2. The packages (`tools/deploy.sh`): `p/kit`, `p/grammar`, `p/scene`,
+   `p/templates`, `p/mapsvg`, `p/kittest`, `r/world`, `r/stewards`, the five
+   launch rooms and `r/home`, the namespace's front page (it keeps nothing
+   and only reads the world). A package already at its path counts only if
+   the launch key submitted it (`vm/qpkgmeta_json`'s `creator`); otherwise
+   the run stops before anything is sent. Where packages park, all 14 are
+   submitted back to back, and a parked one is never resubmitted (a new
+   submission would replace it). An absent answer is believed only after
+   three reads 5 s apart, since a node that lags can answer absent for a
+   parked package. The run then waits for the world, and the moment it is
+   live its admin closes the Threshold (`SetOpen("threshold", false)`), so
+   that no stranger can dig an exit from every newcomer's first room (§9.7,
+   known costs). Builders open portals in the portal hall instead. A package
+   other than the world that an approver rejects meanwhile is logged, and
+   stops the run only once the Threshold is closed. Then the run waits for
+   the rest. Each of the two waits lasts up to `WARREN_LIVE_WAIT` (four
+   days), so a run can last eight. Every change of status is logged with
+   the time, and a node that stops answering is waited out. Every
+   `WARREN_BALANCE_EVERY` seconds the balance is compared with the deposits
+   still to be charged, with 25% headroom: the network takes a package's
+   deposit from its creator only when it enables it, and a package whose
+   creator cannot pay stays parked, with nothing on chain to say so.
+3. Governance, first: check that the key submitted `stewards/v1`, offer
+   governance to it (`SetPolicy`), and accept it as the first steward
+   (`stewards.Propose("accept", "", reason)`; with the council's threshold
+   of 1 a proposal executes at once).
+4. The council lists the five launch rooms, each with the reason it is
+   recorded with (`Propose("list", <room>, reason)`).
+5. As the rooms' owner, dig the layout of §11 both ways (Threshold n/s
+   commons, e/w library, w/e tinker, s/n portalhall; library u/d
+   observatory), warning about any other exit the Threshold has, then open
+   the portal hall (`SetOpen`). A Dig the world refuses stops the run with a
+   hint to `Undig` what is in the way.
+6. The council makes the commons the spawn
+   (`Propose("spawn", "commons", reason)`): newcomers arrive beside the
+   Warden, `home` leads there, and the home page opens on its picture. This
+   is the launch's last act, and the mark that it is finished.
 
-Once the stewards govern, a run only checks and reports: a launch room the
-council unlisted gets a `!! <room> is unlisted, and the stewards govern`
-line, never a Propose; a portal hall its owner closed is reported, not
-reopened; and a spawn that is not the commons is reported (`!! the spawn is
-<path>, not the commons, and the stewards govern: moving it is a proposal
-of theirs (Propose spawn commons), not this script's`), not moved. The one
-thing it still does is close the Threshold, which its owner (the admin)
-may do under any governance. A second run on a launched world sends 0
-transactions; after an interruption, run it again and it resumes.
+The log's sections are `## 0. the Threshold, first (the world is live)`
+(only on a run that finds it so), `## 1. namespace and balance`, `## 2.
+packages`, `## 3. governance`, `## 4. rooms, listed by the stewards`, `## 5.
+ways`, `## 6. spawn, set by the stewards` and `## done`. On an empty chain
+the first run sends 29 transactions: 14 addpkg, `SetOpen(threshold,
+false)`, `SetPolicy`, `Propose(accept)`, 5 `Propose(list)`, 5 `Dig` (each
+both ways), `SetOpen(portalhall, true)` and `Propose(spawn)`; 30 where it
+registers the namespace. The council's page then records 7 acts, each with
+its reason: accepting governance, the five listings and the spawn. The world
+ends as it did when the admin listed the rooms and set the spawn before
+handing governance over: the same WorldJSON and MapSVG, and every launch
+room's RoomJSON the same but for `registered`, the height at which the room
+registered. The changelog holds the same entries in another order.
 
-**On Onyx.** Put the deploy key (`warren-dev`,
-`g1h32vs2xsguxu3pr7cayzdsgpwjhuxnhlvh882s`) in gnokey's home and its
-password in `~/.warren/onyx-dev.pass`; the key becomes the world's admin,
-the Threshold's owner, the first steward and the owner of the five rooms.
-(Under inert, EnablePackage runs `init` with the creator as origin, so
-`cur.Previous()` in `init` is the deploy key and RegisterRoom's owner check
-holds.) Fund it with about 45 to 50 GNOT: the final rehearsal locked 38.63
-GNOT of deposit and paid 2.04 GNOT in fees (wave 3's code: 66.4 and 1.96),
-and each simulation needs its fee free, plus any `InertSubmissionCharge`
-for 13 packages (off by default in v1.8.1). Check that the
-example dependencies are live (`p/nt/avl/v0`, `p/nt/seqid/v0`,
-`p/nt/ufmt/v0`, `p/nt/mux/v0`, `p/nt/testutils/v0`, `p/moul/txlink/v0`,
-`p/nt/markdown/foreign/v0`) and that the key may deploy under
-`nym-warren001`. Run `tools/launch.sh -n onyx`, then once more (0
-transactions). Verify: `WorldJSON` has policy
-`gno.land/r/nym-warren001/stewards/v1` and spawn
+Once the launch is finished (the stewards govern and the council has set a
+spawn), a run only checks and reports. A launch room the council unlisted
+gets a `!! <room> is unlisted, and the launch is finished: listing it again
+is the council's decision (Propose list <room>), not this script's` line,
+never a proposal. A way or a portal hall its owner closed is reported, not
+restored. A spawn that is not the commons is reported (`!! the spawn is
+<path>, not the commons, and the launch is finished: moving it is the
+council's decision (Propose spawn commons), not this script's`), not moved.
+The one thing it still does is close the Threshold, which its owner (the
+admin) may do under any governance. A second run on a launched world sends
+0 transactions; after an interruption, run it again and it resumes.
+`tools/ci/rehearse-launch.sh` stops a launch on a fresh gnodev three times
+(after five submissions, once the Threshold is closed, and between two of
+the council's proposals) and resumes it. It then checks the 29
+transactions, none sent twice, the end state, the council's record and the
+front page. CI runs it on every push.
+
+**On Onyx and mainnet.** On Onyx, on 13 and 14 December 2026, the deploy
+key (`warren-dev`, `g1h32vs2xsguxu3pr7cayzdsgpwjhuxnhlvh882s`) became the
+world's admin, the Threshold's owner, the first steward and the owner of the
+five rooms. (Under inert, EnablePackage runs `init` with the creator as
+origin, so `cur.Previous()` in `init` is the deploy key and RegisterRoom's
+owner check holds.) That launch ran in the older order: 28 transactions
+without the front page, and the admin listed the rooms and set the spawn
+before handing governance over, so the council's only act there is
+accepting it. The README lists its transactions. For mainnet
+(`https://rpc.gno.land:443`, chain `gnoland-1`), check that the example
+dependencies are live (`p/nt/avl/v0`, `p/nt/seqid/v0`, `p/nt/ufmt/v0`,
+`p/nt/mux/v0`, `p/nt/testutils/v0`, `p/moul/txlink/v0`,
+`p/nt/markdown/foreign/v0`) and fund the key with the minimum above. Each
+simulation needs its fee free in the key, and any `InertSubmissionCharge`
+(off by default in v1.8.1) comes on top for 14 packages. Run
+`tools/launch.sh -n mainnet`, then once more (0 transactions). Verify:
+`WorldJSON` has policy `gno.land/r/nym-warren001/stewards/v1` and spawn
 `gno.land/r/nym-warren001/rooms/commons/v1`, `RoomJSON("threshold")` has
-`open` false, the home map shows the six rooms, and a fresh key can play
-the quest. Mainnet (`-n mainnet`: `https://rpc.gno.land:443`, chain
-`gnoland-1`) runs the same 28 transactions; fund its key the same way.
+`open` false, the home map shows the six rooms, `r/nym-warren001/home`
+renders, and a fresh key can play the quest.
 
 **Deposit caps on parked networks.** An inert submission charges no
 deposit: the code is compiled, `init` runs and the deposit is taken only
@@ -2516,10 +2591,18 @@ transaction, which fails with `std.UnauthorizedError`. On gnodev,
 loads them, and a deployed package is live in its own block. Fund a
 scratch key from `test1`, then run `WARREN_PASSFILE=<scratch pass>
 tools/launch.sh -n local -k <key> -H <scratch keys>` (`WARREN_RPC` and
-`WARREN_WEB` for other ports).
+`WARREN_WEB` for other ports). A local gnoland v1.8.1 whose genesis sets
+`code_submission_policy` to "inert" and names an approver key parks
+packages as Onyx does (genesis packages are exempt, so the examples load
+live), and gnokey's `enablepkg` and `rejectpkg` play the approver. On 14
+December 2026 the launch above went through on one: the approver rejected
+the tinker during the wait for the world; the run closed the Threshold the
+moment the world went live and then stopped (exit status 3); the next run
+resubmitted the tinker and finished; and the one after sent nothing.
 
-**Measured launch** (local gnodev v1.8.1, the final pre-freeze rehearsal of
-2026-12-13, with test files; gas used / storage):
+**Measured launch** (local gnodev v1.8.1, 14 December 2026, this tree: the
+world with its typed reads, today's order and the front page; with test
+files; gas used / storage):
 
 | Step | Gas | Storage |
 |---|---|---|
@@ -2529,26 +2612,46 @@ tools/launch.sh -n local -k <key> -H <scratch keys>` (`WARREN_RPC` and
 | addpkg p/templates | 137.70M | 35,304 B |
 | addpkg p/mapsvg | 146.63M | 29,969 B |
 | addpkg p/kittest | 32.83M | 8,191 B |
-| addpkg r/world | 374.79M | 118,387 B |
-| SetOpen(threshold, false) | 6.83M | 12 B |
-| addpkg r/stewards | 86.54M | 32,863 B |
-| addpkg rooms/commons | 73.31M | 19,203 B |
-| addpkg rooms/library | 54.94M | 20,165 B |
-| addpkg rooms/tinker | 53.60M | 16,815 B |
-| addpkg rooms/observatory | 55.01M | 17,576 B |
-| addpkg rooms/portalhall | 51.63M | 18,235 B |
-| SetListed (5) | 9.31M to 9.88M | 120 to 165 B |
-| two-way Dig (5) | 12.27M to 15.05M | 4,029 to 4,975 B |
-| SetOpen(portalhall, true) | 7.72M | 0 B |
-| SetSpawn(commons) | 9.95M | 98 B |
-| SetPolicy(stewards) | 6.72M | 157 B |
-| Propose(accept) | 9.14M | 281 B |
-| **Total, 28 transactions** | **1,569.6M** | **386,274 B** |
+| addpkg r/world | 384.89M | 121,539 B |
+| addpkg r/stewards | 86.61M | 32,863 B |
+| addpkg rooms/commons | 73.40M | 19,203 B |
+| addpkg rooms/library | 55.03M | 20,165 B |
+| addpkg rooms/tinker | 53.69M | 16,815 B |
+| addpkg rooms/observatory | 55.10M | 17,576 B |
+| addpkg rooms/portalhall | 51.72M | 18,235 B |
+| addpkg r/home | 79.84M | 11,920 B |
+| SetOpen(threshold, false) | 7.46M | 12 B |
+| SetPolicy(stewards) | 6.73M | 172 B |
+| Propose(accept) | 9.15M | 281 B |
+| Propose(list) (5) | 15.20M to 15.83M | 418 to 482 B |
+| two-way Dig (5) | 12.31M to 15.09M | 4,029 to 4,975 B |
+| SetOpen(portalhall, true) | 7.74M | 0 B |
+| Propose(spawn, commons) | 16.23M | 402 B |
+| **Total, 29 transactions** | **1,696.9M** | **403,198 B** |
 
-The final code cost 2.04 GNOT in fees and locked 38.63 GNOT of deposit,
-40.67 GNOT in all (admin 1,000 → 959.332087 GNOT), 0.20 GNOT more than the
-pre-freeze rehearsal of 2026-12-11 (1,555.1M, 384,435 B, 40.47 GNOT): the
-world +1,113 B (`Handover`, `PlayerJSON.progress`, the succession guards,
+The 14 submissions used 1,502.7M gas and stored 378,990 B, and the 15 calls
+194.1M and 24,208 B. The launch cost 2.21 GNOT in fees and locked 40.32
+GNOT of deposit, 42.53 GNOT in all: the key's balance fell by exactly that,
+42,525,728 ugnot. A second run sent 0 transactions and left the balance
+unchanged. Against the rehearsal of 13 December below (+127.3M gas, +16,924
+B, +1.86 GNOT): the front page is 79.8M gas and 11,920 B; the world's typed
+reads (`Solved`, `Holds`, `NameOf` and `SolvesOf`) add 10.1M and 3,152 B;
+and the new order, where the council lists the rooms and sets the spawn
+with recorded reasons, adds 1,852 B and, with the larger world that the
+stewards and the rooms import, 37.3M gas. On the local chain that parks
+packages, the same launch with test files cost the launch key 42.23 GNOT,
+since there the approver pays the gas of each enable (7.0M for kit to 45.3M
+for the world).
+
+The rehearsal of 13 December 2026, the last before the freeze (the older
+order, the world before its typed reads, no front page; 28 transactions,
+1,569.6M gas, 386,274 B; r/world 374.79M and 118,387 B, the stewards 86.54M,
+the rooms 51.63M to 73.31M, 5 SetListed 9.31M to 9.88M and 120 to 165 B,
+SetSpawn 9.95M and 98 B, SetPolicy 6.72M and 157 B, Propose(accept) 9.14M
+and 281 B, the other steps as above), cost 2.04 GNOT in fees and locked
+38.63 GNOT of deposit, 40.67 GNOT in all (admin 1,000 → 959.332087 GNOT),
+0.20 GNOT more than the pre-freeze rehearsal of 2026-12-11 (1,555.1M,
+384,435 B, 40.47 GNOT): the world +1,113 B (`Handover`, `PlayerJSON.progress`, the succession guards,
 the reserved prefixes, the home page's new lines), templates +726 B
 (`exitWord`), kit +3.7M gas (its deployed test file) and no more storage.
 A second run sent 0 transactions and left the balance unchanged. The same

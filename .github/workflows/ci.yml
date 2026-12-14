@@ -214,6 +214,7 @@ jobs:
       # GNOKEY (default: $(go env GOPATH)/bin); tools/launch.sh also needs
       # bash and jq, which the runner has.
       - name: Put gnodev and gnokey on PATH
+        id: gnobin
         run: |
           bin=$RUNNER_TEMP/gno-toolchain/bin
           echo "$bin" >> "$GITHUB_PATH"
@@ -228,7 +229,9 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
 
-      - run: npm ci
+      - name: npm ci
+        id: install
+        run: npm ci
 
       - name: Playwright version
         id: playwright
@@ -255,10 +258,13 @@ jobs:
 
       # tools/launch.sh on a gnodev of its own (127.0.0.1:29857), stopped
       # after five packages, after the Threshold is closed and between two of
-      # the council's proposals, then run to the end and once more: 28
+      # the council's proposals, then run to the end and once more: 29
       # transactions in all, none twice, none from the last run, and the world
-      # as the launch leaves it (tools/ci/rehearse-launch.sh).
+      # as the launch leaves it (tools/ci/rehearse-launch.sh). It needs only
+      # gnodev, gnokey, bash and jq, so it runs whatever became of npm and
+      # Chromium.
       - name: Launch rehearsal, stopped and resumed
+        if: ${{ !cancelled() && steps.gnobin.outcome == 'success' }}
         env:
           WARREN_REHEARSAL_KEEP: "1"
         run: tools/ci/rehearse-launch.sh
@@ -266,7 +272,7 @@ jobs:
       # Session grants, limits, expiry and revocation, and the world refusing
       # a session key's Join, on a gnodev of its own (127.0.0.1:29657).
       - name: Session signer integration tests
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run test:integration -w @warren/session-signer
 
       # Starts gnodev (127.0.0.1:29757), launches the Warren on it with

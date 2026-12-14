@@ -24,7 +24,16 @@
 # Exit status of the scripts: 0 done; 1 failed, and running again is the
 # remedy (die: a node that did not answer, a transaction that failed); 2
 # usage; 3 stopped for a person to decide (halt: someone else's package or
-# namespace, too little money, a package an approver rejected).
+# namespace, too little money, a package an approver rejected, a condition
+# that cannot change, a transaction whose simulation the chain refuses).
+#
+# A refused simulation is one the node ran and the chain turned down (gnokey
+# prints "deliver transaction failed": the realm panicked, the package does
+# not type-check, the key cannot pay the deposit). Running again would meet
+# the same refusal, so the scripts stop for a person (failed, below). A node
+# behind a public address can lag and refuse what the chain would accept, so
+# on Onyx and mainnet the simulation is tried again after
+# WARREN_REFUSAL_WAITS seconds (default "30 60") before it counts as refused.
 #
 # Env overrides: GNOKEY (binary), GNOKEY_HOME (key home), WARREN_PASSFILE,
 # WARREN_RPC (node), WARREN_WEB (gnoweb, for the links printed at the end),
@@ -32,7 +41,14 @@
 # addpkg's simulation, default 2000000000; Onyx's block limit is 3B),
 # WARREN_SIM_CALL_GAS (of a call's, default 100000000), WARREN_SIM_DEPOSIT
 # and WARREN_SIM_CALL_DEPOSIT (their deposit caps in ugnot, default
-# 100000000 and 10000000).
+# 100000000 and 10000000), WARREN_REFUSAL_WAITS (above; "" on a local
+# chain).
+#
+# Under pipefail, a pipeline whose last command stops reading early (grep -q,
+# head) can fail although its answer is right: the command before it dies of
+# SIGPIPE when it writes again. So text in a variable is tested with a
+# here-string (grep -q ... <<<"$v"), and the first lines are taken with
+# sed -n 1p or awk, which read to the end.
 
 chain_init() {
   case $NET in
@@ -51,6 +67,7 @@ chain_init() {
   SIM_CALL_GAS=${WARREN_SIM_CALL_GAS:-100000000}
   SIM_DEPOSIT=${WARREN_SIM_DEPOSIT:-100000000}
   SIM_CALL_DEPOSIT=${WARREN_SIM_CALL_DEPOSIT:-10000000}
+  if [ "$NET" = local ]; then REFUSAL_WAITS=${WARREN_REFUSAL_WAITS-}; else REFUSAL_WAITS=${WARREN_REFUSAL_WAITS-30 60}; fi
   HOMEFLAG=()
   [ -n "$KEYHOME" ] && HOMEFLAG=(-home "$KEYHOME")
   command -v jq >/dev/null || { echo "jq is required" >&2; exit 2; }
@@ -65,9 +82,22 @@ ts()   { date -u +%Y-%m-%dT%H:%M:%SZ; }
 tlog() { printf '%s %s\n' "$(ts)" "$*"; } # log, with the time (UTC)
 die()  { printf '%s FAILED: %s\n' "$(ts)" "$*" >&2; exit 1; }
 halt() { printf '%s STOPPED: %s\n' "$(ts)" "$*" >&2; exit 3; }
+# failed WHAT: stop after a tx() that did not go through: halt if the chain
+# refused its simulation (running again would meet the same refusal), die
+# otherwise.
+failed() {
+  [ -z "${TX_REFUSED:-}" ] || halt "$1: the chain refuses it (its answer is above); running again would meet the same refusal"
+  die "$1"
+}
 
 # gnot UGNOT: the amount in GNOT, to the hundredth (rounded down).
 gnot() { printf '%d.%02d' $(( $1 / 1000000 )) $(( $1 % 1000000 / 10000 )); }
+
+# plural N ONE MANY: "1 ONE" or "N MANY".
+plural() { if [ "$1" = 1 ]; then echo "1 $2"; else echo "$1 $3"; fi; }
+
+# first N: the first N lines of stdin, reading it all (see SIGPIPE, above).
+first() { awk -v n="$1" 'NR <= n'; }
 
 # password: the key's password on stdin for gnokey -insecure-password-stdin.
 password() { cat "$PASSFILE"; echo; }
@@ -155,30 +185,42 @@ balance() {
   echo "${b:-0}"
 }
 
-# deposit_of PATH: the storage deposit (ugnot) the package locked when Onyx
-# enabled it on 13 and 14 December 2026 (commit 3b45dfc; read from the Onyx
-# indexer's StorageDepositEvents). A launch room's includes the world's
-# record of it, which its init writes. 0 for any other path. The launch's
-# 15 calls locked 2.24 GNOT more there, and their fees and the 13
-# submissions' came to about 1.8 GNOT. In today's order the council
-# records five listings and the spawn as well: on gnodev the 15 calls
-# stored 24,208 B, 2.42 GNOT at Onyx's 100 ugnot a byte (CALLS_DEPOSIT).
+# deposit_of PATH: the storage deposit (ugnot) the package locks when it
+# goes live, at 100 ugnot a byte (Onyx's and mainnet's price). Most are what
+# Onyx locked when it enabled the package on 13 and 14 December 2026 (commit
+# 3b45dfc; read from the Onyx indexer's StorageDepositEvents), which gnodev
+# measures to the hundredth of a GNOT for the same code. Three are gnodev's
+# measure of this tree on 14 December 2026, rounded up to the hundredth:
+# templates (35,304 B) and the world (121,539 B, with its typed reads),
+# which have grown since, and the front page (11,920 B), which was never on
+# Onyx. A launch room's includes the world's record of it, which its init
+# writes. 0 for any other path. The launch's 15 calls locked 2.24 GNOT more
+# on Onyx; in today's order the council records five listings and the spawn
+# as well, and on gnodev the 15 calls stored 24,208 B (CALLS_DEPOSIT).
+# REGISTER_DEPOSIT is what r/sys/namereg/v0.Register stored on gnodev
+# (3,332 B), rounded up. LAUNCH_FEES: the gas fees of the whole launch with
+# test files on gnodev at the minimum price, 1 ugnot per 1000 gas (2.21
+# GNOT for 29 transactions), rounded up; tools/launch.sh asks for them on
+# top of the deposits.
 CALLS_DEPOSIT=2420000
+REGISTER_DEPOSIT=350000
+LAUNCH_FEES=2300000
 deposit_of() {
   case ${1#gno.land/} in
     p/nym-warren001/kit/v1)       echo 1350000 ;;
     p/nym-warren001/grammar/v1)   echo 1270000 ;;
     p/nym-warren001/scene/v1)     echo 2100000 ;;
-    p/nym-warren001/templates/v1) echo 3460000 ;;
+    p/nym-warren001/templates/v1) echo 3540000 ;;
     p/nym-warren001/mapsvg/v1)    echo 3000000 ;;
     p/nym-warren001/kittest/v1)   echo 820000 ;;
-    r/nym-warren001/world/v1)     echo 11730000 ;;
+    r/nym-warren001/world/v1)     echo 12160000 ;;
     r/nym-warren001/stewards/v1)  echo 3290000 ;;
     r/nym-warren001/rooms/commons/v1)     echo 1920000 ;;
     r/nym-warren001/rooms/library/v1)     echo 2020000 ;;
     r/nym-warren001/rooms/tinker/v1)      echo 1680000 ;;
     r/nym-warren001/rooms/observatory/v1) echo 1760000 ;;
     r/nym-warren001/rooms/portalhall/v1)  echo 1820000 ;;
+    r/nym-warren001/home)                 echo 1200000 ;;
     *) echo 0 ;;
   esac
 }
@@ -191,18 +233,30 @@ deposit_of() {
 # it. KIND labels the log line.
 # Sets TX_GAS (gas used), TX_BYTES (storage delta), TX_FEE (gas fee), TX_HASH,
 # TX_HEIGHT and TX_OUT (gnokey's output); returns 1 and prints the error if
-# either step fails.
+# either step fails, with TX_REFUSED=1 if the chain refused the simulation
+# (see the top of this file).
 tx() {
   local kind=$1 dep=$2 sub=$3; shift 3
   local common=(-broadcast -chainid "$CHAIN" -remote "$RPC" -insecure-password-stdin ${HOMEFLAG[@]+"${HOMEFLAG[@]}"})
-  local sim used sfee amt per gw fee sgas=$SIM_GAS sdep=$SIM_DEPOSIT
+  local sim used sfee amt per gw fee sgas=$SIM_GAS sdep=$SIM_DEPOSIT wait
   [ "$sub" = addpkg ] || { sgas=$SIM_CALL_GAS; sdep=$SIM_CALL_DEPOSIT; }
-  sim=$(password | "$GNOKEY" maketx "$sub" "$@" -gas-wanted "$sgas" -gas-fee "$(fee_for "$sgas")" \
-        -max-deposit "${sdep}ugnot" -simulate only "${common[@]}" "$KEY" 2>&1) || true
-  # A here-string, not a pipe: under pipefail, grep -q leaving early made printf die of SIGPIPE on long
-  # output, and a passing simulation read as a failed one.
+  TX_REFUSED=
+  # Here-strings, not pipes, for every test of gnokey's output: under
+  # pipefail, `printf ... | grep -q '^OK!'` read a passing simulation (and a
+  # committed transaction) as a failed one when printf died of SIGPIPE.
+  for wait in 0 $REFUSAL_WAITS; do
+    if [ "$wait" != 0 ]; then
+      tlog "   the chain refused the simulation of $kind; simulating it again in ${wait}s, in case the node lags behind"
+      sleep "$wait"
+    fi
+    sim=$(password | "$GNOKEY" maketx "$sub" "$@" -gas-wanted "$sgas" -gas-fee "$(fee_for "$sgas")" \
+          -max-deposit "${sdep}ugnot" -simulate only "${common[@]}" "$KEY" 2>&1) || true
+    grep -q '^OK!' <<<"$sim" && break
+    grep -q 'deliver transaction failed' <<<"$sim" || break # no answer, or not the chain's refusal
+  done
   if ! grep -q '^OK!' <<<"$sim"; then
-    printf '   simulation of %s failed:\n%s\n' "$kind" "$(printf '%s\n' "$sim" | grep -v '^Enter password' | head -12)" >&2
+    if grep -q 'deliver transaction failed' <<<"$sim"; then TX_REFUSED=1; fi
+    printf '   simulation of %s failed:\n%s\n' "$kind" "$(grep -v '^Enter password' <<<"$sim" | first 12)" >&2
     return 1
   fi
   used=$(printf '%s\n' "$sim" | sed -n 's/^GAS USED: *//p')
@@ -224,7 +278,7 @@ tx() {
   TX_OUT=$(password | "$GNOKEY" maketx "$sub" "$@" -gas-wanted "$gw" -gas-fee "$fee" -max-deposit "${dep}ugnot" \
            "${common[@]}" "$KEY" 2>&1) || true
   if ! grep -q '^OK!' <<<"$TX_OUT"; then
-    printf '   %s failed:\n%s\n' "$kind" "$(printf '%s\n' "$TX_OUT" | grep -v '^Enter password' | head -12)" >&2
+    printf '   %s failed:\n%s\n' "$kind" "$(grep -v '^Enter password' <<<"$TX_OUT" | first 12)" >&2
     return 1
   fi
   TX_GAS=$(printf '%s\n' "$TX_OUT" | sed -n 's/^GAS USED: *//p')

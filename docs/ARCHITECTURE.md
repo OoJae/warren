@@ -16,6 +16,7 @@ normative. A "Planned" paragraph is history.
 | The parser, scenes and the map | `gno/p/nym-warren001/{grammar,scene,mapsvg}/v1` |
 | The government (a k-of-n council) | [`gno/r/nym-warren001/stewards/v1`](../gno/r/nym-warren001/stewards/v1) |
 | The launch rooms | `gno/r/nym-warren001/rooms/*/v1` |
+| The namespace's front page (it keeps nothing and only reads the world) | [`gno/r/nym-warren001/home`](../gno/r/nym-warren001/home) |
 | Hostile rooms and the attack suite | `gno/r/nym-warren001/attacks/*/v1`, with the suite in `attacks/suite/v1` |
 | Gas and storage goldens | [`gno/p/nym-warren001/worldgas/v1/filetests`](../gno/p/nym-warren001/worldgas/v1/filetests) |
 
@@ -38,7 +39,8 @@ On a chain, gnoweb shows the same files: append `$source` to a realm's page
    from the room's `init`. Each handler begins with **`kit.Check(ctx, cur)`**,
    which refuses a caller that is not a Warren world.
 6. Queries cost the players nothing. `reads.gno` holds the JSON reads and
-   `render.gno` the gnoweb pages.
+   the typed reads that another realm can call (`Solved`, `Holds`, `NameOf`
+   and `SolvesOf`), and `render.gno` the gnoweb pages.
 
 ## Why the code is shaped the way it is
 
@@ -61,7 +63,10 @@ helpers that one function calls are written where they are used. Merging ten
 files into one took 0.38M gas off a look. Inlining thirteen rarely called
 methods took 0.21M off every transaction. In all, a look went from 7.48M to
 6.70M, a Join from 9.69M to 8.26M, and the world's deployment from 146 KB to
-118 KB. The comment at the top of `world.gno` has the details.
+118 KB. The typed reads, added afterwards, cost every Join and Do 19,580 gas
+more and the deployment 3,152 B: on gnodev v1.8.1 on 14 December 2026 the
+world stored 121,539 B (384.9M gas, test files included). The comment at the
+top of `world.gno` has the details.
 
 ## Safety, in three places
 

@@ -4,18 +4,19 @@
 # would:
 #
 #   run 1  killed once 5 packages are submitted
-#   run 2  killed once the Threshold is closed (all 13 packages are in)
+#   run 2  killed once the Threshold is closed (all 14 packages are in)
 #   run 3  killed between two of the council's proposals (list library,
 #          then list tinker)
 #   run 4  to the end
 #   run 5  must send nothing
 #
-# Then it checks that the five runs sent 28 transactions in all, none twice,
+# Then it checks that the five runs sent 29 transactions in all, none twice,
 # and that the world ends as the launch means it to: the spawn, the policy,
 # every launch room's listed and open flags, exits and place on the map,
-# and the council's record (accept, five lists, the spawn). With -s it
-# runs the launch straight through instead (28 transactions, then a second
-# run with none).
+# the council's record (accept, five lists, the spawn), and the front page
+# (r/nym-warren001/home) drawn from the world, within its size cap. With -s
+# it runs the launch straight through instead (29 transactions, then a
+# second run with none).
 #
 # usage: tools/ci/rehearse-launch.sh [-s]
 #
@@ -43,6 +44,9 @@ EXAMPLES=gno.land/p/nt/avl/v0,gno.land/p/nt/seqid/v0,gno.land/p/nt/ufmt/v0,gno.l
 
 say()  { printf '[rehearsal] %s\n' "$*"; }
 fail() { printf '[rehearsal] FAILED: %s\n' "$*" >&2; exit 1; }
+# up: whether the node answers. (A pipe into grep -q could fail under
+# pipefail, curl dying of SIGPIPE when grep stops reading.)
+up() { case $(curl -s -m 2 "$RPC/status" 2>/dev/null) in *latest_block_height*) return 0 ;; esac; return 1; }
 
 if curl -s -m 2 "$RPC/status" >/dev/null 2>&1; then
   fail "something already answers on $RPC; stop it or set WARREN_REHEARSAL_RPC_PORT"
@@ -64,11 +68,11 @@ NODE=$!
 printf '%s\n\n\n' "$TEST1_MNEMONIC" | "$GNOKEY" add --recover -insecure-password-stdin -force -home "$DIR/keys" test1 >/dev/null 2>&1
 : > "$DIR/keys/launch.pass"
 for _ in $(seq 1 180); do
-  curl -s -m 2 "$RPC/status" | grep -q latest_block_height && break
+  up && break
   kill -0 "$NODE" 2>/dev/null || { tail -20 "$DIR/gnodev.log"; fail "gnodev exited"; }
   sleep 0.5
 done
-curl -s -m 2 "$RPC/status" | grep -q latest_block_height || fail "gnodev did not come up on $RPC"
+up || fail "gnodev did not come up on $RPC"
 say "gnodev up on $RPC (pid $NODE), files in $DIR"
 
 RUN=0
@@ -102,20 +106,20 @@ launch() {
 
 total=0
 if [ -n "$STRAIGHT" ]; then
-  launch;     [ "$LAST_RC" = 0 ] || fail "run 1 failed: $DIR/run1.log"; [ "$TXS" = 28 ] || fail "run 1 sent $TXS transactions, not 28"
+  launch;     [ "$LAST_RC" = 0 ] || fail "run 1 failed: $DIR/run1.log"; [ "$TXS" = 29 ] || fail "run 1 sent $TXS transactions, not 29"
   launch;     [ "$LAST_RC" = 0 ] || fail "run 2 failed"; [ "$TXS" = 0 ] || fail "run 2 sent $TXS transactions, not 0"
-  total=28
+  total=29
 else
   launch 5;   total=$(( total + TXS )); [ "$LAST_RC" != 0 ] || fail "run 1 finished before it was stopped"
-  # Run 2 submits the other 8 packages and closes the Threshold.
-  launch 9;   total=$(( total + TXS ))
+  # Run 2 submits the other 9 packages and closes the Threshold.
+  launch 10;  total=$(( total + TXS ))
   grep -q 'SetOpen(threshold, false)' "$DIR/run2.log" || fail "run 2 was stopped before closing the Threshold"
   # Run 3: SetPolicy, Propose(accept), Propose(list commons), Propose(list library).
   launch 4;   total=$(( total + TXS ))
   grep -q 'Propose(list, library)' "$DIR/run3.log" || fail "run 3 was stopped before the council listed the library"
   launch;     total=$(( total + TXS )); [ "$LAST_RC" = 0 ] || fail "run 4 failed: $DIR/run4.log"
   launch;     [ "$LAST_RC" = 0 ] || fail "run 5 failed"; [ "$TXS" = 0 ] || fail "run 5 sent $TXS transactions, not 0"
-  [ "$total" = 28 ] || fail "the runs sent $total transactions in all, not 28"
+  [ "$total" = 29 ] || fail "the runs sent $total transactions in all, not 29"
 fi
 # Each transaction, named by the step that sent it (the last "==" line
 # before its "ok:" line).
@@ -150,5 +154,12 @@ while [ "$i" -ge 0 ]; do
 done
 [ "$acts" = "accept  / list commons / list library / list tinker / list observatory / list portalhall / spawn commons / " ] ||
   fail "the council's record is: $acts"
-say "end state as expected: spawn commons, the stewards govern, rooms, exits and map as listed above; the council's record: $acts"
+# The front page: drawn from the world (its first Play link is the spawn's
+# ghost page), and within the 32,000 bytes it keeps to.
+page=$("$GNOKEY" query vm/qrender -data "$NS/home:" -remote "$RPC" | sed '1,/^data: /{/^data: /!d;}' | sed '1s/^data: //') ||
+  fail "cannot read the front page ($NS/home)"
+case $page in "# Warren"*) ;; *) fail "the front page ($NS/home) does not begin with its title: $(printf '%s' "$page" | awk 'NR <= 3')" ;; esac
+case $page in *"/r/nym-warren001/world/v1:ghost/commons)"*) ;; *) fail "the front page does not lead to the commons' ghost page" ;; esac
+[ "${#page}" -le 32000 ] || fail "the front page is ${#page} bytes, over its 32,000"
+say "end state as expected: spawn commons, the stewards govern, rooms, exits and map as listed above; the council's record: $acts; the front page ${#page} bytes"
 say "OK"

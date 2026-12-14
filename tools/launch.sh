@@ -6,6 +6,9 @@
 #
 # usage: tools/launch.sh [-n onyx|mainnet|local] [-k key] [-H gnokey-home] [-T]
 #
+#   0. if the world is live already (a run that resumes), close the
+#      Threshold before anything else (step 2 says why), so that a run that
+#      stops or fails later on, for whatever reason, has closed it first.
 #   1. the namespace and the money. nym-warren001 must be the key's: if
 #      nobody holds it, the key registers it (r/sys/namereg/v0.Register,
 #      free on Onyx and mainnet when this was written); if another address
@@ -13,27 +16,32 @@
 #      WARREN_REGISTER_NAME=1: a gnodev loads the registry on the first
 #      query to it and replays the whole chain, and does not enforce
 #      namespaces anyway. Then, before the first package is submitted, the
-#      key must hold WARREN_MIN_BALANCE (ugnot; default 45 GNOT on Onyx and
-#      mainnet, none on a local chain): Onyx took 36.21 GNOT of deposits for
-#      the 13 packages, 2.24 for the calls (2.42 on gnodev in today's order,
-#      where the council records the listings and the spawn) and about 1.8
-#      in fees. A network
-#      that parks packages takes each one's deposit from its creator only
-#      when it enables it, so the balance is checked again while waiting,
-#      with a warning when it is below what is still to be charged.
+#      key must hold WARREN_MIN_BALANCE (ugnot; none on a local chain). On
+#      Onyx and mainnet the default is worked out from tools/chain.sh's
+#      table: every package's deposit, the calls' (and Register's, when the
+#      run registers), with the 25% headroom the wait below warns at, plus
+#      the launch's fees, rounded up to a whole GNOT (53 GNOT when this was
+#      written; 54 when the run registers the name). A network that parks
+#      packages takes each one's deposit from its creator only when it
+#      enables it, so the balance is checked again while waiting, with a
+#      warning when it is below what is still to be charged; a key funded
+#      with the minimum starts without that warning.
 #   2. the packages (tools/deploy.sh), in dependency order: p/kit,
 #      p/grammar, p/scene, p/templates, p/mapsvg, p/kittest, r/world,
-#      r/stewards and the launch rooms r/rooms/{commons,library,tinker,
-#      observatory,portalhall}. All 13 are submitted at once, and parked ones
-#      are never resubmitted. As soon as the world is live, its admin closes
-#      the Threshold (the world creates it, its first spawn, open, and
-#      builders open their portals in the portal hall instead): while it is
-#      open anyone can dig an exit from it into a room of theirs. Then the
-#      run waits for the rest. The deploying key becomes the world's admin
-#      and the Threshold's owner, the first steward and the owner of every
-#      launch room (each registers itself, unlisted, in its init). deploy.sh
-#      refuses a package that is already there but was submitted by another
-#      key. Never spike/, attacks/ or fixtures/.
+#      r/stewards, the launch rooms r/rooms/{commons,library,tinker,
+#      observatory,portalhall} and r/home, the namespace's front page (it
+#      keeps nothing and only reads the world). All 14 are submitted at
+#      once, and parked ones are never resubmitted. As soon as the world is
+#      live, its admin closes the Threshold (the world creates it, its first
+#      spawn, open, and builders open their portals in the portal hall
+#      instead): while it is open anyone can dig an exit from it into a room
+#      of theirs. A package other than the world that an approver rejects
+#      meanwhile is logged, and stops the run only once the Threshold is
+#      closed. Then the run waits for the rest. The deploying key becomes the
+#      world's admin and the Threshold's owner, the first steward and the
+#      owner of every launch room (each registers itself, unlisted, in its
+#      init). deploy.sh refuses a package that is already there but was
+#      submitted by another key. Never spike/, attacks/ or fixtures/.
 #   3. governance, first: the admin offers it to the stewards
 #      (world.SetPolicy(stewards)), and the steward accepts it
 #      (stewards.Propose("accept", "", reason); with the council's threshold
@@ -63,14 +71,15 @@
 # reason. The world ends as it did when the admin listed the rooms and set
 # the spawn itself: the same spawn, listed rooms, exits, map, open rooms and
 # policy. Compared on gnodev and on a gno v1.8.1 chain that parks packages:
-# WorldJSON, every launch room's RoomJSON and MapSVG came out the same, byte
-# for byte; only the order of the world's changelog differs (the policy
-# entries now come before the listings, and Spawn is last).
-# tools/ci/rehearse-launch.sh checks the end state on every CI run.
+# WorldJSON and MapSVG came out the same, byte for byte, and every launch
+# room's RoomJSON the same in every field but `registered`, the height at
+# which the room registered; the world's changelog holds the same entries in
+# another order (the policy entries now come before the listings, and Spawn
+# is last). tools/ci/rehearse-launch.sh checks the end state on every CI run.
 #
-# On an empty chain the first run sends 28 transactions: 13 addpkg,
+# On an empty chain the first run sends 29 transactions: 14 addpkg,
 # SetOpen(threshold, false), SetPolicy, Propose(accept), 5 Propose(list),
-# 5 Dig (each both ways), SetOpen(portalhall, true) and Propose(spawn); 29
+# 5 Dig (each both ways), SetOpen(portalhall, true) and Propose(spawn); 30
 # where it registers the namespace. A second run sends none.
 #
 # Once the launch is finished (the stewards govern and a spawn has been set
@@ -81,17 +90,24 @@
 # owner (the admin) may do under any governance.
 #
 # Unattended. On Onyx and mainnet the wait for the network's approver can
-# take hours or days (deploy.sh waits up to four days, and logs every change
-# with the time). A run that fails for a reason that running again may cure
-# (a node that did not answer, a transaction that failed) is run again
-# after WARREN_RETRY_SLEEP seconds (default 300), up to WARREN_ATTEMPTS runs
-# in all (default 50 on Onyx and mainnet, 1 on a local chain). A run
-# stopped for a person to decide (exit status 3: someone else's namespace
-# or package, too little money, a package an approver rejected) is not.
-# To leave it running:
+# take hours or days, and logs every change with the time. A run waits
+# twice, each time for up to WARREN_LIVE_WAIT (four days): for the world,
+# then for the rest; so a run can last eight days. A run that fails for a
+# reason that running again may cure (a node that did not answer, a
+# transaction that failed) is run again after WARREN_RETRY_SLEEP seconds
+# (default 300), up to WARREN_ATTEMPTS runs in all (default 50 on Onyx and
+# mainnet, 1 on a local chain). A run stopped for a person to decide (exit
+# status 3: someone else's namespace or package, too little money, a
+# package an approver rejected, a condition that cannot change, a
+# transaction whose simulation the chain refuses) is not. To leave it
+# running:
 #   nohup tools/launch.sh -n mainnet >> launch.log 2>&1 &
 # kill <its pid> stops it and everything it started (deploy.sh, gnokey);
-# running it again picks up where it stopped.
+# running it again picks up where it stopped. One launch at a time: a run
+# holds a lock (a directory in WARREN_LOCK_DIR, default $TMPDIR or /tmp,
+# named for the chain, the key and, on a local chain, the node) and another
+# run on the same chain with the same key stops at once (exit status 2)
+# while the first, or anything it started, is still running.
 #
 # Local: start gnodev from a directory outside the repository (so that it
 # preloads none of Warren's packages) with
@@ -137,19 +153,51 @@ chain_init
 if [ -z "${WARREN_LAUNCH_ATTEMPT:-}" ]; then
   if [ "$NET" = local ]; then ATTEMPTS=${WARREN_ATTEMPTS:-1}; else ATTEMPTS=${WARREN_ATTEMPTS:-50}; fi
   RETRY_SLEEP=${WARREN_RETRY_SLEEP:-300}
+
+  # One launch at a time on a chain with a key: two would submit a parked
+  # package twice (the second replaces the first) and record the council's
+  # acts twice. The lock directory holds the pids of this script and of its
+  # current run; it is someone else's while either is alive (a run whose
+  # launcher was killed with -9 carries on in its own process group).
+  id="$CHAIN $ADDR"
+  [ "$NET" != local ] || id="$id $RPC"
+  LOCK=${WARREN_LOCK_DIR:-${TMPDIR:-/tmp}}
+  LOCK=${LOCK%/}/warren-launch-$(printf '%s' "$id" | cksum | cut -d ' ' -f1).lock
+  if ! mkdir "$LOCK" 2>/dev/null; then
+    [ -s "$LOCK/pids" ] || sleep 1 # (a launch that has just made it writes its pid next)
+    alive=
+    for p in $(cat "$LOCK/pids" 2>/dev/null || true); do
+      ! kill -0 "$p" 2>/dev/null || alive="$alive $p"
+    done
+    if [ -n "$alive" ]; then
+      echo "another launch on $NET as $KEY is running (pid$alive; its lock is $LOCK). Wait for it, or stop it (kill <pid>; a run left behind by a launcher killed with -9: kill -- -<its pid>)." >&2
+      exit 2
+    fi
+    rm -rf "$LOCK" # left by a launch that is gone
+    mkdir "$LOCK" 2>/dev/null || { echo "cannot take the lock $LOCK" >&2; exit 2; }
+  fi
+  echo "$$" > "$LOCK/pids"
+  trap 'rm -rf "$LOCK"' EXIT
+
   n=1
   while :; do
     set -m
     WARREN_LAUNCH_ATTEMPT=$n bash "$0" ${ARGS[@]+"${ARGS[@]}"} &
     child=$!
     set +m
+    echo "$$ $child" > "$LOCK/pids"
     trap 'kill -TERM -- "-$child" 2>/dev/null || true; wait "$child" 2>/dev/null; exit 143' TERM INT HUP
     rc=0
     wait "$child" || rc=$?
     trap - TERM INT HUP
     case $rc in 0|2|3) exit "$rc" ;; esac
     if [ "$n" -ge "$ATTEMPTS" ]; then
-      [ "$ATTEMPTS" = 1 ] || tlog "giving up after $n runs (exit status $rc)"
+      if [ "$ATTEMPTS" != 1 ]; then
+        tlog "giving up after $n runs (exit status $rc)"
+      elif [ "$rc" -gt 128 ]; then
+        # (die says why it failed; a signal says nothing of itself)
+        tlog "the run was stopped by signal $(( rc - 128 )) (exit status $rc); running the launch again picks up where it stopped"
+      fi
       exit "$rc"
     fi
     tlog "run $n failed (exit status $rc); running again in ${RETRY_SLEEP}s ($(( n + 1 )) of $ATTEMPTS)"
@@ -167,10 +215,14 @@ ROOMS="commons library tinker observatory portalhall"
 REGISTRY=gno.land/r/sys/namereg/v0
 
 # The world and what it imports, then the rest, in the order they are
-# submitted.
+# submitted: the stewards, the launch rooms, and last the front page, which
+# imports only the world.
 PKGS="p/$NAME/kit/v1 p/$NAME/grammar/v1 p/$NAME/scene/v1 p/$NAME/templates/v1
 p/$NAME/mapsvg/v1 p/$NAME/kittest/v1 r/$NAME/world/v1 r/$NAME/stewards/v1"
 for r in $ROOMS; do PKGS="$PKGS r/$NAME/rooms/$r/v1"; done
+PKGS="$PKGS r/$NAME/home"
+# shellcheck disable=SC2086 # word splitting is the point
+NPKGS=$(set -- $PKGS; echo $#) # 14
 
 # The reasons the council's acts are recorded with (at most 200 bytes each).
 # What they say of each room was checked in its code: none has a package
@@ -242,15 +294,52 @@ council_spawned() {
   return 1
 }
 
+# close_threshold: with the world live, check who governs it and who owns
+# the Threshold, and close the Threshold if it is open (builders open
+# portals in the portal hall instead). Sets W, admin and THRESHOLD.
+close_threshold() {
+  local policy T
+  W=$(world) || die "cannot read WorldJSON from $WORLD"
+  [ -n "$W" ] || die "WorldJSON returned nothing: is $WORLD live?"
+  admin=$(jq -r .admin <<<"$W")
+  policy=$(jq -r .policy <<<"$W")
+  if [ -n "$policy" ] && [ "$policy" != "$STEWARDS" ]; then
+    halt "the world is governed by $policy, not by $STEWARDS; this script will not touch it"
+  fi
+  T=$(room threshold) || die "cannot read the Threshold from $RPC"
+  [ "$(jq -r .owner <<<"$T")" = "$ADDR" ] || halt "the Threshold is owned by $(jq -r .owner <<<"$T"), not by $KEY ($ADDR)"
+  THRESHOLD=$(jq -r .path <<<"$T")
+  if [ "$(jq -r .open <<<"$T")" = true ]; then
+    tlog "== SetOpen(threshold, false): builders open portals in the portal hall"
+    call "close threshold" "$WORLD" SetOpen threshold false || failed "closing the Threshold"
+  else
+    log "-- threshold: closed"
+  fi
+}
+
 log "# Warren launch on $NET as $KEY ($ADDR)${WARREN_LAUNCH_ATTEMPT:+, run $WARREN_LAUNCH_ATTEMPT}"
 tlog "started"
+
+# A run that resumes a launch whose world is live closes the Threshold
+# first, whatever stops it later.
+THRESHOLD=
+if [ "$(pkg_status "$WORLD" || true)" = live ]; then
+  log ""
+  log "## 0. the Threshold, first (the world is live)"
+  close_threshold
+fi
+
 log ""
 log "## 1. namespace and balance"
 
 # The namespace: who holds nym-warren001 here.
 REGISTER=
 if [ "${WARREN_REGISTER_NAME:-$([ "$NET" = local ] && echo 0 || echo 1)}" != 1 ]; then
-  log "-- namespace: not checked on a local chain (WARREN_REGISTER_NAME=1 checks it): a gnodev loads the name registry when first asked, and replays the chain"
+  if [ "$NET" = local ]; then
+    log "-- namespace: not checked on a local chain (WARREN_REGISTER_NAME=1 checks it): a gnodev loads the name registry when first asked, and replays the chain"
+  else
+    log "-- namespace: not checked (WARREN_REGISTER_NAME=0)"
+  fi
 else
   rc=0
   page=$(query vm/qrender "$REGISTRY:$NAME") || rc=$?
@@ -261,24 +350,24 @@ else
     *) die "cannot read the name registry from $RPC" ;;
   esac
   if [ "$rc" = 0 ]; then
-    holder=$(printf '%s\n' "$page" | sed -nE 's/^Address: (g1[a-z0-9]+).*/\1/p' | head -1)
+    holder=$(sed -nE 's/^Address: (g1[a-z0-9]+).*/\1/p' <<<"$page" | sed -n 1p)
     if [ "$holder" = "$ADDR" ]; then
       log "-- namespace $NAME: held by $KEY"
     elif [ -n "$holder" ]; then
       halt "the namespace $NAME is held by $holder, not by $KEY ($ADDR): nothing can be deployed under it with this key"
-    elif printf '%s\n' "$page" | grep -q "previous name of"; then
-      halt "$NAME is a previous name of another account ($(printf '%s\n' "$page" | grep -o '/u/[a-z0-9_-]*' | head -1)) and cannot be registered"
-    elif ! printf '%s\n' "$page" | grep -q "^# User not found"; then
-      die "cannot tell who holds $NAME from the registry's answer: $(printf '%s' "$page" | head -3)"
+    elif grep -q "previous name of" <<<"$page"; then
+      halt "$NAME is a previous name of another account ($(grep -o '/u/[a-z0-9_-]*' <<<"$page" | sed -n 1p)) and cannot be registered"
+    elif ! grep -q "^# User not found" <<<"$page"; then
+      die "cannot tell who holds $NAME from the registry's answer: $(first 3 <<<"$page")"
     else
       taken=$(qbool gno.land/r/sys/users "IsNameTaken(\"$NAME\")") || die "cannot ask $RPC whether $NAME is taken"
       [ "$taken" = false ] || halt "$NAME was registered once (to an account since deleted, or renamed) and cannot be registered again"
       mine=$(query vm/qrender "$REGISTRY:$ADDR") || die "cannot read $ADDR's name from the registry"
       # shellcheck disable=SC2016 # the backquotes are the page's
-      mine=$(printf '%s\n' "$mine" | sed -nE 's/^# User - `([^`]+)`.*/\1/p' | head -1)
+      mine=$(sed -nE 's/^# User - `([^`]+)`.*/\1/p' <<<"$mine" | sed -n 1p)
       [ -z "$mine" ] || halt "$KEY ($ADDR) already holds the name $mine, and an address holds one name (r/sys/users): register $NAME with the key that is to deploy, or deploy under $mine"
       price=$(query vm/qrender "$REGISTRY:") || die "cannot read the registration price from $RPC"
-      price=$(printf '%s\n' "$price" | sed -nE 's/^Registration price: .*\(([0-9]+)ugnot\).*/\1/p' | head -1)
+      price=$(sed -nE 's/^Registration price: .*\(([0-9]+)ugnot\).*/\1/p' <<<"$price" | sed -n 1p)
       [ "${price:-x}" = 0 ] || halt "registering $NAME costs ${price:-an unknown amount of }ugnot; this script sends no coins: register it by hand (gnokey maketx call -pkgpath $REGISTRY -func Register -args $NAME -send <price>ugnot ...) and run again"
       log "-- namespace $NAME: nobody holds it; $KEY registers it below, once the balance is checked"
       REGISTER=1
@@ -286,10 +375,15 @@ else
   fi
 fi
 
-# The money, before the first package is submitted.
-if [ "$NET" = local ]; then MIN=${WARREN_MIN_BALANCE:-0}; else MIN=${WARREN_MIN_BALANCE:-45000000}; fi
+# The money, before the first package is submitted. owed: the deposits
+# still to be charged (the packages not live, the calls, and Register's if
+# this run registers), as tools/chain.sh's table has them; all: the same for
+# every package. The minimum is all with the 25% headroom deploy.sh's wait
+# warns at, plus the launch's fees, rounded up to a whole GNOT: a key funded
+# with it is still above that warning once the submissions are paid for.
 bal=$(balance) || die "cannot read the balance of $ADDR from $RPC"
-present=0 absent=0 owed=$CALLS_DEPOSIT
+present=0 absent=0 owed=$CALLS_DEPOSIT all=$CALLS_DEPOSIT
+[ -z "$REGISTER" ] || { owed=$(( owed + REGISTER_DEPOSIT )); all=$(( all + REGISTER_DEPOSIT )); }
 for p in $PKGS; do
   st=$(pkg_status "gno.land/$p") || st=
   case $st in
@@ -298,21 +392,24 @@ for p in $PKGS; do
     *) die "cannot read the status of gno.land/$p from $RPC" ;;
   esac
   [ "$st" = live ] || owed=$(( owed + $(deposit_of "gno.land/$p") ))
+  all=$(( all + $(deposit_of "gno.land/$p") ))
 done
-log "-- $KEY holds $(gnot "$bal") GNOT; of the 13 packages, $present are on chain and $absent are not"
+need=$(( (all * 125 / 100 + LAUNCH_FEES + 999999) / 1000000 * 1000000 ))
+if [ "$NET" = local ]; then MIN=${WARREN_MIN_BALANCE:-0}; else MIN=${WARREN_MIN_BALANCE:-$need}; fi
+log "-- $KEY holds $(gnot "$bal") GNOT; of the $NPKGS packages, $(plural "$present" is are) on chain and $(plural "$absent" is are) not"
 if [ "$absent" -gt 0 ] && [ "$present" = 0 ]; then
-  [ "$bal" -ge "$MIN" ] || halt "$KEY ($ADDR) holds $(gnot "$bal") GNOT; the launch needs at least $(gnot "$MIN") GNOT (WARREN_MIN_BALANCE, in ugnot) before its first package: on Onyx it took 36.21 GNOT of deposits, 2.24 for the calls (about 2.42 in today's order) and about 1.8 in fees. Fund the key and run again."
-  [ "$MIN" = 0 ] || log "-- that is at least the $(gnot "$MIN") GNOT the launch asks for before submitting"
+  [ "$bal" -ge "$MIN" ] || halt "$KEY ($ADDR) holds $(gnot "$bal") GNOT; the launch needs at least $(gnot "$MIN") GNOT (WARREN_MIN_BALANCE, in ugnot) before its first package: the deposits ($(gnot "$all") GNOT, tools/chain.sh deposit_of) with 25% headroom, and about $(gnot "$LAUNCH_FEES") GNOT of fees. Fund the key and run again."
+  [ "$MIN" = 0 ] || log "-- that is at least the $(gnot "$MIN") GNOT the launch asks for before submitting (the deposits, $(gnot "$all") GNOT, with 25% headroom, and the fees)"
 elif [ "$absent" -gt 0 ] && [ "$bal" -lt $(( owed * 125 / 100 )) ]; then
-  tlog "!! WARNING: $(gnot "$bal") GNOT is less than the deposits still to be charged, $(gnot $(( owed * 125 / 100 ))) GNOT with 25% headroom (measured on Onyx); continuing, as this launch is under way"
+  tlog "!! WARNING: $(gnot "$bal") GNOT is less than the deposits still to be charged, $(gnot $(( owed * 125 / 100 ))) GNOT with 25% headroom (tools/chain.sh, deposit_of); continuing, as this launch is under way"
 fi
 
 if [ -n "$REGISTER" ]; then
   tlog "== Register($NAME) in $REGISTRY"
-  call "register $NAME" "$REGISTRY" Register "$NAME" || die "registering $NAME"
+  call "register $NAME" "$REGISTRY" Register "$NAME" || failed "registering $NAME"
   rc=0
   page=$(query vm/qrender "$REGISTRY:$NAME") || rc=$?
-  if [ "$rc" != 0 ] || ! printf '%s\n' "$page" | grep -q "^Address: $ADDR"; then
+  if [ "$rc" != 0 ] || ! grep -q "^Address: $ADDR" <<<"$page"; then
     die "$NAME does not resolve to $ADDR after registering it"
   fi
 fi
@@ -323,23 +420,8 @@ log "## 2. packages"
 deploy -s -- $PKGS
 # shellcheck disable=SC2086
 WARREN_DEPOSIT_EXTRA=$CALLS_DEPOSIT deploy -w -u "$WORLD" -- $PKGS
-
-W=$(world) || die "cannot read WorldJSON from $WORLD"
-[ -n "$W" ] || die "WorldJSON returned nothing: is $WORLD live?"
-admin=$(jq -r .admin <<<"$W")
-policy=$(jq -r .policy <<<"$W")
-if [ -n "$policy" ] && [ "$policy" != "$STEWARDS" ]; then
-  halt "the world is governed by $policy, not by $STEWARDS; this script will not touch it"
-fi
-T=$(room threshold) || die "cannot read the Threshold from $RPC"
-[ "$(jq -r .owner <<<"$T")" = "$ADDR" ] || halt "the Threshold is owned by $(jq -r .owner <<<"$T"), not by $KEY ($ADDR)"
-THRESHOLD=$(jq -r .path <<<"$T")
-if [ "$(jq -r .open <<<"$T")" = true ]; then
-  tlog "== SetOpen(threshold, false): builders open portals in the portal hall"
-  call "close threshold" "$WORLD" SetOpen threshold false || die "closing the Threshold"
-else
-  log "-- threshold: closed"
-fi
+# The world is live: close the Threshold now (unless step 0 has).
+[ -n "$THRESHOLD" ] || close_threshold
 
 # shellcheck disable=SC2086
 WARREN_DEPOSIT_EXTRA=$CALLS_DEPOSIT deploy -w -- $PKGS
@@ -351,7 +433,12 @@ if [ -z "$policy" ] && [ "$admin" != "$ADDR" ]; then
 fi
 for r in $ROOMS; do
   J=$(room "$r") || die "cannot read room $r from $RPC"
-  [ "$J" != null ] || die "room $r is not registered: did $NS/rooms/$r/v1's init run?"
+  if [ "$J" = null ] && [ "$NET" != local ]; then
+    sleep 10 # (a node behind a public address may lag the one that said it is live)
+    J=$(room "$r") || die "cannot read room $r from $RPC"
+  fi
+  # A live package cannot be deployed again, so running again cannot cure this.
+  [ "$J" != null ] || halt "room $r is not registered although $NS/rooms/$r/v1 is live: its init did not register it, and a package cannot be replaced at its path"
   path=$(jq -r .path <<<"$J"); owner=$(jq -r .owner <<<"$J")
   [ "$path" = "$NS/rooms/$r/v1" ] || halt "slug $r names $path, not $NS/rooms/$r/v1"
   [ "$owner" = "$ADDR" ] || halt "$r is owned by $owner, not by $KEY ($ADDR)"
@@ -384,10 +471,10 @@ else
     log "-- governance already offered to $STEWARDS"
   else
     tlog "== SetPolicy($STEWARDS) as the admin (an offer)"
-    call "offer governance" "$WORLD" SetPolicy "$STEWARDS" || die "offering governance"
+    call "offer governance" "$WORLD" SetPolicy "$STEWARDS" || failed "offering governance"
   fi
   tlog "== the steward accepts: Propose(accept)"
-  propose accept "" || die "accepting governance"
+  propose accept "" || failed "accepting governance"
   [ "$(world | jq -r .policy)" = "$STEWARDS" ] || die "the world's policy is not $STEWARDS after accepting"
   policy=$STEWARDS
 fi
@@ -403,7 +490,7 @@ for r in $ROOMS; do
   else
     [ -n "$ready" ] || { council_ready; ready=1; }
     tlog "== Propose(list, $r)"
-    propose list "$r" || die "listing $r"
+    propose list "$r" || failed "listing $r"
     [ "$(room "$r" | jq -r .listed)" = true ] || die "$r is not listed after the council's proposal"
   fi
 done
@@ -425,13 +512,13 @@ dig() {
     log "!! $from $dir <-> $to $back is not whole (${fwd:-no way there}, ${bwd:-no way back}), and the launch is finished: its owner closed it, so this script leaves it"
   elif [ -z "$fwd" ] && [ -z "$bwd" ]; then
     tlog "== Dig($from, $dir, $to, $back)"
-    call "dig $from $dir" "$WORLD" Dig "$from" "$dir" "$to" "$back" || die "digging $from $dir"
+    call "dig $from $dir" "$WORLD" Dig "$from" "$dir" "$to" "$back" || failed "digging $from $dir"
   elif [ -z "$fwd" ]; then
     tlog "== Dig($from, $dir, $to) (the way back exists)"
-    call "dig $from $dir" "$WORLD" Dig "$from" "$dir" "$to" "" || die "digging $from $dir"
+    call "dig $from $dir" "$WORLD" Dig "$from" "$dir" "$to" "" || failed "digging $from $dir"
   else
     tlog "== Dig($to, $back, $from) (the way there exists)"
-    call "dig $to $back" "$WORLD" Dig "$to" "$back" "$from" "" || die "digging $to $back"
+    call "dig $to $back" "$WORLD" Dig "$to" "$back" "$from" "" || failed "digging $to $back"
   fi
 }
 
@@ -455,7 +542,7 @@ elif [ -n "$FINISHED" ]; then
   log "!! portalhall is closed; its owner closed it after the launch, so this script leaves it closed"
 else
   tlog "== SetOpen(portalhall, true)"
-  call "open portalhall" "$WORLD" SetOpen portalhall true || die "opening the portal hall"
+  call "open portalhall" "$WORLD" SetOpen portalhall true || failed "opening the portal hall"
 fi
 
 log ""
@@ -469,11 +556,11 @@ elif [ -n "$FINISHED" ]; then
 else
   council_ready
   tlog "== Propose(spawn, commons): newcomers arrive beside the Warden"
-  propose spawn commons || die "making the commons the spawn"
+  propose spawn commons || failed "making the commons the spawn"
   [ "$(world | jq -r .spawn)" = "$COMMONS" ] || die "the spawn is not the commons after the council's proposal"
 fi
 
 log ""
 tlog "## done"
 world | jq -c '{spawn, policy, rooms, players, items, height}'
-log "home: $WEB/r/$NAME/world/v1   stewards: $WEB/r/$NAME/stewards/v1"
+log "front page: $WEB/r/$NAME/home   world: $WEB/r/$NAME/world/v1   stewards: $WEB/r/$NAME/stewards/v1"

@@ -11,7 +11,10 @@
 # -s submits only: what is absent is sent, and nothing is waited for.
 # -w waits only: nothing is sent, and a package that is absent stops the run.
 # -u (with -w) returns as soon as these module paths (comma-separated) are
-#    live; the other packages are watched and logged meanwhile.
+#    live; the other packages are watched and logged meanwhile. One of the
+#    others that is absent (rejected) is logged and does not stop this wait,
+#    so that tools/launch.sh can close the Threshold the moment the world is
+#    live; the wait for all of them, which follows, stops on it.
 #
 # -T leaves out *_test.gno and *_filetest.gno. gnokey uploads them and the
 # chain parses them, which costs gas (measured on gnodev: scene 256.0M with
@@ -23,8 +26,13 @@
 #   - live already: skipped (so a second run deploys nothing), but only if
 #     KEY submitted it: a package someone else put at the path stops the run;
 #   - parked (inert): never resubmitted (a new submission would replace the
-#     parked one), only waited for, and also KEY's only;
-#   - absent: simulated first, then sent with -gas-wanted = the simulated gas
+#     parked one and could restart its review), only waited for, and also
+#     KEY's only;
+#   - absent: on a network that parks, read twice more, WARREN_ABSENT_RECHECK
+#     seconds apart (default 5), and believed only if every read says so: a
+#     node that lags (or one of several behind a public address) can answer
+#     absent for a package that is parked. Then simulated first, and sent
+#     with -gas-wanted = the simulated gas
 #     x 1.3 and -gas-fee = that gas at the chain's price (>= 1ugnot/1000gas).
 #     -max-deposit caps the storage deposit: the simulated fee x 1.5. On a
 #     network that parks packages it is also at least 400 ugnot per byte of
@@ -60,9 +68,10 @@
 # wait for the packages to go live: default 345600, four days, on Onyx and
 # mainnet, and 1800 on a local chain), WARREN_POLL (seconds between looks:
 # default 30 on a network that parks, 5 otherwise), WARREN_DEPOSIT_PER_BYTE
-# (the 400 above, in ugnot) and WARREN_DEPOSIT_MIN (the 5 GNOT, in ugnot).
-# See tools/chain.sh. Exit status: 0 all live (or, with -s, all submitted);
-# 1 a failure that running again may cure; 3 stopped for a person.
+# (the 400 above, in ugnot), WARREN_DEPOSIT_MIN (the 5 GNOT, in ugnot) and
+# WARREN_ABSENT_RECHECK. See tools/chain.sh. Exit status: 0 all live (or,
+# with -s, all submitted); 1 a failure that running again may cure; 3
+# stopped for a person.
 set -euo pipefail
 
 NET=onyx
@@ -100,6 +109,7 @@ BALANCE_EVERY=${WARREN_BALANCE_EVERY:-600}
 EXTRA=${WARREN_DEPOSIT_EXTRA:-0}
 PER_BYTE=${WARREN_DEPOSIT_PER_BYTE:-400}
 DEP_MIN=${WARREN_DEPOSIT_MIN:-5000000}
+RECHECK=${WARREN_ABSENT_RECHECK:-5}
 [ -n "$PARKS" ] || { PER_BYTE=0; DEP_MIN=0; } # nothing parks: the simulation is exact
 
 # floor_for DIR: the least -max-deposit (ugnot) for the package in DIR.
@@ -125,6 +135,15 @@ if [ -n "$UNTIL" ]; then
     case " ${MODS[*]} " in *" $u "*) ;; *) usage ;; esac
   done
 fi
+# The packages, in words: the one path, or "all N packages".
+if [ ${#MODS[@]} = 1 ]; then ALL=${MODS[0]}; else ALL="all ${#MODS[@]} packages"; fi
+
+# awaited MOD: whether the wait is for MOD (every package, without -u).
+awaited() {
+  [ -z "$UNTIL" ] && return 0
+  case ",$UNTIL," in *",$1,"*) return 0 ;; esac
+  return 1
+}
 
 # check_creator MOD STATUS: the world's admin, the first steward and every
 # launch room's owner are whoever submitted the package: never build on
@@ -138,28 +157,48 @@ check_creator() {
 # submit: send every package that is absent, in order. Every status is read
 # first, and the creator of every package already there checked, so that a
 # package someone else put at one of the paths stops the run before anything
-# is sent.
+# is sent. On a network that parks, absent must be the answer of three reads.
 submit() {
-  local i st mod dir floor src sts
+  local i st mod dir floor src sts meta look absent
   sts=()
   for i in "${!MODS[@]}"; do
     st=$(pkg_status "${MODS[$i]}") || st=
     case $st in
-      live|inert) check_creator "${MODS[$i]}" "$st" ;;
-      absent) ;;
+      live|inert|absent) ;;
       *) die "cannot read the status of ${MODS[$i]} from $RPC" ;;
     esac
     sts[i]=$st
+  done
+  if [ -n "$PARKS" ]; then
+    for look in 2 3; do
+      absent=
+      for i in "${!MODS[@]}"; do [ "${sts[$i]}" != absent ] || absent=1; done
+      [ -n "$absent" ] || break
+      sleep "$RECHECK"
+      for i in "${!MODS[@]}"; do
+        [ "${sts[$i]}" = absent ] || continue
+        st=$(pkg_status "${MODS[$i]}") || st=
+        case $st in
+          absent) ;;
+          live|inert) tlog "   ${MODS[$i]}: absent at first, $st at look $look; not resubmitting" ;;
+          *) die "cannot read the status of ${MODS[$i]} from $RPC" ;;
+        esac
+        sts[i]=$st
+      done
+    done
+  fi
+  for i in "${!MODS[@]}"; do
+    case ${sts[$i]} in live|inert) check_creator "${MODS[$i]}" "${sts[$i]}" ;; esac
   done
   for i in "${!MODS[@]}"; do
     mod=${MODS[$i]} dir=${DIRS[$i]} st=${sts[$i]}
     case $st in
       live)
-        if pkg_meta "$mod" | grep -q '"pending":true'; then
-          log "== $mod live (a redeploy is parked over it), skipping"
-        else
-          log "== $mod live, skipping"
-        fi
+        meta=$(pkg_meta "$mod") || meta=
+        case $meta in
+          *'"pending":true'*) log "== $mod live (a redeploy is parked over it), skipping" ;;
+          *) log "== $mod live, skipping" ;;
+        esac
         continue ;;
       inert)
         log "== $mod already submitted and parked; not resubmitting"
@@ -172,7 +211,7 @@ submit() {
       find "$dir" -maxdepth 1 -type f ! -name '*_test.gno' ! -name '*_filetest.gno' -exec cp {} "$src/" \;
     fi
     tlog "== submitting $mod${STRIP:+ (without tests)}"
-    tx "addpkg $mod" "atleast:$floor" addpkg -pkgpath "$mod" -pkgdir "$src" || die "submitting $mod"
+    tx "addpkg $mod" "atleast:$floor" addpkg -pkgpath "$mod" -pkgdir "$src" || failed "submitting $mod"
     [ "$src" = "$dir" ] || rm -rf "$src"
   done
 }
@@ -190,12 +229,12 @@ outstanding() {
 # wait_live: watch every package until those in UNTIL (all, if empty) are
 # live, logging each change with the time; give up after WAIT seconds.
 wait_live() {
-  local i meta st why ready t0 now last_bal=0 short_since=0 short_said=0 quiet='' beat out bal need parked
+  local i meta st why ready t0 now last_bal=0 short_since=0 short_said=0 quiet='' beat out bal need parked gone=''
   ST=() WHY=() GONE=()
   for i in "${!MODS[@]}"; do ST[i]=''; WHY[i]=''; GONE[i]=0; done
   t0=$(date +%s)
   beat=$t0
-  tlog "waiting for ${UNTIL:-all ${#MODS[@]} packages} to go live (at most ${WAIT}s; a look every ${POLL}s)"
+  tlog "waiting for ${UNTIL:-$ALL} to go live (at most ${WAIT}s; a look every ${POLL}s)"
   while :; do
     out=
     for i in "${!MODS[@]}"; do
@@ -226,10 +265,14 @@ wait_live() {
         case $st in
           live|inert) [ -n "${ST[$i]}" ] || check_creator "${MODS[$i]}" "$st" ;;
           absent)
-            if [ "${ST[$i]}" = inert ]; then
+            if ! awaited "${MODS[$i]}"; then
+              # Not what this wait is for: say so, and go on waiting.
+              tlog "!! ${MODS[$i]} is absent: an approver rejected it or its creator withdrew it, or it was never submitted. This wait goes on until $UNTIL is live; the wait for all the packages stops on it."
+            elif [ "${ST[$i]}" = inert ]; then
               halt "${MODS[$i]} was parked and is now absent: an approver rejected it, or its creator withdrew it. Nothing resubmits it by itself; running the launch again submits it anew. Its last answer: $meta"
-            fi
-            halt "${MODS[$i]} is absent: an approver rejected it or its creator withdrew it after it was submitted, or it was never submitted. Nothing resubmits it by itself; running the launch again (or deploy.sh without -w) submits it anew." ;;
+            else
+              halt "${MODS[$i]} is absent: an approver rejected it or its creator withdrew it after it was submitted, or it was never submitted. Nothing resubmits it by itself; running the launch again (or deploy.sh without -w) submits it anew."
+            fi ;;
         esac
         ST[i]=$st WHY[i]=$why
       fi
@@ -244,14 +287,12 @@ wait_live() {
 
     ready=1
     for i in "${!MODS[@]}"; do
-      if [ "${ST[$i]}" != live ]; then
-        if [ -z "$UNTIL" ] || case ",$UNTIL," in *",${MODS[$i]},"*) true ;; *) false ;; esac; then
-          ready=
-        fi
-      fi
+      [ "${ST[$i]}" = live ] || ! awaited "${MODS[$i]}" || ready=
     done
     if [ -n "$ready" ]; then
-      tlog "   ${UNTIL:-all ${#MODS[@]} packages} live"
+      gone=
+      for i in "${!MODS[@]}"; do [ "${ST[$i]}" != absent ] || gone="$gone ${MODS[$i]}"; done
+      tlog "   ${UNTIL:-$ALL} live${gone:+; absent:$gone}"
       return 0
     fi
 
@@ -283,7 +324,7 @@ wait_live() {
       beat=$now
       parked=0
       for i in "${!MODS[@]}"; do [ "${ST[$i]}" = live ] || parked=$(( parked + 1 )); done
-      tlog "   still waiting: $parked of ${#MODS[@]} not live, $(( (now - t0) / 60 )) minutes in"
+      tlog "   still waiting: $parked of ${#MODS[@]} not live, $(plural $(( (now - t0) / 60 )) minute minutes) in"
     fi
     sleep "$POLL"
   done

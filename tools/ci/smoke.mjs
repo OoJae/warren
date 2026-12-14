@@ -22,6 +22,7 @@
 //       the stewards    vm/qrender draws the council's page;
 //       each room       the world's RoomJSON("<slug>") names the room's
 //                       realm, and SceneSVG("<slug>") draws it (p/scene);
+//       the front page  vm/qrender draws r/home, from the world's reads;
 //   - for the record only, whether each non-test .gno file on chain is the
 //     same, byte for byte, as in this checkout.
 //
@@ -50,13 +51,15 @@ const NETWORKS = {
 const NS = "nym-warren001";
 const WORLD = `gno.land/r/${NS}/world/v1`;
 const STEWARDS = `gno.land/r/${NS}/stewards/v1`;
+const HOME = `gno.land/r/${NS}/home`;
 const ROOMS = ["commons", "library", "tinker", "observatory", "portalhall"];
-// tools/launch.sh's CORE then REST: never spike/, attacks/ or fixtures/.
+// tools/launch.sh's PKGS, in its order: never spike/, attacks/ or fixtures/.
 const PACKAGES = [
   ...["kit", "grammar", "scene", "templates", "mapsvg", "kittest"].map((p) => `p/${NS}/${p}/v1`),
   `r/${NS}/world/v1`,
   `r/${NS}/stewards/v1`,
   ...ROOMS.map((r) => `r/${NS}/rooms/${r}/v1`),
+  `r/${NS}/home`,
 ];
 
 const TIMEOUT_MS = 20_000;
@@ -269,6 +272,14 @@ async function checkPackage(net, rel, ctx) {
       const r = await abci(net, "vm/qrender", `${STEWARDS}:`);
       if (!r.ok) return r.error;
       return r.data.startsWith("# Warren stewards") ? "" : `unexpected page: ${short(r.data, 80)}`;
+    });
+  }
+
+  if (path === HOME) {
+    await read("Render", async () => {
+      const r = await abci(net, "vm/qrender", `${HOME}:`);
+      if (!r.ok) return r.error;
+      return r.data.startsWith("# Warren") ? "" : `unexpected page: ${short(r.data, 80)}`;
     });
   }
 
