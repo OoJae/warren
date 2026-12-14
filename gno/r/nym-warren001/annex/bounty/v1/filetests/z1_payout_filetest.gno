@@ -3,7 +3,8 @@
 // A payout: alice plays the Star Chart, walks into the funded strongbox
 // and dials her combination. The room's realm pays her from its own
 // address and stores no more bytes (its Storage line is 0): her address
-// overwrites a free slot of the same length.
+// overwrites a free slot of the same length. Against z3 (the same without
+// the dial), the world stores only the echo's line in the room's log.
 package zplayer
 
 import (
@@ -50,6 +51,7 @@ func main(cur realm) {
 
 // Output:
 // The strongbox swings open. This room has just paid 0.1 GNOT to g1v9kxjcm9ta047h6lta047h6lta047h6lzd40gh.
+// Small print: the command that opens the box pays its own fee and storage deposit, about 0.03 GNOT, so a winner clears about 0.07 GNOT.
 // alice got 100000 ugnot; purse 400000 ugnot
 // The strongbox knows you: it has paid you already.
 
@@ -58,5 +60,5 @@ func main(cur realm) {
 // gno.land/r/nym-warren001/rooms/library/v1: 0
 // gno.land/r/nym-warren001/rooms/observatory/v1: 0
 // gno.land/r/nym-warren001/rooms/tinker/v1: 0
-// gno.land/r/nym-warren001/world/v1: 28956
+// gno.land/r/nym-warren001/world/v1: 28145
 // gno.land/r/nym-warren001/zplayer: 0
