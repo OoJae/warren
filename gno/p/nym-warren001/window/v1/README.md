@@ -1,0 +1,89 @@
+# window: a live Warren room on your realm's page
+
+`gno.land/p/nym-warren001/window/v1`
+
+The Warren's world realm draws any room as it is in the current block: its
+scene, what players have changed in it, its exits and who is standing there
+(`world.SceneSVG(slug)`), and the map around the spawn (`world.MapSVG()`).
+`window` turns that SVG into a Markdown image that gnoweb shows, so any realm
+can put a live room on its own page. A query costs the reader nothing; no
+transaction runs and nothing is stored.
+
+## Paste this
+
+```go
+package mypage
+
+import (
+	"gno.land/p/nym-warren001/window/v1"
+	world "gno.land/r/nym-warren001/world/v1"
+)
+
+func Render(_ string) string {
+	svg := world.SceneSVG("commons") // the Commons as it is in this block
+	return "## The Commons, live\n\n" + window.Link("The Commons", svg, "/r/nym-warren001/world/v1:ghost/commons")
+}
+```
+
+Swap `commons` for any room's slug (the last part of its path before `/vN`).
+The link walks the reader into that room as a ghost. For the map, use
+`world.MapSVG()` and link to `/r/nym-warren001/world/v1:map`.
+
+## API
+
+```go
+func URI(svg string) string              // "data:image/svg+xml;charset=utf-8,<percent-encoded svg>"
+func Image(alt, svg string) string       // "![alt](URI(svg))", or "" when svg is ""
+func Link(alt, svg, href string) string  // Image as a link to href: "/..." on the same site, or "https://..."
+```
+
+- `world.SceneSVG` returns `""` for a room that does not exist, and so do
+  `Image` and `Link`: show your own "no such room" line.
+- `alt` is escaped: control characters become spaces, bidi and zero-width
+  controls are dropped, and `\ [ ] `` ` `` are escaped. Any `href` other
+  than a same-site path or an `https` URL is dropped, and the image is
+  returned without a link.
+- The SVG is percent-encoded with the natives `markdown.MatchCharsetN` and
+  `markdown.PercentEncodeURL`, the same encoder the world uses for its own
+  pages (`svgURI` in `world/v1/render.gno`, which is not exported). Base64
+  would be an interpreted loop costing some 3k gas a byte.
+
+## Does gnoweb show it?
+
+gnoweb's image validator allows `data:` URIs only of type `image/svg+xml`,
+with no size cap of its own (gnoweb v1.8.1 source, recorded in
+`docs/spikes.md` (e)). The limits are `vm/qrender`'s 1 MiB of output and the
+query's gas.
+
+Checked on 14 December 2026, read-only:
+
+- **A local gnoweb (gnodev v1.8.1)** serving the test realm
+  `r/nym-warren001/fixtures/window/v1` showed the Commons through this
+  package as `<img src="data:image/svg+xml;charset=utf-8,...">` inside a link
+  to its ghost page.
+- **Production gnoweb on Onyx** (`onyx.testnets.gno.land`) serves
+  `<img src="data:image/svg+xml...">` for realms other than the Warren's
+  world: `r/g1cyfg3df96qdu6rhqm9gxwy830aggqvqhkn5pev/pixelpub` (`;utf8,`),
+  `r/nym-headcount001/headcount/badge` and
+  `r/g16rrpy3jkzf0c52pmxjue93ed7dtcjzlwemdaa3/bigsvg` (both `;base64,`), and
+  the world's own ghost pages with this package's exact form
+  (`;charset=utf-8,`).
+- **Production gnoweb on gno.land (mainnet)** was not checked: no page there
+  with an SVG data image was found to read, and this package is not deployed
+  there.
+
+## Cost
+
+Measured on a local gnodev v1.8.1 with the Warren launched (see the
+stream's report for the figures and the commands). `vm/qrender` of the test
+realm's page for the Commons returned some 21 KB; the world's `SceneSVG` is
+15 to 18 KB for the launch rooms.
+
+## Tests
+
+`window_test.gno` round-trips SVGs with `#`, `%`, quotes, brackets and text
+in other scripts through `URI` and checks that nothing in the URI can end it
+or break out of a Markdown link. The test realm
+`r/nym-warren001/fixtures/window/v1` (never deployed) renders a live room
+through this package and decodes it back to exactly what `world.SceneSVG`
+returned, before and after a player walks in.
