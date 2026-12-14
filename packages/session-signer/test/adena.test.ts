@@ -95,7 +95,7 @@ describe("adenaSigner", () => {
     ];
     for (const [resp, code] of cases) {
       const e = await failure(adenaSigner(adena(resp), { rpc, chainId: "dev", rpcUrl: RPC_URL, address: k.address }).send(msgs, ""));
-      expect(e.code, String((resp.data as { error: string }).error)).toBe(code);
+      expect(e.code, (resp.data as { error: string }).error).toBe(code);
     }
   });
 

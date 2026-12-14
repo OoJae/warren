@@ -19,7 +19,7 @@ export {
   type UnsignedTx,
 } from "./sign.ts";
 export {
-  adenaSigner, type AdenaContractOptions, type AdenaDoContractParams, type AdenaLike, type AdenaResponse, type AdenaSignerOptions,
+  SESSION_ONLY_GAS_PER_MESSAGE, adenaSigner, sessionOnly, type AdenaContractOptions, type AdenaDoContractParams, type AdenaLike, type AdenaResponse, type AdenaSignerOptions,
 } from "./adena.ts";
 export {
   VaultError, burnerId, openVault, pubOf, sessionId, type Vault, type VaultGrant, type VaultId, type VaultMeta, type VaultOptions,
