@@ -26,6 +26,13 @@ export function revokeAllMsg(creator: string): RevokeAll {
   return { type: "/auth.m_revoke_all_sessions", value: { creator } };
 }
 
+/** What the bank sends among these messages move, in ugnot. */
+export function outgoing(msgs: readonly PoolMsg[]): bigint {
+  let n = 0n;
+  for (const m of msgs) if (m.type === "/bank.MsgSend") n += BigInt(m.value.amount.replace(/ugnot$/u, ""));
+  return n;
+}
+
 function isAdena(m: PoolMsg): m is AdenaMessage {
   return m.type !== "/bank.MsgSend" && m.type !== "/auth.m_revoke_all_sessions";
 }
@@ -133,7 +140,9 @@ export function poolSigner(rpc: Rpc, chainId: string, key: KeyPair): PoolSigner 
   async function simulate(msgs: readonly PoolMsg[]): Promise<Simulation> {
     check(msgs);
     const [a, p] = await Promise.all([account(), rpc.gasPrice()]);
-    const byBalance = probeGas(a.ugnot, p);
+    // The probe's fee is taken before the messages run, so it must leave
+    // what the bank sends move (a drain sends all but a few thousand ugnot).
+    const byBalance = probeGas(a.ugnot - outgoing(msgs), p);
     const byCeiling = probeGas(POOL_FEE_CEILING, p);
     const gas = byCeiling < byBalance ? byCeiling : byBalance;
     if (gas <= 0n) throw new WarrenTxError({ code: "insufficient-funds", action: "faucet", message: `${address} is out of GNOT.`, detail: address });

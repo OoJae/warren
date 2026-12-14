@@ -13,7 +13,7 @@
 // guest's key and a stray session both dead; 16 expired sessions freed by
 // the sweeper; a flag and a paid-elsewhere deposit ending the pass through
 // the watcher; ten passes at once, with the books balanced against the
-// chain; the floor; and the dispenser's refusals.
+// chain; close --drain; the floor; and the dispenser's refusals.
 
 import { spawnSync } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
@@ -198,6 +198,19 @@ describe("a staged pass", () => {
     await tp.pool.release(tp.pool.slotOf(pass.master)?.index ?? 0, "test over");
     const closed = tp.pool.snapshot().closed.at(-1);
     evidence["stagedQuest"] = { commands: rows.length, spendUsed: s?.spendUsed, maxGas: maxGas(rows), burnCycle: closed?.burn, floatBefore: t0, rows };
+  });
+
+  it("close --drain makes a staged player leave, sends every account's balance to the treasury, and the books still match", async () => {
+    expect(await tp.pool.prepare()).toBe(1);
+    const done = await tp.pool.close(true);
+    for (const a of await tp.sponsor.addresses(2)) {
+      expect(await tp.chain.sessions(a)).toEqual([]);
+      expect(await tp.chain.player(a)).toBeNull();
+      expect(await tp.chain.balance(a)).toBeLessThanOrEqual(10_000n);
+    }
+    const rep = await tp.pool.report();
+    expect(BigInt(rep.floatUgnot) + BigInt(rep.burn.totalUgnot)).toBe(tp.funded);
+    evidence["closeDrain"] = { done, float: rep.floatUgnot, burn: rep.burn };
   });
 });
 
