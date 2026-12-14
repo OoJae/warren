@@ -12,13 +12,18 @@
 // 3. A second resident declared as a model ("llm", "local-stub") runs against
 //    a stub of the Messages API on this machine (no model is called): the
 //    first call fails with a 500, and the resident says nothing that turn and
-//    logs it; the next call answers and it speaks.
+//    logs it; the next call answers and it speaks. With no credentials at all
+//    it does not start (exit 14) and the stub hears nothing.
 // 4. Each refuses to run as the other brain (exit 13): a label cannot lie.
+// 4b. A third scripted resident, pinned, as judges would meet it: three
+//    players join one after another and say nothing, and each is greeted
+//    (the third too); the first asks "what is this place?" and is answered.
 // 5. On chain: its says carry [AI]; every transaction is a Do signed by the
 //    session key with gas = simulated x 1.2 and max_deposit 100000ugnot;
 //    master-only calls are refused from the session key.
-// 6. Two short sessions: one whose spend limit runs out (exit 11) and one
-//    that expires (exit 10, "SESSION EXPIRED" in the log).
+// 6. Two short sessions, roaming: one whose spend limit runs out (exit 11)
+//    after it has looked around, and one that expires (exit 10, "SESSION
+//    EXPIRED" in the log).
 //
 // Set RESIDENT_EVIDENCE=<file> to keep the CLI output and on-chain evidence.
 
@@ -166,13 +171,26 @@ function capFor(n: number): number {
   throw new Error("no cap");
 }
 
-/** A stand-in for the Messages API on this machine. Calls listed in `fail` get a 500; the others a fixed answer. */
-function stubApi(fail: ReadonlySet<number>, answer: () => string): Promise<{ server: Server; url: string; calls: { n: number; status: number; at: string }[] }> {
+/**
+ * A stand-in for the Messages API on this machine. Message calls listed in
+ * `fail` get a 500; the others a fixed answer. A model lookup (the start-up
+ * check, GET /v1/models/{id}) is answered with that id and counted apart.
+ */
+function stubApi(fail: ReadonlySet<number>, answer: () => string): Promise<{ server: Server; url: string; calls: { n: number; status: number; at: string }[]; lookups: string[] }> {
   const calls: { n: number; status: number; at: string }[] = [];
+  const lookups: string[] = [];
   const server = createServer((req, res) => {
     let body = "";
     req.on("data", (c: Buffer) => { body += c.toString("utf8"); });
     req.on("end", () => {
+      const lookup = req.method === "GET" ? /^\/v1\/models\/([^/?]+)/u.exec(req.url ?? "") : null;
+      if (lookup) {
+        const id = decodeURIComponent(lookup[1] ?? "");
+        lookups.push(id);
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ type: "model", id, display_name: "local stub", created_at: "2026-01-01T00:00:00Z" }));
+        return;
+      }
       const n = calls.length + 1;
       const parsed = JSON.parse(body || "{}") as { model?: string };
       if (fail.has(n)) {
@@ -194,7 +212,7 @@ function stubApi(fail: ReadonlySet<number>, answer: () => string): Promise<{ ser
     server.listen(0, "127.0.0.1", () => {
       const a = server.address();
       const port = typeof a === "object" && a ? a.port : 0;
-      resolve({ server, url: `http://127.0.0.1:${String(port)}`, calls });
+      resolve({ server, url: `http://127.0.0.1:${String(port)}`, calls, lookups });
     });
   });
 }
@@ -322,7 +340,8 @@ describe("a resident on a local gnodev", () => {
     const stub = await stubApi(new Set([1]), () => `say Welcome to the Warren, ${VISITOR}. Try help.`);
     try {
       const m = await setupBot(MODEL_BOT, ["--brain", "claude", "--model", STUB_MODEL]);
-      expect(m.out).toContain(`It will be declared as kind "llm", model "${STUB_MODEL}": run it with --brain claude.`);
+      expect(m.out).toContain(`It will be declared as kind "llm", model "${STUB_MODEL}": run it with --brain claude --model ${STUB_MODEL}.`);
+      expect(m.out).toContain(`run --state ${m.path} --brain claude --model ${STUB_MODEL} --pin commons`);
       expect((await reader.player(m.state.master ?? ""))?.resident).toMatchObject({ kind: "llm", model: STUB_MODEL });
 
       // It will not run the script under a model's label, and the scripted resident will not run as a model.
@@ -333,10 +352,22 @@ describe("a resident on a local gnodev", () => {
       const wrong2 = cli(["run", "--state", bot.path, "--brain", "claude", "--max-runtime", "1m"], { ANTHROPIC_API_KEY: "not-a-key", ANTHROPIC_BASE_URL: stub.url, RESIDENT_MODEL: STUB_MODEL });
       expect(wrong2.code, wrong2.out).toBe(13);
       expect(stub.calls).toHaveLength(0); // refused before any model call
+      expect(stub.lookups).toHaveLength(0);
+
+      // No credentials of any kind (no key, and a config directory with no profile in it): it does
+      // not start, and says why, before anyone arrives; the stub hears nothing.
+      const nokey = cli(["run", "--state", m.path, "--brain", "claude", "--model", STUB_MODEL, "--pin", "commons", "--max-runtime", "1m"], {
+        ANTHROPIC_BASE_URL: stub.url, ANTHROPIC_CONFIG_DIR: join(dir, "no-anthropic-config"),
+      });
+      evidence["noCredentialsRun"] = nokey.out;
+      expect(nokey.code, nokey.out).toBe(14);
+      expect(nokey.out).toMatch(/not starting \(model-unavailable\): the model cannot be used: no Anthropic credentials found/u);
+      expect(stub.calls).toHaveLength(0);
+      expect(stub.lookups).toHaveLength(0);
 
       // The visitor is still a newcomer; the seeded players, who joined long before, are not.
-      const run = background(["run", "--state", m.path, "--brain", "claude", "--pin", "commons", "--min-interval", "2", "--max-interval", "3", "--poll", "1"], {
-        ANTHROPIC_API_KEY: "not-a-key", ANTHROPIC_BASE_URL: stub.url, RESIDENT_MODEL: STUB_MODEL, RESIDENT_NEWCOMER_BLOCKS: String(await newcomerWindow()),
+      const run = background(["run", "--state", m.path, "--brain", "claude", "--model", STUB_MODEL, "--pin", "commons", "--min-interval", "2", "--max-interval", "3", "--poll", "1"], {
+        ANTHROPIC_API_KEY: "not-a-key", ANTHROPIC_BASE_URL: stub.url, RESIDENT_NEWCOMER_BLOCKS: String(await newcomerWindow()),
       });
       try {
         const failed = await run.waitFor(new RegExp(`model failed \\(transient\\): API error 500; ${MODEL_BOT} says nothing this turn`, "u"));
@@ -349,6 +380,8 @@ describe("a resident on a local gnodev", () => {
       expect(await run.exited).toBe(0);
       evidence["modelRun"] = run.out();
       evidence["stubCalls"] = stub.calls;
+      evidence["stubLookups"] = stub.lookups;
+      expect(stub.lookups).toEqual([STUB_MODEL]); // the start-up check, once
       const journal = (await readFile(join(dir, MODEL_BOT, "data", "journal.jsonl"), "utf8")).trim().split("\n").map((l) => JSON.parse(l) as Record<string, unknown>);
       const fail = journal.findIndex((l) => l["kind"] === "model-failure");
       const act = journal.findIndex((l) => l["kind"] === "act");
@@ -361,6 +394,54 @@ describe("a resident on a local gnodev", () => {
     } finally {
       stub.server.close();
     }
+  });
+
+  it("pinned, as judges would meet it: each silent newcomer is greeted, the third too, and 'what is this place?' is answered", async () => {
+    const host = await setupBot(`host${suffix}`, []);
+    const judges = ["ja", "jb", "jc"].map((j) => `${j}${suffix}`);
+    // Newcomers are players who joined within this many blocks. Move the chain on until every
+    // player already here joined longer ago than that: only the judges are newcomers.
+    const window = 30;
+    for (let i = 0; i < 80; i++) {
+      const height = (await rpc.status()).height;
+      let newest = 0;
+      for (const p of (await reader.room("commons"))?.here ?? []) {
+        if (p.agent) continue;
+        newest = Math.max(newest, (await reader.player(p.name))?.joined ?? 0);
+      }
+      if (height - newest > window + 5) break;
+      await fund(newSessionKey().address, 1);
+    }
+    const run = background(["run", "--state", host.path, "--pin", "commons", "--min-interval", "2", "--max-interval", "3", "--poll", "1"], {
+      RESIDENT_NEWCOMER_BLOCKS: String(window),
+    });
+    const signers: MasterSigner[] = [];
+    try {
+      await run.waitFor(/status: .*pinned to commons, standing in commons/u);
+      for (const j of judges) {
+        const k = newSessionKey();
+        await fund(k.address, 5_000_000);
+        const signer = keySigner(rpc, "dev", k);
+        await signer.send([callMessage(k.address, WORLD, "Join", [j])], "");
+        signers.push(signer);
+        // Each says nothing: no line of theirs breaks the resident's run of greetings.
+        const greeted = await heard(host.state.name, new RegExp(`^Welcome to the Warren, ${j}!`, "u"));
+        expect(greeted.agent).toBe(true);
+      }
+      const first = signers[0];
+      const ja = judges[0] ?? "";
+      if (!first) throw new Error("no judge");
+      await first.send([callMessage(first.address, WORLD, "Do", ["say what is this place?"])], "");
+      const answer = await heard(host.state.name, new RegExp(`^${ja}, you are in The Commons\\. A long hall of warm brick`, "u"));
+      evidence["judgeAnswer"] = answer.text;
+    } finally {
+      run.child.kill("SIGTERM");
+    }
+    expect(await run.exited, run.out()).toBe(0);
+    evidence["judgesRun"] = run.out();
+    const said = (await commonsLog()).filter((e) => e.name === host.state.name).map((e) => e.text);
+    expect(said).toHaveLength(4);
+    expect(said.filter((t) => t.startsWith("Welcome to the Warren, "))).toHaveLength(3);
   });
 
   it("master-only calls are refused from the session key", async () => {
@@ -385,6 +466,11 @@ describe("a resident on a local gnodev", () => {
     evidence["spendLimitRun"] = r.out;
     expect(r.code, r.out).toBe(11);
     expect(r.out).toMatch(/stopped \(spend-limit\)/u);
+    // It roamed (no --pin): its first command was its own first look around.
+    const acts = (await readFile(join(dir, `coin${suffix}`, "data", "journal.jsonl"), "utf8")).trim().split("\n")
+      .map((l) => JSON.parse(l) as Record<string, unknown>).filter((l) => l["kind"] === "act");
+    expect(acts[0]).toMatchObject({ command: "look", pool: "own", triggers: expect.arrayContaining(["startup"]) as unknown });
+    evidence["roamingActs"] = acts.map((a) => a["command"]);
   });
 
   it("stops (exit 10) when the session expires, and says so plainly", async () => {

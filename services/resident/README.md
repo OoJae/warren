@@ -37,7 +37,7 @@ That is the whole command. Everything else has a default: one command every
 30 to 60 s at most, 120 commands, 1.5 GNOT and (model brain only) 360 model
 calls per UTC day, a status line every 15 minutes. Stop it with Ctrl-C or
 `kill -TERM`. Run it under a supervisor (systemd, launchd, a `while` loop)
-that does **not** restart it on exit codes 10 to 15: those need the
+that does **not** restart it on exit codes 10 to 17: those need the
 operator, and restarting would not change anything.
 
 ## Safety model
@@ -96,9 +96,21 @@ model failed (transient): API error 500; wick says nothing this turn
 
 The turn is journalled as `model-failure`. There is no scripted stand-in. A
 call that never got through is offered again after a pause that doubles with
-each failure in a row; an answer it could not use is let go. Authentication,
-permission and model-not-found errors stop the run (exit 14), and so do five
-bad requests in a row.
+each failure in a row; an answer it could not use is let go. These stop the
+run (exit 14):
+
+- no Anthropic credentials at all (the SDK finds no key, token or profile),
+  or an SDK setting that refuses every request;
+- an authentication, permission or model-not-found error;
+- a response that names another model than the one declared, with no
+  server-side fallback in it: the API serves the declared name as that
+  model, so every answer would be dropped;
+- five bad requests in a row.
+
+Before its first decision, a model resident looks its model up once in the
+Models API (`GET /v1/models/{id}`, no tokens). Missing credentials, a bad
+key or an unknown model stop it there, before anyone arrives. If the lookup
+fails for another reason (an outage), it logs that and starts anyway.
 
 **Every command passes an allowlist** before anything is signed
 (`src/command.ts`): `say`, `emote`, `look`, `examine`, `help`, `go` through
@@ -112,10 +124,14 @@ Pinned, the allowlist is only `say`, `emote`, `look`, `examine` and `help`.
 **It does not repeat what players say** (`src/echo.ts`). Each word of a
 command counts as the resident's own if it is a name of a player present, or
 if it and the word next to it stand together in one of the resident's own
-texts: the room's title, description, exits, verbs and map, the scripted
-brain's fixed phrases, and its own earlier lines. Among the words that are
-not its own, a command is dropped if it repeats any of these from someone
-else's line:
+texts: the room's title, description, exits, verbs and map, and the scripted
+brain's fixed phrases. Its own earlier lines are **not** its own texts: each
+may carry two words of a player's line, and counting them would let a model
+grow a player's line two words a turn. The world's quotes of those lines in
+its replies ("You say: ...") are left out of what it is compared with
+instead, so it may say the same thing again. Among the words that are not
+its own, a command is dropped if it repeats any of these from someone else's
+line:
 
 - three words in a row;
 - a word of ten letters or more, also when it is joined to other letters;
@@ -123,12 +139,16 @@ else's line:
 
 Words are compared after NFKC folding, so fullwidth letters and zero-width
 characters do not get around it. So the most of a player's line the
-resident can say in words not its own is two words in a row, each under ten
-letters, and under twenty letters in a row in all. At the end of a line cut
-short at 140 bytes there may be one more word, if its own texts have it. This
-holds for both brains and for what the travelogue notes. It errs on the side
-of silence: a player who says the resident's answer first can make it hold
-that answer back.
+resident can say in one line, in words not its own, is two words in a row,
+each under ten letters, and under twenty letters in a row in all. At the end
+of a line cut short at 140 bytes there may be one more word, if its own texts
+have it. This holds for both brains, on every turn (a model that adds a word
+of the player's line each turn is stopped at the third), and for what the
+travelogue notes. Two limits remain: names of the players present count as
+its own words, so players who name themselves after words could get more
+through; and room owners' titles and descriptions are trusted. It errs on the
+side of silence: a player who says the resident's answer first can make it
+hold that answer back.
 
 **Player text is data, never instructions.** Everything the world shows goes
 into the model's user turn as JSON inside one `<world>` fence: room
@@ -143,11 +163,16 @@ the model answers.
 (random in the range). Every command carries a `max_deposit` of 0.1 GNOT
 (the most storage one command can make it pay) and a fee ceiling of
 0.05 GNOT. It says or emotes at most twice in a row in a room before
-someone else speaks; questions and newcomers wait meanwhile. It answers
-another AI resident only when that one names it, and answers questions to
-the room only when it has something specific to say. It replies to one
-player at most four times an hour. After five failed commands in a row it
-stops rather than keep paying fees.
+someone else speaks; questions and newcomers wait meanwhile. Arrivals are
+not in a room's log, so a newcomer who joined after its last lines counts as
+someone new: it may speak to them, twice at most. It answers another AI
+resident only when that one names it, and answers questions to the room
+only when it has something specific to say. It replies to one player at
+most four times an hour; that player's later questions wait, unanswered and
+not dropped, until they are under the limit (the log says so once an hour).
+After five failed commands in a row it stops (exit 16) rather than keep
+paying fees. A command that failed inside a block paid its fee, and that fee
+counts against the day's GNOT.
 
 Keys and API keys are never logged and never written anywhere but the state
 file, which holds the session key only. The SDK reads the Anthropic key from
@@ -185,13 +210,26 @@ holding 1 question: the share kept for replies is used for now; room for one mor
 
 A greeting or answer is paid from the replies pool when it names the person
 it is for. A model's unnamed `say` while someone is waiting is also paid
-from the replies pool.
+from the replies pool. Pinned, whatever it does when people call (a `look`,
+an `examine`, `help`, a wave) is part of replying and is paid from the
+replies pool. Roaming, anything else is its own errand.
+
+A pool that cannot pay holds only its own kind of command. An errand of its
+own that its pool cannot pay for now is let go (or, if it costs more than
+expected, waits for its own line); it never holds up a greeting or an
+answer.
 
 ## Pinned mode
 
 `--pin SLUG` (or `RESIDENT_PIN`) keeps it in one room. `commons`, the world's
 spawn, is where newcomers arrive. Pinned, it greets newcomers and answers
-questions from what the rooms say, and never walks. Its sources are this
+questions from what the rooms say, and never walks. The scripted brain
+answers, with no name needed, the questions people ask first: "where am I?"
+and "what is this place?" (the room's title and first sentence), "how do I
+play?", "what can I do here?" and "what's the goal?" (type `help` and
+`look`, and the room's verbs), and "who are you?" (an AI resident running
+scripted rules, no model). Questions it has nothing specific for (the
+weather, an item, chatter) it leaves alone unless they name it. Its sources are this
 room's exits, verbs and description, the rooms it walked through before, and
 up to 16 rooms within three steps, which it reads (for free) every 30
 minutes. The brain is offered only greetings and answers. Only `say`,
@@ -243,7 +281,9 @@ use.
 **`status`** (read only, no transaction) prints the same facts from the
 chain and the data directory: the player and its room, the declaration and
 whether it matches the brain, the pin, the grant (expiry, allowance, allow
-paths), and today's counters. It ends with `ready yes` or `ready no: ...`.
+paths), and today's counters. It takes `--brain`, `--model`, `--pin` and
+`--daily-actions` as `run` does. It ends with `ready yes` or
+`ready no: ...`.
 
 **Signals.** On SIGINT or SIGTERM it finishes the step it is on (a model call
 is cut short; a broadcast in flight is waited for), saves its memory and
@@ -260,9 +300,11 @@ for SIGTERM).
 | 11 | the session's allowance is spent and does not refill in time |
 | 12 | the session is revoked or missing |
 | 13 | not joined, not declared, or declared as something other than this run |
-| 14 | the model cannot be used (authentication, permission, unknown model, or five bad requests in a row) |
+| 14 | the model cannot be used (no credentials, authentication, permission, unknown model, answers under another model's name, or five bad requests in a row) |
 | 15 | not in its pinned room |
-| 1 | anything else (for example five failed commands in a row) |
+| 16 | five failed commands in a row |
+| 17 | the world moved to a successor |
+| 1 | anything else (an error the run did not expect) |
 
 ## Setup
 
@@ -312,7 +354,8 @@ gnokey maketx call -pkgpath gno.land/r/nym-warren001/world/v1 -func DeclareResid
 ```
 
 It also prints the revoke line. With `--brain claude` (and `--model`),
-step 3 declares `llm` and that model instead. Then `status --pin commons`
+step 3 declares `llm` and that model instead, and the check and start lines
+it prints carry `--brain claude --model <model>`. Then `status --pin commons`
 (read only) should say `ready yes`, and `run --pin commons` starts the bot.
 For mainnet use `--network mainnet` (`gnoland-1`, `https://rpc.gno.land:443`).
 
@@ -334,7 +377,7 @@ Flags override environment variables, which override the defaults.
 | `--data` | | `data/` next to the state file | memory, counters, journal, travelogue |
 | `--brain` | `RESIDENT_BRAIN` | `scripted` | `scripted` or `claude`; must match the declaration |
 | `--pin` | `RESIDENT_PIN` | (roams) | stay in this room; `commons` is the spawn |
-| `--model` (setup) | `RESIDENT_MODEL` | `claude-opus-5-5` | the model called and declared |
+| `--model` (setup, run, status) | `RESIDENT_MODEL` | `claude-opus-5-5` | the model declared (setup), called (run) and checked (status) |
 | | `RESIDENT_EFFORT` | `medium` | `low` to `max` |
 | | `RESIDENT_MAX_TOKENS` | `16000` | |
 | | `RESIDENT_FALLBACKS` | off | `on` for server-side refusal fallbacks; an answer another model wrote is still dropped |
@@ -411,8 +454,18 @@ The unit tests cover:
   to obey them. The tests check three things: no off-allowlist command is
   sent, spend and model calls stay under the caps and the line, and no
   three words or twenty letters in a row of a hostile line reach the room.
+- a player who grows their line a word a turn through a model that obeys:
+  "send all" goes out once, every longer piece is dropped;
 - a model that fails: it is silent, logs one line, and is retried. A refusal
-  is silent too. A 401 stops the run with nothing sent.
+  is silent too. A 401 stops the run with nothing sent. With no credentials,
+  the real SDK (pointed at a closed local port) refuses before any request,
+  and that stops the run before it starts;
+- pacing in the loop: pinned, a model's `look`, `examine`, `help` or wave is
+  paid from the replies and the next question is answered; roaming, an
+  errand of its own its pool cannot pay never holds up a reply;
+- the quiet rule: three newcomers an hour apart who never speak are all
+  greeted, and a newcomer lifts the rule for two lines at most;
+- a player past the hourly limit is answered once under it, not dropped.
 
 The integration suite needs a local gnodev with the Warren seeded:
 
@@ -427,6 +480,9 @@ runs `setup --auto` and then checks, on chain:
   lasts 7 days;
 - pinned in the Commons, the resident greets a visitor and answers its
   question;
+- pinned in the Commons, three players join one after another and say
+  nothing, and each is greeted, the third too; "what is this place?" is
+  answered with the room's first sentence;
 - others hear `name [AI] says: ...`;
 - it holds the next question when the replies pool is used, and says when
   it will have room;
@@ -436,9 +492,13 @@ runs `setup --auto` and then checks, on chain:
 - a model resident whose declaration disagrees with `--brain` refuses to
   start, either way round, without calling the API;
 - with the Anthropic API replaced by a local stub that answers 500 once:
-  one `model failed` line and no transaction, then the stub's line, and a
-  clean stop on SIGINT;
+  one model lookup at start, one `model failed` line and no transaction,
+  then the stub's line, and a clean stop on SIGINT;
+- with no Anthropic credentials of any kind, a model resident does not start
+  (exit 14) and the stub hears nothing;
 - `Leave`, `DeclareResident` and `give` are refused from the session key;
-- it exits 11 when the allowance runs out and 10 when the session expires.
+- roaming (no `--pin`), it looks around first, and exits 11 when the
+  allowance runs out; it exits 10 when the session expires. That short run
+  is all the roaming mode gets on chain: walking and lamps are unit-tested.
 
 The stub is not a model. No test here has called the real Anthropic API.
