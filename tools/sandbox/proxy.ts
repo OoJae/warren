@@ -73,7 +73,7 @@ const HTML_CSP = "default-src 'none'; style-src 'unsafe-inline'; form-action 'se
 
 class TooLarge extends Error {}
 
-/** Reads a body of at most `max` bytes; past that it stops keeping what arrives and fails with TooLarge. */
+/** Reads a body of at most `max` bytes; past that it keeps nothing more that arrives and fails with TooLarge. */
 function readBody(req: IncomingMessage, max: number): Promise<string> {
   return new Promise((ok, fail) => {
     const declared = Number(req.headers["content-length"] ?? "0");
@@ -146,10 +146,22 @@ export function createProxy(o: ProxyOptions): Server {
     cors(res);
     send(res, status, "application/json", errorBody(id, code, message), extra);
   };
-  /** Answers a body over the limit, then drops the connection, so the rest of the body is never read. */
+  /**
+   * Answers a body over the limit. The rest of the body is read and thrown
+   * away (closing at once would reset the connection under a client still
+   * sending, and it would never see the 413), for at most 10 s after the
+   * answer; then the connection is dropped.
+   */
   const tooLarge = (req: IncomingMessage, res: ServerResponse, answer: (extra: Record<string, string>) => void): void => {
-    res.on("finish", () => { req.destroy(); });
-    answer({ connection: "close" });
+    res.on("finish", () => {
+      if (req.complete) return;
+      req.resume();
+      const t = setTimeout(() => { req.destroy(); }, 10_000);
+      t.unref();
+      req.on("end", () => { clearTimeout(t); });
+      req.on("close", () => { clearTimeout(t); });
+    });
+    answer({});
   };
   const hostOf = (req: IncomingMessage): string => {
     const host = (req.headers.host ?? "").toLowerCase();

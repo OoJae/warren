@@ -277,12 +277,13 @@ describe("the proxy's limits", () => {
     assert.equal((await http("POST", "/", rpcBody("status"))).status, 200);
   });
 
-  it("answers 413 to a chunked body over the limit before it drops the connection", async () => {
+  it("answers 413 to a chunked body over the limit, and keeps none of it", async () => {
     const before = got.length;
     const status = await new Promise<number>((ok, fail) => {
       const r = request({ host: "127.0.0.1", port, method: "POST", path: "/", headers: { "content-type": "application/json" } }, (res) => {
         res.resume();
         ok(res.statusCode ?? 0);
+        r.destroy();
       });
       r.on("error", fail);
       r.write(`{"jsonrpc":"2.0","id":1,"method":"status","params":{"heightGte":"${"1".repeat(3000)}`);

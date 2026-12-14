@@ -9,8 +9,9 @@
 //
 //   node tools/sandbox/smoke.ts http://127.0.0.1:8080 [--node http://127.0.0.1:26657]
 //
-// Exits 1 if any check fails. It sends one faucet request, for a reserved
-// address, which uses one of this client's faucet requests and no drip.
+// Exits 1 if any check fails. It sends two faucet requests, which give no
+// drip (one from "another site", one for a reserved address) but count
+// against this client's faucet limit; on a 429 it waits once and retries.
 
 import { connect } from "node:net";
 import { ALICE, addpkg, b64, tx } from "./test/txs.ts";
@@ -30,6 +31,14 @@ const rpc = (method: string, params: Record<string, unknown> = {}, id: number | 
 async function post(path: string, body: string, headers: Record<string, string> = { "content-type": "application/json" }): Promise<{ status: number; text: string }> {
   const r = await fetch(`${base}${path}`, { method: "POST", headers, body });
   return { status: r.status, text: await r.text() };
+}
+
+/** A faucet request, waiting out this client's faucet limit once (a run sends two; runs in a row can pass it). */
+async function faucet(body: string, headers: Record<string, string>): Promise<{ status: number; text: string }> {
+  const r = await fetch(`${base}/faucet`, { method: "POST", headers, body });
+  if (r.status !== 429 || !/Too many faucet requests/u.test(await r.clone().text())) return { status: r.status, text: await r.text() };
+  await new Promise((ok) => setTimeout(ok, 1000 * Number(r.headers.get("retry-after") ?? "5")));
+  return post("/faucet", body, headers);
 }
 
 /** A raw request line, so that paths are sent exactly as written. */
@@ -93,11 +102,11 @@ for (const m of ["PUT", "DELETE", "PATCH"]) {
   check(r.status === 413, "a 3 MB body", String(r.status));
 }
 {
-  const r = await post("/faucet", `address=${TEST1}`, { "content-type": "application/x-www-form-urlencoded", origin: "https://another-site.example" });
+  const r = await faucet(`address=${TEST1}`, { "content-type": "application/x-www-form-urlencoded", origin: "https://another-site.example" });
   check(r.status === 403, "a faucet form posted from another site's page", String(r.status));
 }
 {
-  const r = await post("/faucet", JSON.stringify({ address: TEST1 }));
+  const r = await faucet(JSON.stringify({ address: TEST1 }), { "content-type": "application/json" });
   check(r.status === 403 && r.text.includes("not funded"), "a drip to gnodev's public test1", r.text.slice(0, 80));
 }
 {
@@ -111,4 +120,5 @@ for (const m of ["PUT", "DELETE", "PATCH"]) {
 }
 
 console.log(failed === 0 ? "all checks passed" : `${String(failed)} check(s) failed`);
-process.exit(failed === 0 ? 0 : 1);
+// not process.exit(), which can cut off output still on its way down a pipe
+process.exitCode = failed === 0 ? 0 : 1;
