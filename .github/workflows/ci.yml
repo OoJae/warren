@@ -7,8 +7,7 @@ name: ci
 #              restore that cache
 #   gno        gno test, gno lint and gno fmt over gno/
 #   tiles      the generated sprite tables are current
-#   web        build (the client for mainnet and for Onyx), unit tests and
-#              lint of every npm workspace
+#   web        build, unit tests and lint of both npm workspaces
 #   e2e        the session signer's integration tests, then Playwright, each
 #              against a fresh local gnodev
 # Nothing here talks to Onyx or mainnet; .github/workflows/smoke.yml does,
