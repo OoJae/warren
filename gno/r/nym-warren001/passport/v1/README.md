@@ -108,12 +108,12 @@ asks nothing costs 0.99M gas.
 - Each question also works as a free query (`vm/qeval`). On a busy machine
   it took 5 to 209 ms for the ordinary and full records and 19 to 295 ms
   for the hostile one, over two runs.
-- The C12 research measured a typed read built into the world at 4.7M to
-  5.1M gas, and its prototype adapter at 9M to 53M
-  (`tmp/research/w2out/verify_rooms-b.json`). In a run on one chain with
-  the same players, that prototype cost 14.38M for ada's `Solved` (9.57M
-  here), 21.66M for both questions (10.19M) and 61.55M for `Holds` on the
-  24-item player (16.10M). The passport finds its patterns with the
+- This project's research notes (C12, kept out of the repo) measured a
+  typed read built into the world at 4.7M to 5.1M gas, and a prototype
+  adapter at 9M to 53M. In one run on one chain with the same players, the
+  prototype cost 14.38M for ada's `Solved` against the passport's 9.57M,
+  21.66M for both questions against 10.19M, and 61.55M for `Holds` on the
+  24-item player against 16.10M. The passport finds its patterns with the
   chain's native matcher (`markdown.MatchCharsetN`) instead of a loop over
   bytes in Gno.
 - Deploying it took 40.25M gas and stored 8,347 B (834,700 ugnot of
