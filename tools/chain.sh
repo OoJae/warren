@@ -18,6 +18,14 @@
 # with 100M gas (a 0.1 GNOT fee) and a 10 GNOT deposit cap; only addpkg
 # needs the 2B gas (scene's parse) and the 100 GNOT cap.
 #
+# Reads go through query(), which asks again (after 2 s, then 5 s) when the
+# node does not answer at all; an answer that is an error is final.
+#
+# Exit status of the scripts: 0 done; 1 failed, and running again is the
+# remedy (die: a node that did not answer, a transaction that failed); 2
+# usage; 3 stopped for a person to decide (halt: someone else's package or
+# namespace, too little money, a package an approver rejected).
+#
 # Env overrides: GNOKEY (binary), GNOKEY_HOME (key home), WARREN_PASSFILE,
 # WARREN_RPC (node), WARREN_WEB (gnoweb, for the links printed at the end),
 # WARREN_GAS_MARGIN (percent, default 130), WARREN_SIM_GAS (gas-wanted of an
@@ -53,7 +61,13 @@ chain_init() {
 }
 
 log()  { printf '%s\n' "$*"; }
-die()  { printf 'FAILED: %s\n' "$*" >&2; exit 1; }
+ts()   { date -u +%Y-%m-%dT%H:%M:%SZ; }
+tlog() { printf '%s %s\n' "$(ts)" "$*"; } # log, with the time (UTC)
+die()  { printf '%s FAILED: %s\n' "$(ts)" "$*" >&2; exit 1; }
+halt() { printf '%s STOPPED: %s\n' "$(ts)" "$*" >&2; exit 3; }
+
+# gnot UGNOT: the amount in GNOT, to the hundredth (rounded down).
+gnot() { printf '%d.%02d' $(( $1 / 1000000 )) $(( $1 % 1000000 / 10000 )); }
 
 # password: the key's password on stdin for gnokey -insecure-password-stdin.
 password() { cat "$PASSFILE"; echo; }
@@ -72,26 +86,100 @@ fee_for() {
   echo "${fee}ugnot"
 }
 
-# query PATH DATA: a raw ABCI query's data, or "" (and status 1) on error.
+# query PATH DATA: a raw ABCI query's data (all of it, for a multi-line
+# answer such as a rendered page). Status 1 and no output if the node
+# answered with an error (no such package, a panic); status 2 if it did not
+# answer at all, after asking twice more (2 s, then 5 s later).
 query() {
-  local out
-  out=$("$GNOKEY" query "$1" -data "$2" -remote "$RPC" 2>&1) || return 1
-  case $out in *"--= Error =--"*) return 1 ;; esac
-  printf '%s\n' "$out" | sed -n 's/^data: //p'
+  local out wait
+  for wait in 0 2 5; do
+    [ "$wait" = 0 ] || sleep "$wait"
+    out=$("$GNOKEY" query "$1" -data "$2" -remote "$RPC" 2>&1) && break
+    # gnokey prints "Log: --= Error =--" for an error the node answered with,
+    # and only "--= Error =--" (unable to call RPC method ...) for none.
+    case $out in *"Log: --= Error =--"*) return 1 ;; esac
+  done
+  case $out in height:*) ;; *) return 2 ;; esac
+  printf '%s\n' "$out" | sed '1,/^data: /{/^data: /!d;}' | sed '1s/^data: //'
 }
 
 # qeval PKG EXPR: the string a read function returns (vm/qeval_json).
 qeval() {
-  local out
-  out=$(query vm/qeval_json "$1.$2") || { echo "qeval $1.$2 failed" >&2; return 1; }
+  local out rc=0
+  out=$(query vm/qeval_json "$1.$2") || rc=$?
+  [ "$rc" = 0 ] || { echo "qeval $1.$2 failed" >&2; return "$rc"; }
   printf '%s' "$out" | jq -r '.results[0].V.value // empty'
 }
 
+# qbool PKG EXPR: "true" or "false", what a bool expression evaluates to
+# (vm/qeval_json writes true as N = 1, little-endian, and false without N).
+qbool() {
+  local out rc=0
+  out=$(query vm/qeval_json "$1.$2") || rc=$?
+  [ "$rc" = 0 ] || return "$rc"
+  case $(printf '%s' "$out" | jq -r '.results[0].N // empty') in
+    AQAAAAAAAAA=) echo true ;;
+    *) echo false ;;
+  esac
+}
+
+# pkg_meta PATH: vm/qpkgmeta_json for PATH ("" and status 1 if no answer).
+pkg_meta() { query vm/qpkgmeta_json "$1"; }
+
 # pkg_status PATH: live, inert or absent ("" if the node did not answer).
-pkg_status() { query vm/qpkgmeta_json "$1" | jq -r '.status // empty' 2>/dev/null; }
+pkg_status() { pkg_meta "$1" | jq -r '.status // empty' 2>/dev/null; }
 
 # pkg_creator PATH: the address that submitted the package ("" if none).
-pkg_creator() { query vm/qpkgmeta_json "$1" | jq -r '.creator // empty' 2>/dev/null; }
+pkg_creator() { pkg_meta "$1" | jq -r '.creator // empty' 2>/dev/null; }
+
+# parks: whether the chain parks new packages until an approver enables
+# them (its code_submission_policy is "inert", as on Onyx and mainnet). If
+# the node does not say, Onyx and mainnet are taken to park and a local
+# chain not to.
+parks() {
+  local p
+  p=$(query params/vm:p:code_submission_policy "" | tr -d '"') || p=
+  case $p in
+    inert) return 0 ;;
+    "") [ "$NET" != local ] ;;
+    *) return 1 ;;
+  esac
+}
+
+# balance: the key's ugnot, as a number ("" and status 1 if no answer).
+balance() {
+  local b rc=0
+  b=$(query "bank/balances/$ADDR" "") || rc=$?
+  [ "$rc" = 0 ] || return "$rc"
+  b=$(printf '%s' "$b" | sed -nE 's/.*[^0-9]([0-9]+)ugnot.*/\1/p')
+  echo "${b:-0}"
+}
+
+# deposit_of PATH: the storage deposit (ugnot) the package locked when Onyx
+# enabled it on 13 and 14 December 2026 (commit 3b45dfc; read from the Onyx
+# indexer's StorageDepositEvents). A launch room's includes the world's
+# record of it, which its init writes. 0 for any other path. The launch's
+# 15 calls locked 2.24 GNOT more (CALLS_DEPOSIT), and their fees and the 13
+# submissions' came to about 1.8 GNOT.
+CALLS_DEPOSIT=2240000
+deposit_of() {
+  case ${1#gno.land/} in
+    p/nym-warren001/kit/v1)       echo 1350000 ;;
+    p/nym-warren001/grammar/v1)   echo 1270000 ;;
+    p/nym-warren001/scene/v1)     echo 2100000 ;;
+    p/nym-warren001/templates/v1) echo 3460000 ;;
+    p/nym-warren001/mapsvg/v1)    echo 3000000 ;;
+    p/nym-warren001/kittest/v1)   echo 820000 ;;
+    r/nym-warren001/world/v1)     echo 11730000 ;;
+    r/nym-warren001/stewards/v1)  echo 3290000 ;;
+    r/nym-warren001/rooms/commons/v1)     echo 1920000 ;;
+    r/nym-warren001/rooms/library/v1)     echo 2020000 ;;
+    r/nym-warren001/rooms/tinker/v1)      echo 1680000 ;;
+    r/nym-warren001/rooms/observatory/v1) echo 1760000 ;;
+    r/nym-warren001/rooms/portalhall/v1)  echo 1820000 ;;
+    *) echo 0 ;;
+  esac
+}
 
 # tx KIND DEPOSIT SUBCMD ARGS...: simulate, then sign and broadcast
 # "gnokey maketx SUBCMD ARGS..." as KEY. DEPOSIT is the -max-deposit cap of
@@ -99,9 +187,9 @@ pkg_creator() { query vm/qpkgmeta_json "$1" | jq -r '.creator // empty' 2>/dev/n
 # storage fee x 1.5, but at least n) or "auto" (atleast:500000, a player's
 # usual cap). Only what the state grows by is charged; the cap only bounds
 # it. KIND labels the log line.
-# Sets TX_GAS (gas used), TX_BYTES (storage delta), TX_FEE (gas fee) and
-# TX_OUT (gnokey's output); returns 1 and prints the error if either step
-# fails.
+# Sets TX_GAS (gas used), TX_BYTES (storage delta), TX_FEE (gas fee), TX_HASH,
+# TX_HEIGHT and TX_OUT (gnokey's output); returns 1 and prints the error if
+# either step fails.
 tx() {
   local kind=$1 dep=$2 sub=$3; shift 3
   local common=(-broadcast -chainid "$CHAIN" -remote "$RPC" -insecure-password-stdin ${HOMEFLAG[@]+"${HOMEFLAG[@]}"})
@@ -137,6 +225,9 @@ tx() {
   fi
   TX_GAS=$(printf '%s\n' "$TX_OUT" | sed -n 's/^GAS USED: *//p')
   TX_BYTES=$(printf '%s\n' "$TX_OUT" | sed -nE 's/^STORAGE DELTA: *(-?[0-9]+) bytes/\1/p')
+  TX_HASH=$(printf '%s\n' "$TX_OUT" | sed -nE 's/^TX HASH: *([^ ]+).*/\1/p')
+  TX_HEIGHT=$(printf '%s\n' "$TX_OUT" | sed -nE 's/^HEIGHT: *([0-9]+).*/\1/p')
   TX_FEE=$fee
   log "   ok: gas used ${TX_GAS} (wanted ${gw}, simulated ${used}), fee ${fee}, storage ${TX_BYTES:-0} B (cap ${dep}ugnot)"
+  tlog "   tx ${TX_HASH:-?} at height ${TX_HEIGHT:-?}"
 }
