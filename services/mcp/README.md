@@ -299,7 +299,7 @@ WARREN_RPC=http://127.0.0.1:26657 npm run test:integration -w @warren/mcp
 ```
 
 The root `npm test` runs the unit tests in CI; the integration suite is not
-in CI. The integration suite (14 tests; 7 s on a local gnodev on
+in CI. The integration suite (14 tests; 7 to 16 s on a local gnodev on
 2026-12-14) runs `setup --auto` and `status`; serves every tool through a
 stdio client (`test/support/client.ts`); sends a say and reads the
 transaction back from the chain (one signature, by the session key, with
