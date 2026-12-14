@@ -12,10 +12,10 @@ const webPort = process.env["WARREN_E2E_WEB_PORT"] ?? "9788";
 const appPort = process.env["WARREN_APP_PORT"] ?? "5181";
 const trialAppPort = process.env["WARREN_TRIAL_APP_PORT"] ?? "5191";
 
-const app = (port: string, more: Record<string, string> = {}) => ({
+const app = (port: string, reuse: boolean, more: Record<string, string> = {}) => ({
   command: `npx vite --port ${port} --strictPort`,
   url: `http://127.0.0.1:${port}`,
-  reuseExistingServer: true,
+  reuseExistingServer: reuse,
   timeout: 60_000,
   env: {
     VITE_WARREN_NETWORK: "local",
@@ -43,7 +43,8 @@ export default defineConfig({
     viewport: { width: 1280, height: 800 },
   },
   webServer: [
-    app(appPort),
-    app(trialAppPort, { VITE_WARREN_TRIAL_ADDRESS: TRIAL_ADDRESS, VITE_WARREN_TRIAL_PUBKEY: TRIAL_PUBKEY, WARREN_VITE_CACHE_DIR: "node_modules/.vite-trial" }),
+    app(appPort, true),
+    // never reused: a server already on this port could be any build, and the trial specs would test it unawares
+    app(trialAppPort, false, { VITE_WARREN_TRIAL_ADDRESS: TRIAL_ADDRESS, VITE_WARREN_TRIAL_PUBKEY: TRIAL_PUBKEY, WARREN_VITE_CACHE_DIR: "node_modules/.vite-trial" }),
   ],
 });
