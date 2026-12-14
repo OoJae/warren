@@ -49,6 +49,11 @@ async function writeAtomic(path: string, body: string): Promise<void> {
   await rename(tmp, path);
 }
 
+function isQuoted(v: unknown): v is Memory["quoted"][number] {
+  const q = v as { at?: unknown; text?: unknown } | null;
+  return typeof q === "object" && q !== null && typeof q.at === "number" && typeof q.text === "string";
+}
+
 function memoryOf(v: unknown): Memory {
   const m = v as Partial<Memory> | null;
   if (!m || m.version !== 1) return emptyMemory();
@@ -62,6 +67,7 @@ function memoryOf(v: unknown): Memory {
     blocked: Array.isArray(m.blocked) ? m.blocked.filter((x) => typeof x === "string") : [],
     replies: typeof m.replies === "object" ? m.replies : {},
     wanderOfferedAt: typeof m.wanderOfferedAt === "number" ? m.wanderOfferedAt : 0,
+    quoted: Array.isArray(m.quoted) ? (m.quoted as unknown[]).filter(isQuoted) : [],
   };
 }
 

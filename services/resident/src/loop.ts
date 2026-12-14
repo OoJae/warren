@@ -21,7 +21,7 @@ import { OverBudget, paidFee, stopOf, type Budget, type Receipt, type Sender, ty
 import type { PlayerView, RoomView, WorldReader } from "./chain/world.ts";
 import { clipText, cleanText, validateCommand } from "./command.ts";
 import { declarationMismatch, type RunLimits } from "./config.ts";
-import { echoOf, wordsOf, type EchoSources } from "./echo.ts";
+import { drawnFrom, echoOf, wordsOf, type EchoSources } from "./echo.ts";
 import { calledModel, counted, nextDelayMs, paceWaitMs, poolLeft, today, type Pool } from "./limits.ts";
 import { names, noteReplies, observer, type Memory, type Observation } from "./observe.ts";
 import { travelogueMarkdown, type Counters, type Store } from "./store.ts";
@@ -101,6 +101,8 @@ const MAX_BACKOFF_MS = 15 * 60_000;
 /** While reads keep failing, say so at most this often. */
 const READ_FAILURE_NOTE_MS = 10 * 60_000;
 const MAX_NOTES = 3;
+/** Others' lines kept as sources of what it said (Memory.quoted), at most. */
+const MAX_QUOTED = 400;
 
 const short = (s: string, n = 160): string => cleanText(s).slice(0, n);
 const mgas = (g: bigint | null): string => (g === null ? "?" : `${(Number(g) / 1e6).toFixed(2)}M`);
@@ -225,11 +227,15 @@ function withoutOwnQuotes(reply: string, quotes: ReadonlySet<string>): string {
  * them as its own would let a model grow a player's line two words a turn.
  * The world's replies quote them back ("You say: ..."), so those quotes are
  * left out of the untrusted text instead; a player's own line is never cut.
+ * Others' lines its recent commands took words from (`quoted`) stay
+ * untrusted after they have left the room, so those commands cannot be put
+ * together into such a line later.
  */
-export function echoSources(obs: Observation, room: RoomView, me: string, ownPhrases: readonly string[]): EchoSources {
+export function echoSources(obs: Observation, room: RoomView, me: string, ownPhrases: readonly string[], quoted: readonly string[] = []): EchoSources {
   const quotes = ownQuotes(obs, room, me);
   return {
     untrusted: [
+      ...quoted,
       ...room.log.filter((e) => e.name !== me).map((e) => e.text),
       ...obs.events.map((e) => e.text),
       withoutOwnQuotes(obs.lastReply, quotes),
@@ -242,6 +248,17 @@ export function echoSources(obs: Observation, room: RoomView, me: string, ownPhr
     ],
     names: [me, ...obs.room.here.map((p) => p.name), ...obs.events.map((e) => e.name), ...obs.newcomers, ...obs.questions.map((q) => q.name)],
   };
+}
+
+/**
+ * Remember the lines a command just sent took words from, and forget those
+ * no command in its history took words from any more (Memory.quoted).
+ */
+function noteQuoted(mem: Memory, texts: readonly string[], now: number): void {
+  const oldest = Date.parse(mem.history[0]?.at ?? "");
+  const since = Number.isFinite(oldest) ? oldest : now;
+  const fresh = new Set(texts);
+  mem.quoted = [...mem.quoted.filter((q) => q.at >= since && !fresh.has(q.text)), ...[...fresh].map((text) => ({ at: now, text }))].slice(-MAX_QUOTED);
 }
 
 function plural(n: number, one: string, many: string): string {
@@ -464,7 +481,7 @@ export async function runResident(d: LoopDeps): Promise<RunResult> {
     badRequests = 0;
 
     const proposed = decision.command.trim();
-    const sources = echoSources(obs, room, d.name, d.ownPhrases ?? []);
+    const sources = echoSources(obs, room, d.name, d.ownPhrases ?? [], mem.quoted.map((q) => q.text));
     const settle = async (answered: readonly string[] = []): Promise<void> => {
       ob.consume(mem, obs, proposed, answered);
       // The travelogue is for people to read: a note that repeats a player's words is not kept.
@@ -580,6 +597,7 @@ export async function runResident(d: LoopDeps): Promise<RunResult> {
     await d.store.saveCounters(counters);
     if (payer === "reply") noteReplies(mem, to, d.now());
     ob.record(mem, here, verdict.command, receipt.reply);
+    noteQuoted(mem, drawnFrom(speaks ? verdict.text : verdict.args.join(" "), sources), d.now());
     if (verdict.verb === "go" && (await stayed(here, receipt.reply))) {
       // A locked door, a gate, a note on the ladder: remember the way as closed.
       mem.blocked = [...new Set([...mem.blocked, `${here} ${verdict.args[0] ?? ""}`])];

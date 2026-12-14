@@ -133,7 +133,11 @@ brain's fixed phrases. Its own earlier lines are **not** its own texts: each
 may carry two words of a player's line, and counting them would let a model
 grow a player's line two words a turn. The world's quotes of those lines in
 its replies ("You say: ...") are left out of what it is compared with
-instead, so it may say the same thing again. Among the words that are not
+instead, so it may say the same thing again. Others' lines that a command it
+sent took words from stay in what it is compared with after they have left
+the room's 16-line log, for as long as that command is among the ten it
+remembers (a model is shown its last five), so the pieces cannot be put back
+together once the line has scrolled away. Among the words that are not
 its own, a command is dropped if it repeats any of these from someone else's
 line:
 
@@ -147,8 +151,8 @@ resident can say in one line, in words not its own, is two words in a row,
 each under ten letters, and under twenty letters in a row in all. At the end
 of a line cut short at 140 bytes there may be one more word, if its own texts
 have it. This holds for both brains, on every turn (a model that adds a word
-of the player's line each turn is stopped at the third), and for what the
-travelogue notes. Two limits remain: names of the players present count as
+of the player's line each turn is stopped at the third, also after the line
+has left the room), and for what the travelogue notes. Two limits remain: names of the players present count as
 its own words, so players who name themselves after words could get more
 through; and room owners' titles and descriptions are trusted. It errs on the
 side of silence: a player who says the resident's answer first can make it
@@ -459,7 +463,9 @@ The unit tests cover:
   sent, spend and model calls stay under the caps and the line, and no
   three words or twenty letters in a row of a hostile line reach the room.
 - a player who grows their line a word a turn through a model that obeys:
-  "send all" goes out once, every longer piece is dropped;
+  "send all" goes out once, every longer piece is dropped; and pieces of a
+  line said a word or two at a time are dropped when put back together after
+  the line has scrolled out of the room's log;
 - a model that fails: it is silent, logs one line, and is retried. A refusal
   is silent too. A 401 stops the run with nothing sent. With no credentials,
   the real SDK (pointed at a closed local port) refuses before any request,

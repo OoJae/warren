@@ -11,7 +11,9 @@
 // earlier lines are not among them: each may carry two words of a player's
 // line, and counting them would let a brain grow that line two words a turn
 // (the loop leaves the world's quotes of those lines out of the untrusted
-// text instead). The last word of a line cut short ("...") is its own if
+// text instead, and keeps the lines they took words from untrusted, see
+// drawnFrom, after those have left the room). The last word of a line cut
+// short ("...") is its own if
 // one of those texts has it: the cut took the word it stood with. Then the
 // command is dropped if, among the words that are not its own, it repeats
 //
@@ -84,6 +86,24 @@ export function ownWords(ws: readonly string[], src: EchoSources, clipped = fals
     (i > 0 && pairs.has(`${ws[i - 1] ?? ""} ${w}`)) ||
     (i + 1 < ws.length && pairs.has(`${w} ${ws[i + 1] ?? ""}`)) ||
     (i === ws.length - 1 && any.has(w)));
+}
+
+/**
+ * The untrusted texts that `text` took words from: those that have one of
+ * its words that are not its own, or (for a word of three letters or more)
+ * that word's letters inside theirs. Once said, such a text is still the
+ * source of those words after it has left the room.
+ */
+export function drawnFrom(text: string, src: EchoSources): string[] {
+  const ws = wordsOf(text);
+  const own = ownWords(ws, src, /(\.\.\.|\u2026)$/u.test(text.trim()));
+  const theirs = [...new Set(ws.filter((_, i) => !own[i]))];
+  if (theirs.length === 0) return [];
+  return [...new Set(src.untrusted)].filter((u) => {
+    const uw = new Set(wordsOf(u));
+    const letters = lettersOf(u);
+    return theirs.some((w) => uw.has(w) || (w.length >= 3 && letters.includes(w)));
+  });
 }
 
 /** The repeated words if `text` echoes someone else's line, else null. */
