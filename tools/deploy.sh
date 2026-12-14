@@ -18,7 +18,8 @@
 # them, 148.2M without), but they add nothing to the storage deposit; with them,
 # gnoweb shows each package's tests next to its code.
 #
-# For each package:
+# For each package (every status is read, and every creator checked, before
+# anything is sent):
 #   - live already: skipped (so a second run deploys nothing), but only if
 #     KEY submitted it: a package someone else put at the path stops the run;
 #   - parked (inert): never resubmitted (a new submission would replace the
@@ -49,6 +50,9 @@
 # plus WARREN_DEPOSIT_EXTRA (ugnot, default 0), with 25% headroom; a
 # shortfall is a warning, logged when it starts and every hour while it
 # lasts, because the network enables a package only if its creator can pay.
+# The chain gives no other sign: on a gno v1.8.1 chain with the inert policy
+# an enable its creator could not pay failed ("insufficient coins"), and the
+# package stayed parked with the same status and reason as before.
 #
 # The key's password is read from WARREN_PASSFILE (default
 # ~/.warren/<net>-dev.pass) and piped to gnokey. Other env: GNOKEY,

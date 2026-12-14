@@ -60,7 +60,11 @@
 # governance, listing the five rooms and setting the spawn, each with its
 # reason. The world ends as it did when the admin listed the rooms and set
 # the spawn itself: the same spawn, listed rooms, exits, map, open rooms and
-# policy (rehearsed on gnodev, comparing the world's reads).
+# policy. Compared on gnodev and on a gno v1.8.1 chain that parks packages:
+# WorldJSON, every launch room's RoomJSON and MapSVG came out the same, byte
+# for byte; only the order of the world's changelog differs (the policy
+# entries now come before the listings, and Spawn is last).
+# tools/ci/rehearse-launch.sh checks the end state on every CI run.
 #
 # On an empty chain the first run sends 28 transactions: 13 addpkg,
 # SetOpen(threshold, false), SetPolicy, Propose(accept), 5 Propose(list),
@@ -82,6 +86,10 @@
 # in all (default 50 on Onyx and mainnet, 1 on a local chain). A run
 # stopped for a person to decide (exit status 3: someone else's namespace
 # or package, too little money, a package an approver rejected) is not.
+# To leave it running:
+#   nohup tools/launch.sh -n mainnet >> launch.log 2>&1 &
+# kill <its pid> stops it and everything it started (deploy.sh, gnokey);
+# running it again picks up where it stopped.
 #
 # Local: start gnodev from a directory outside the repository (so that it
 # preloads none of Warren's packages) with
@@ -119,34 +127,33 @@ GNO=$(cd "$TOOLS/../gno" && pwd)
 . "$TOOLS/chain.sh"
 chain_init
 
-# Run again after a failure that running again may cure (exit status 1).
+# The run itself goes in a process group of its own (set -m), so that
+# stopping this script (kill, Ctrl-C, a closed terminal) stops the run and
+# whatever it is running (deploy.sh, gnokey), and nothing of it carries on
+# unseen. A run that fails for a reason that running again may cure (exit
+# status 1) is run again.
 if [ -z "${WARREN_LAUNCH_ATTEMPT:-}" ]; then
   if [ "$NET" = local ]; then ATTEMPTS=${WARREN_ATTEMPTS:-1}; else ATTEMPTS=${WARREN_ATTEMPTS:-50}; fi
   RETRY_SLEEP=${WARREN_RETRY_SLEEP:-300}
-  if [ "$ATTEMPTS" -gt 1 ]; then
-    n=1
-    while :; do
-      # Each run in a process group of its own (set -m), so that stopping
-      # this script stops the run and whatever it is running (deploy.sh,
-      # gnokey), and nothing of it carries on unseen.
-      set -m
-      WARREN_LAUNCH_ATTEMPT=$n bash "$0" ${ARGS[@]+"${ARGS[@]}"} &
-      child=$!
-      set +m
-      trap 'kill -TERM -- "-$child" 2>/dev/null || true; exit 143' TERM INT
-      rc=0
-      wait "$child" || rc=$?
-      trap - TERM INT
-      case $rc in 0|2|3) exit "$rc" ;; esac
-      if [ "$n" -ge "$ATTEMPTS" ]; then
-        tlog "giving up after $n runs (exit status $rc)"
-        exit "$rc"
-      fi
-      tlog "run $n failed (exit status $rc); running again in ${RETRY_SLEEP}s ($(( n + 1 )) of $ATTEMPTS)"
-      sleep "$RETRY_SLEEP"
-      n=$(( n + 1 ))
-    done
-  fi
+  n=1
+  while :; do
+    set -m
+    WARREN_LAUNCH_ATTEMPT=$n bash "$0" ${ARGS[@]+"${ARGS[@]}"} &
+    child=$!
+    set +m
+    trap 'kill -TERM -- "-$child" 2>/dev/null || true; wait "$child" 2>/dev/null; exit 143' TERM INT HUP
+    rc=0
+    wait "$child" || rc=$?
+    trap - TERM INT HUP
+    case $rc in 0|2|3) exit "$rc" ;; esac
+    if [ "$n" -ge "$ATTEMPTS" ]; then
+      [ "$ATTEMPTS" = 1 ] || tlog "giving up after $n runs (exit status $rc)"
+      exit "$rc"
+    fi
+    tlog "run $n failed (exit status $rc); running again in ${RETRY_SLEEP}s ($(( n + 1 )) of $ATTEMPTS)"
+    sleep "$RETRY_SLEEP"
+    n=$(( n + 1 ))
+  done
 fi
 
 NAME=nym-warren001
