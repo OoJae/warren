@@ -1,6 +1,8 @@
 // The Registry played against the real world: alice walks in and finds
 // nothing to do there, solves the library and signs for it from her
-// wallet, solves the tinker's and signs for that, then erases her page. The
+// wallet, solves the tinker's and signs for that, then erases her page.
+// (A session key's refusal needs a real session, which gno test cannot
+// fake: tools/reads/measure.mts checks it on a local chain.) The
 // test is a package of its own (registry_test): it digs the Threshold's
 // exits as the world's admin first.
 package registry_test
@@ -110,10 +112,17 @@ func TestRegistry(cur realm, t *testing.T) {
 	if msg := refusal(func() { registry.Sign(cross(cur), library) }); msg != "registry: join the Warren first" {
 		t.Errorf("a stranger signs: %q", msg)
 	}
-	for _, path := range []string{tinker, "library", library + "x", ""} {
+	for _, path := range []string{tinker, library + "x", library + "/", "gno.land/r/nym-warren001/rooms/library"} {
 		testing.SetRealm(testing.NewUserRealm(alice))
 		if msg := refusal(func() { registry.Sign(cross(cur), path) }); msg != "registry: the world does not say you have solved that room" {
 			t.Errorf("Sign(%q) for a room alice has not solved: %q", path, msg)
+		}
+	}
+	// The world would look a slug up; a page lists paths only.
+	for _, slug := range []string{"library", ""} {
+		testing.SetRealm(testing.NewUserRealm(alice))
+		if msg := refusal(func() { registry.Sign(cross(cur), slug) }); msg != "registry: name the room by its package path, not its slug" {
+			t.Errorf("Sign(%q), not a path: %q", slug, msg)
 		}
 	}
 
