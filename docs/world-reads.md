@@ -114,9 +114,9 @@ That makes 26 worldgas goldens and 2 attack-suite goldens. Filetests do not coun
 
 All on this branch, on local chains:
 
-- `gno test ./p/nym-warren001/... ./r/nym-warren001/...`, `gno lint` and `gno fmt -diff` over the same packages: see the branch's report for the run.
+- `gno test ./p/nym-warren001/... ./r/nym-warren001/...`: all 18 packages with tests pass (14 December 2026, 2 min 58 s on a loaded machine). `gno lint` and `gno fmt -diff` over the same packages are clean.
 - `TestTypedReads` (internal to the world) covers a real solve and grant. A room's handler replies through the world's own turn, and the world validates and applies the reply. The handler then asks the reads while the world's lock is held. The test checks the answers against `PlayerJSON`'s `progress`, then tries hostile rooms, accounts, issuers and kinds, an item given away, Leave, and joining again. Three mutations of the reads were run (an empty issuer matching anything; a path prefix counting as the path; the slug-length bound off by one), and each failed the test.
-- The web unit tests and the whole web e2e suite (Playwright, its own fresh chain launched from this tree) pass unchanged. So do the session-signer integration tests, against a gnodev started with this world as their global setup would start it.
+- `npm run build`, `npm test` (session-signer 113, web 201, feed 19, notifier 23, resident 82, warden 16) and `npm run lint` pass. The whole web e2e suite passes unchanged against its own fresh chain launched from this tree: 27 passed, and 14 skipped, the screenshot specs, which run only with `WARREN_SHOTS_DIR` set. The session-signer integration tests pass unchanged, 16 of 16, against a gnodev started with this world as their global setup would start it.
 - `tools/launch.sh -n local` was run twice on a fresh chain with test files included. The first run sent 28 transactions; the second sent none.
 - The world was compiled against what Onyx runs: Onyx's kit (which differs from this tree's), grammar, scene, kittest and mapsvg, fetched with `gno mod download -remote-overrides gno.land=https://rpc.onyx.testnets.gno.land:443`. `gno lint` was clean, and `TestTypedReads` and `TestReads` passed.
 
