@@ -15,6 +15,7 @@ import (
 // account, room path or slug, and issuer.
 func TestTypedReads(cur realm, t *testing.T) {
 	const gate = "gno.land/r/test/typedgate/v1"
+	slug := "typedgate" + strings.Repeat("x", MaxSlug-len("typedgate")) // as long as a slug can be
 	a := address("g1typedxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxab")
 	if Solved(a, "threshold") || Holds(a, gate, "") || NameOf(a) != "" || SolvesOf(a) != 0 {
 		t.Fatalf("a stranger has something")
@@ -23,7 +24,7 @@ func TestTypedReads(cur realm, t *testing.T) {
 	// The room grants a lens and solves the first time, and asks the
 	// reads first, under the world's lock: the second pull finds both.
 	asked := ""
-	r := &room{path: gate, slug: "typedgate", title: "Typed Gate", listed: true, verbs: []string{"pull"}}
+	r := &room{path: gate, slug: slug, title: "Typed Gate", listed: true, verbs: []string{"pull"}}
 	r.handle = func(cur realm, ctx kit.Ctx) kit.Reply {
 		if Solved(ctx.Actor, gate) && Holds(ctx.Actor, gate, "lens") {
 			asked = NameOf(ctx.Actor)
@@ -48,7 +49,7 @@ func TestTypedReads(cur realm, t *testing.T) {
 	p.cur = p.addProg(gate)
 	p.setProg(p.cur, 1, 0)
 	p.addProg(self) // a room it has been in and not solved
-	if Solved(a, gate) || Solved(a, "typedgate") || Holds(a, gate, "lens") || NameOf(a) != "typed" {
+	if Solved(a, gate) || Solved(a, slug) || Holds(a, gate, "lens") || NameOf(a) != "typed" {
 		t.Errorf("before the solve: solved %v, holds %v, name %q", Solved(a, gate), Holds(a, gate, "lens"), NameOf(a))
 	}
 	pull := func() string {
@@ -59,8 +60,8 @@ func TestTypedReads(cur realm, t *testing.T) {
 	if got := pull(); got != "Click." {
 		t.Fatalf("first pull: %q", got)
 	}
-	if !Solved(a, gate) || !Solved(a, "typedgate") || SolvesOf(a) != 1 || !Holds(a, gate, "lens") || !Holds(a, gate, "") {
-		t.Errorf("after the solve: by path %v, by slug %v, solves %d, holds %v", Solved(a, gate), Solved(a, "typedgate"), SolvesOf(a), Holds(a, gate, "lens"))
+	if !Solved(a, gate) || !Solved(a, slug) || SolvesOf(a) != 1 || !Holds(a, gate, "lens") || !Holds(a, gate, "") {
+		t.Errorf("after the solve: by path %v, by slug %v, solves %d, holds %v", Solved(a, gate), Solved(a, slug), SolvesOf(a), Holds(a, gate, "lens"))
 	}
 	if got := pull(); got != "Nothing more." || asked != "typed" {
 		t.Errorf("second pull: %q, the handler read the name %q", got, asked)
@@ -73,10 +74,11 @@ func TestTypedReads(cur realm, t *testing.T) {
 	}
 
 	// Hostile rooms: a prefix, a longer path, the stored record itself
-	// (the path and its five bytes of counts), another case, empty, huge.
+	// (the path and its five bytes of counts), the slug cut short or one
+	// byte too long, another case, empty, huge.
 	record := p.prog[p.progIndex(gate)]
 	for _, room := range []string{"", gate[:len(gate)-1], gate + "/", gate + "\x00", record, record[:len(record)-1],
-		strings.ToUpper(gate), "TypedGate", "typedgate ", "nowhere", strings.Repeat("x", 100000)} {
+		slug[:len(slug)-1], slug + "x", strings.ToUpper(gate), strings.ToUpper(slug), "nowhere", strings.Repeat("x", 100000)} {
 		if Solved(a, room) {
 			if len(room) > 60 {
 				room = room[:60] + "..."
@@ -94,7 +96,7 @@ func TestTypedReads(cur realm, t *testing.T) {
 	// the kind; a look-alike's realm, a prefix or another case is not the
 	// issuer; the item's name is not its kind.
 	for _, c := range [][2]string{{"", "lens"}, {"", ""}, {"gno.land/r/test/forger/v1", "lens"}, {gate[:len(gate)-3], "lens"},
-		{gate + "/", ""}, {strings.ToUpper(gate), "lens"}, {"typedgate", "lens"}, {gate, "Lens"}, {gate, "lens "}, {gate, "brass lens"}} {
+		{gate + "/", ""}, {strings.ToUpper(gate), "lens"}, {slug, "lens"}, {gate, "Lens"}, {gate, "lens "}, {gate, "brass lens"}} {
 		if Holds(a, c[0], c[1]) {
 			t.Errorf("Holds(%q, %q) is true", c[0], c[1])
 		}

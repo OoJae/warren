@@ -287,9 +287,11 @@ func Solved(addr address, room string) bool {
 		return false
 	}
 	// The player's own record first, by path: a slug's lookup loads the
-	// slugs tree.
+	// slugs tree (some 1.8M gas on chain), so only what could be a slug is
+	// looked up there, and a path the player has not solved costs no more
+	// than one it has.
 	i := p.progIndex(room)
-	if i < 0 {
+	if i < 0 && len(room) <= MaxSlug {
 		if path, ok := slugs.Get(room).(string); ok {
 			i = p.progIndex(path)
 		}
