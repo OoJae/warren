@@ -887,6 +887,11 @@ func WorldJSON() string               // version, spawn, policy, successor, coun
 func SceneSVG(room string) string     // raw SVG of the room as ghosts see it
 func MapSVG() string                  // as built: the rooms within 5 cells of the spawn
 func RoomOwner(room string) address
+// Typed reads, for other realms (as built, docs/world-reads.md):
+func Solved(addr address, room string) bool        // path or slug; false for a stranger or an unknown room
+func Holds(addr address, issuer, kind string) bool // an item of kind minted by the realm at issuer; "" issuer matches nothing
+func NameOf(addr address) string                   // "" if addr has not joined
+func SolvesOf(addr address) int
 ```
 
 `RoomJSON` fields (the web client renders the scene itself with the TS port
