@@ -91,29 +91,82 @@ gnokey query vm/qpkgmeta_json -remote "$RPC" -data gno.land/r/nym-warren001/worl
 
 ### Launch transactions
 
-<!-- TODO: fill in after the Onyx deploy (and again for mainnet) -->
+The launch on Onyx was 28 transactions from the launch key. The 13 packages were submitted on 13 December 2026 (blocks 1,836,941 to 1,837,279), and the network's review enabled them over the next five hours. The 15 calls followed on 14 December (blocks 1,842,180 to 1,842,225). Each hash links to the node's own record of that transaction. The mainnet launch sends the same 28 and is not done yet.
+
+Onyx runs the code of commit `3b45dfc`. A package on Gno.land cannot be replaced at its path, so the freeze pass made after that submit (`ed27917`: rooms handed over to a successor world, player progress in `PlayerJSON`, and that commit's other fixes) is in this repository and goes to mainnet. The nightly smoke job lists the difference file by file.
 
 <details>
-<summary>The 28 launch transactions on Onyx (to be filled in after the deploy)</summary>
+<summary>The 28 launch transactions on Onyx</summary>
 
-| # | Transaction | Tx hash |
-|---|---|---|
-| 1 | addpkg `p/nym-warren001/kit/v1` | TODO |
-| 2 | addpkg `p/nym-warren001/grammar/v1` | TODO |
-| 3 | addpkg `p/nym-warren001/scene/v1` | TODO |
-| 4 | addpkg `p/nym-warren001/templates/v1` | TODO |
-| 5 | addpkg `p/nym-warren001/mapsvg/v1` | TODO |
-| 6 | addpkg `p/nym-warren001/kittest/v1` | TODO |
-| 7 | addpkg `r/nym-warren001/world/v1` | TODO |
-| 8 | `SetOpen(threshold, false)` | TODO |
-| 9 | addpkg `r/nym-warren001/stewards/v1` | TODO |
-| 10–14 | addpkg `rooms/{commons,library,tinker,observatory,portalhall}/v1` | TODO |
-| 15–19 | `SetListed(<room>, true)` × 5 | TODO |
-| 20–24 | `Dig` × 5, both ways (Threshold n/s Commons, e/w Library, w/e Tinker, s/n Portal Hall; Library u/d Observatory) | TODO |
-| 25 | `SetOpen(portalhall, true)` | TODO |
-| 26 | `SetSpawn(commons)` | TODO |
-| 27 | `SetPolicy(gno.land/r/nym-warren001/stewards/v1)` | TODO |
-| 28 | `stewards.Propose("accept", "", …)` | TODO |
+| # | Transaction | Block | Tx hash |
+|---|---|---|---|
+| 1 | addpkg `p/nym-warren001/kit/v1` | 1836941 | [`05ACF4h1M1q5RaV3Xb6zIGBlXbz4aOZVJew2lHV95bk=`](https://rpc.onyx.testnets.gno.land/tx?hash=05ACF4h1M1q5RaV3Xb6zIGBlXbz4aOZVJew2lHV95bk%3D) |
+| 2 | addpkg `p/nym-warren001/grammar/v1` | 1837230 | [`U2IvCwdcszg+Du70rbzZa6prZKUZawnqS+DEdAliO2g=`](https://rpc.onyx.testnets.gno.land/tx?hash=U2IvCwdcszg%2BDu70rbzZa6prZKUZawnqS%2BDEdAliO2g%3D) |
+| 3 | addpkg `p/nym-warren001/scene/v1` | 1837235 | [`hrZbm7SdC+RA4mZ+L860u4yLjo77KUC1KozO8dU3TdE=`](https://rpc.onyx.testnets.gno.land/tx?hash=hrZbm7SdC%2BRA4mZ%2BL860u4yLjo77KUC1KozO8dU3TdE%3D) |
+| 4 | addpkg `p/nym-warren001/templates/v1` | 1837239 | [`R6D2I6VQQCQcBdEspkSqPV2w5pv+8RQjcPTJ44FU4J0=`](https://rpc.onyx.testnets.gno.land/tx?hash=R6D2I6VQQCQcBdEspkSqPV2w5pv%2B8RQjcPTJ44FU4J0%3D) |
+| 5 | addpkg `p/nym-warren001/mapsvg/v1` | 1837244 | [`2Zj9oMpCxCUnaaIVwWMdjNze4TlEwDeIcsti+GsdmEg=`](https://rpc.onyx.testnets.gno.land/tx?hash=2Zj9oMpCxCUnaaIVwWMdjNze4TlEwDeIcsti%2BGsdmEg%3D) |
+| 6 | addpkg `p/nym-warren001/kittest/v1` | 1837249 | [`LvBUHxn5N7SRPcTzrvhNTn7EwWvJRblevcyUVWu0f2w=`](https://rpc.onyx.testnets.gno.land/tx?hash=LvBUHxn5N7SRPcTzrvhNTn7EwWvJRblevcyUVWu0f2w%3D) |
+| 7 | addpkg `r/nym-warren001/world/v1` | 1837256 | [`bpgnEya9FYk+UMUQRQrje/3Se2/ZyOQJW0zFcRnAkU4=`](https://rpc.onyx.testnets.gno.land/tx?hash=bpgnEya9FYk%2BUMUQRQrje%2F3Se2%2FZyOQJW0zFcRnAkU4%3D) |
+| 8 | addpkg `r/nym-warren001/stewards/v1` | 1837260 | [`Xh3ZyJOjtxfurGeOaSQ5Bx0nZw46R0T0Ly9bFpSXK2c=`](https://rpc.onyx.testnets.gno.land/tx?hash=Xh3ZyJOjtxfurGeOaSQ5Bx0nZw46R0T0Ly9bFpSXK2c%3D) |
+| 9 | addpkg `r/nym-warren001/rooms/commons/v1` | 1837263 | [`tfznja1GYb2v+wMkSvViWM7mJ7+4Z/XnIUMNdmiVPXQ=`](https://rpc.onyx.testnets.gno.land/tx?hash=tfznja1GYb2v%2BwMkSvViWM7mJ7%2B4Z%2FXnIUMNdmiVPXQ%3D) |
+| 10 | addpkg `r/nym-warren001/rooms/library/v1` | 1837267 | [`1ASgYnPnWLnLCyoR5PcNcoc0z8F2OiIgABLQRgNt6mY=`](https://rpc.onyx.testnets.gno.land/tx?hash=1ASgYnPnWLnLCyoR5PcNcoc0z8F2OiIgABLQRgNt6mY%3D) |
+| 11 | addpkg `r/nym-warren001/rooms/tinker/v1` | 1837271 | [`ouUysjJCj6ktRZQallVXtWW7uWgrEfJp2sbUrUuDYts=`](https://rpc.onyx.testnets.gno.land/tx?hash=ouUysjJCj6ktRZQallVXtWW7uWgrEfJp2sbUrUuDYts%3D) |
+| 12 | addpkg `r/nym-warren001/rooms/observatory/v1` | 1837276 | [`Zxl1pkUttLup6un2jRhU1D+FLzoo5regjfjAjY9uJAI=`](https://rpc.onyx.testnets.gno.land/tx?hash=Zxl1pkUttLup6un2jRhU1D%2BFLzoo5regjfjAjY9uJAI%3D) |
+| 13 | addpkg `r/nym-warren001/rooms/portalhall/v1` | 1837279 | [`jxR9mge/qS3thBgZvQiKNcT60LZakFliHnDC+MdTPlo=`](https://rpc.onyx.testnets.gno.land/tx?hash=jxR9mge%2FqS3thBgZvQiKNcT60LZakFliHnDC%2BMdTPlo%3D) |
+| 14 | `SetOpen(threshold, false)` | 1842180 | [`bWPNiLBq+Q+3uEeVPwiQTaYPe6gaz1VKXsdMu6hd83g=`](https://rpc.onyx.testnets.gno.land/tx?hash=bWPNiLBq%2BQ%2B3uEeVPwiQTaYPe6gaz1VKXsdMu6hd83g%3D) |
+| 15 | `SetListed(commons, true)` | 1842195 | [`tLqvKBaT6iDeeHSie0pyHIuox591VH+YBbrAk7rv9hk=`](https://rpc.onyx.testnets.gno.land/tx?hash=tLqvKBaT6iDeeHSie0pyHIuox591VH%2BYBbrAk7rv9hk%3D) |
+| 16 | `SetListed(library, true)` | 1842197 | [`TSLFJ7gHoMWvl7vla1SBr7Q2z8Qg3qj6Oai+pzX5E44=`](https://rpc.onyx.testnets.gno.land/tx?hash=TSLFJ7gHoMWvl7vla1SBr7Q2z8Qg3qj6Oai%2BpzX5E44%3D) |
+| 17 | `SetListed(tinker, true)` | 1842199 | [`Bh8u3yTqYNBA5ylcGirA4raa3rTKxKLHi8CT/wXGvZk=`](https://rpc.onyx.testnets.gno.land/tx?hash=Bh8u3yTqYNBA5ylcGirA4raa3rTKxKLHi8CT%2FwXGvZk%3D) |
+| 18 | `SetListed(observatory, true)` | 1842201 | [`WC/F8d3HUAjVhjibMzOtWBwzpPWVDre1REh9DvUEKDM=`](https://rpc.onyx.testnets.gno.land/tx?hash=WC%2FF8d3HUAjVhjibMzOtWBwzpPWVDre1REh9DvUEKDM%3D) |
+| 19 | `SetListed(portalhall, true)` | 1842203 | [`ewtGexaF/3gT1+exQIh/Udos8AhnLfbDkQj3Ujpfrfw=`](https://rpc.onyx.testnets.gno.land/tx?hash=ewtGexaF%2F3gT1%2BexQIh%2FUdos8AhnLfbDkQj3Ujpfrfw%3D) |
+| 20 | `Dig(threshold, north, commons, south)` | 1842206 | [`z55Ictj+yD7ZPesLPtARLp7UuVKk9t1q72c2yFNAKBU=`](https://rpc.onyx.testnets.gno.land/tx?hash=z55Ictj%2ByD7ZPesLPtARLp7UuVKk9t1q72c2yFNAKBU%3D) |
+| 21 | `Dig(threshold, east, library, west)` | 1842208 | [`Ev/Ct9AZjDBRhui2MvMYVsvfLW7KaOq93nVffjnWgp0=`](https://rpc.onyx.testnets.gno.land/tx?hash=Ev%2FCt9AZjDBRhui2MvMYVsvfLW7KaOq93nVffjnWgp0%3D) |
+| 22 | `Dig(threshold, west, tinker, east)` | 1842211 | [`znBY02xbQhxOWmbm3v/b53J2Hsb+o1bHAlnx4qVd75o=`](https://rpc.onyx.testnets.gno.land/tx?hash=znBY02xbQhxOWmbm3v%2Fb53J2Hsb%2Bo1bHAlnx4qVd75o%3D) |
+| 23 | `Dig(threshold, south, portalhall, north)` | 1842214 | [`ppFPxedJY1pBz+ueZO4SemkjHe6F7WkHMlEWLl6scq4=`](https://rpc.onyx.testnets.gno.land/tx?hash=ppFPxedJY1pBz%2BueZO4SemkjHe6F7WkHMlEWLl6scq4%3D) |
+| 24 | `Dig(library, up, observatory, down)` | 1842217 | [`FJsZ4Z5yMyJ1pKkybiuR3t1rjk38m9fIXtSaYfzlFe4=`](https://rpc.onyx.testnets.gno.land/tx?hash=FJsZ4Z5yMyJ1pKkybiuR3t1rjk38m9fIXtSaYfzlFe4%3D) |
+| 25 | `SetOpen(portalhall, true)` | 1842219 | [`Ak5emfY86KN/vU/crojgAoNmgH2bOlu3uqzOXK/ZtO8=`](https://rpc.onyx.testnets.gno.land/tx?hash=Ak5emfY86KN%2FvU%2FcrojgAoNmgH2bOlu3uqzOXK%2FZtO8%3D) |
+| 26 | `SetSpawn(commons)` | 1842221 | [`qeHpR3reBIgMmTHW0vxTKD6kMNnBmCDA+hDkbbo6EhY=`](https://rpc.onyx.testnets.gno.land/tx?hash=qeHpR3reBIgMmTHW0vxTKD6kMNnBmCDA%2BhDkbbo6EhY%3D) |
+| 27 | `SetPolicy(gno.land/r/nym-warren001/stewards/v1)` | 1842223 | [`MBXxJZikA4/uE5Pfp1lAW69/Ij6QYfjcsC2fpAGwcXQ=`](https://rpc.onyx.testnets.gno.land/tx?hash=MBXxJZikA4%2FuE5Pfp1lAW69%2FIj6QYfjcsC2fpAGwcXQ%3D) |
+| 28 | `stewards.Propose("accept", "", …)`: the council takes up governance | 1842225 | [`K9Wv/gffGmllyfC7G9Pi9/6+Ns6bFYWiBUEbWmJAz/k=`](https://rpc.onyx.testnets.gno.land/tx?hash=K9Wv%2FgffGmllyfC7G9Pi9%2F6%2BNs6bFYWiBUEbWmJAz%2Fk%3D) |
+
+</details>
+
+### A tour with receipts
+
+[`tools/tour.mts`](tools/tour.mts) plays the Star Chart on a live network and writes down every hash. A main key signs one transaction that holds `Join` and the session grant. The session key then signs every command, and the main key revokes the session at the end.
+
+On Onyx, on 14 December 2026, the tour was 19 transactions in 19 consecutive blocks (1,842,391 to 1,842,409), 65 seconds from the first to the last. Fees came to 0.26 GNOT and storage deposits to 1.15 GNOT. Three things it shows on a public network:
+
+- **One approval, then no wallet.** Transaction 1 is `Join` plus `/auth.m_create_session`. Transactions 2 to 18 are signed by the session key, and the world still saw the player's own address as the caller.
+- **Three realms trusting each other's items.** The library's feather (9) let the tinker's room make a lens (12), and the lens let the Observatory chart a star (17). The chart names its maker: `star chart — chart #3, made by The Observatory (gno.land/r/nym-warren001/rooms/observatory/v1). Bearing 4066, charted by tourguide at block 1842407.`
+- **The session key cannot give away what the player holds.** Its `drop chart` was refused in simulation: "a session key cannot do this; sign with your main key".
+
+The player is `tourguide`, the team's own account, which still stands in the Observatory.
+
+<details>
+<summary>The tour's 19 transactions on Onyx</summary>
+
+| # | Signed by | Command | Block | Gas used | Fee (GNOT) | Stored (GNOT) | Tx |
+|---|---|---|---|---|---|---|---|
+| 1 | main key | `Join("tourguide") + /auth.m_create_session, one transaction` | 1842391 | 9093896 | 0.0114 | 0.2532 | [`GRTPI0WXhdhZXKDyPE8OSIsSSgerxBb66z4cAHZTICI=`](https://rpc.onyx.testnets.gno.land/tx?hash=GRTPI0WXhdhZXKDyPE8OSIsSSgerxBb66z4cAHZTICI%3D) |
+| 2 | session key | `look` | 1842392 | 6999154 | 0.0089 | 0.0018 | [`RVEa6Dgq42vRNmDFsvjR4A19ldHolr0oEUml/f16Gs4=`](https://rpc.onyx.testnets.gno.land/tx?hash=RVEa6Dgq42vRNmDFsvjR4A19ldHolr0oEUml%2Ff16Gs4%3D) |
+| 3 | session key | `talk to warden` | 1842393 | 12852395 | 0.0159 | 0.0769 | [`VyqQZ9Mk3KtrHU7CLwm+g1iw90iyyb3s8oayOHXVsF0=`](https://rpc.onyx.testnets.gno.land/tx?hash=VyqQZ9Mk3KtrHU7CLwm%2Bg1iw90iyyb3s8oayOHXVsF0%3D) |
+| 4 | session key | `2` | 1842394 | 12570866 | 0.0156 | 0.0044 | [`NFkR8mZ/+8ARZpSnlpuinCchQ20pxCZMqANxHUkNi3M=`](https://rpc.onyx.testnets.gno.land/tx?hash=NFkR8mZ%2F%2B8ARZpSnlpuinCchQ20pxCZMqANxHUkNi3M%3D) |
+| 5 | session key | `'Off to find my star.` | 1842395 | 8011480 | 0.0101 | 0.0072 | [`zunKd8QOqe01VzU4UBPUraQ9+wP2d1qGg/UtRcvmtWw=`](https://rpc.onyx.testnets.gno.land/tx?hash=zunKd8QOqe01VzU4UBPUraQ9%2BwP2d1qGg%2FUtRcvmtWw%3D) |
+| 6 | session key | `s` | 1842396 | 8631998 | 0.0109 | 0.0579 | [`qVC9NMB42G55QjJckyg7Bbr2D+t+rLOGWrfcW47YZpg=`](https://rpc.onyx.testnets.gno.land/tx?hash=qVC9NMB42G55QjJckyg7Bbr2D%2Bt%2BrLOGWrfcW47YZpg%3D) |
+| 7 | session key | `e` | 1842397 | 13203693 | 0.0163 | 0.0203 | [`NMEy3BGPfWRopwq8HLR8q/ZcFrx43rs1eH+3cH6b0pc=`](https://rpc.onyx.testnets.gno.land/tx?hash=NMEy3BGPfWRopwq8HLR8q%2FZcFrx43rs1eH%2B3cH6b0pc%3D) |
+| 8 | session key | `read riddle` | 1842398 | 10614433 | 0.0132 | 0.0000 | [`G+91TZeFnOWH/+XGKixz7sdPiVffI/xs0ItczxQvrRg=`](https://rpc.onyx.testnets.gno.land/tx?hash=G%2B91TZeFnOWH%2F%2BXGKixz7sdPiVffI%2Fxs0ItczxQvrRg%3D) |
+| 9 | session key | `answer star` | 1842399 | 14623598 | 0.0180 | 0.2262 | [`wPad1uduLGUF2Zc2A+i4Mk/ijakeUAHNiVu4u5VY2Zo=`](https://rpc.onyx.testnets.gno.land/tx?hash=wPad1uduLGUF2Zc2A%2Bi4Mk%2FijakeUAHNiVu4u5VY2Zo%3D) |
+| 10 | session key | `w` | 1842400 | 12411751 | 0.0154 | 0.0071 | [`8Lc0+nqLrKqIi7CF2SYsHGOwIl4UcXtloP6xrqh21r0=`](https://rpc.onyx.testnets.gno.land/tx?hash=8Lc0%2BnqLrKqIi7CF2SYsHGOwIl4UcXtloP6xrqh21r0%3D) |
+| 11 | session key | `w` | 1842401 | 9864833 | 0.0123 | 0.0195 | [`WRUrqM98dBSJvIsrb6xhHYyOReWfNotw+PhszS9EOmE=`](https://rpc.onyx.testnets.gno.land/tx?hash=WRUrqM98dBSJvIsrb6xhHYyOReWfNotw%2BPhszS9EOmE%3D) |
+| 12 | session key | `assemble lens` | 1842402 | 16983177 | 0.0209 | 0.1974 | [`/1yNvs2h5Nb/NFsCgc57bXOUT9FzNUOomyknFymM+g0=`](https://rpc.onyx.testnets.gno.land/tx?hash=%2F1yNvs2h5Nb%2FNFsCgc57bXOUT9FzNUOomyknFymM%2Bg0%3D) |
+| 13 | session key | `e` | 1842403 | 8735273 | 0.0110 | 0.0071 | [`hzSz4mG3jtehpiTxs94m5d3drrOwjwfkCnQJgNKtOyQ=`](https://rpc.onyx.testnets.gno.land/tx?hash=hzSz4mG3jtehpiTxs94m5d3drrOwjwfkCnQJgNKtOyQ%3D) |
+| 14 | session key | `e` | 1842404 | 13583809 | 0.0168 | 0.0069 | [`NvM3ypXkGj4YMSCN2NHk7avi/b7v4Iz4Sjb1dXC6IxA=`](https://rpc.onyx.testnets.gno.land/tx?hash=NvM3ypXkGj4YMSCN2NHk7avi%2Fb7v4Iz4Sjb1dXC6IxA%3D) |
+| 15 | session key | `read atlas` | 1842405 | 10466971 | 0.0131 | 0.0000 | [`TyWqG3DpyV1uwWRTiA3r0nXzZAwDt2aZZFfhKtmiDdE=`](https://rpc.onyx.testnets.gno.land/tx?hash=TyWqG3DpyV1uwWRTiA3r0nXzZAwDt2aZZFfhKtmiDdE%3D) |
+| 16 | session key | `u` | 1842406 | 13856934 | 0.0171 | 0.0205 | [`LrqbyivhhpHZWm4hphk2eNeZinKVGS52g+OPoHinUCc=`](https://rpc.onyx.testnets.gno.land/tx?hash=LrqbyivhhpHZWm4hphk2eNeZinKVGS52g%2BOPoHinUCc%3D) |
+| 17 | session key | `dial 4066 on telescope` | 1842407 | 18099201 | 0.0222 | 0.2418 | [`o1ntBE3t42PB/nHaDRKBOwqiKneJqJmfm44ZUj/Qh1w=`](https://rpc.onyx.testnets.gno.land/tx?hash=o1ntBE3t42PB%2FnHaDRKBOwqiKneJqJmfm44ZUj%2FQh1w%3D) |
+| 18 | session key | `examine chart` | 1842408 | 9800986 | 0.0123 | 0.0000 | [`Qb/eoypyKvnBMskiUFbwb7lmYtN+h7t5QfCMWTl2Jb4=`](https://rpc.onyx.testnets.gno.land/tx?hash=Qb%2FeoypyKvnBMskiUFbwb7lmYtN%2Bh7t5QfCMWTl2Jb4%3D) |
+| 19 | main key | `/auth.m_revoke_session` | 1842409 | 935164 | 0.0020 | 0.0000 | [`42uKRRa0VY2iPse/Sa969HsQB6ijxn/IQzSsSa1xNhI=`](https://rpc.onyx.testnets.gno.land/tx?hash=42uKRRa0VY2iPse%2FSa969HsQB6ijxn%2FIQzSsSa1xNhI%3D) |
 
 </details>
 
@@ -357,7 +410,7 @@ All three were run against a local gnodev chain with the Warren launched on it:
 - **Warden:** it flagged the test room that charges visitors' storage and the one that panics.
 - **Notifier:** it delivered `Solved`, `Enter` and `Tip`.
 
-Not done yet: the resident's Claude path has only been tested against a mocked SDK, with no run on a real model, and nothing has run against Onyx or mainnet, where the world is not live.
+Not done yet: the resident's Claude path has only been tested against a mocked SDK, with no run on a real model, and none of the three has run against Onyx (where the world went live on 14 December) or mainnet.
 
 **Scenes are data, not code.** A room hands the world a short spec, such as `bg=brick;floor=wood;light=lantern@6,2;prop=chest@3,4`. The world validates and stores it, then draws it (with state, exits and the players present) on every look without calling the room. The web client draws the same scene from `RoomJSON` with a TypeScript port, `web/src/scene/scene.ts`. Both renderers' sprite tables are generated by `tools/tiles/gen.mjs`. `scene/v1/parity_gen_test.gno` pins 34 TypeScript renders by length and SHA-256, plus 112 validation verdicts, against the Gno renderer. `web/test/scene.test.ts` checks that the client's SVG equals the world's `SceneSVG` byte for byte, for six rooms captured from a gnodev chain.
 
@@ -439,14 +492,14 @@ VITE_WARREN_NETWORK=local npm run dev -w @warren/web
 - **Every command is a transaction.** Onyx makes a block about every 3.7 s, so a command takes 1 to 6 s, and each costs about 0.01 to 0.02 GNOT.
 - **Adena.** The one-approval grant (`Join` plus `m_create_session` in one `DoContract`) was built from Adena v1.23.0's source and tested against a stand-in. It has not yet been confirmed with the live extension in a browser. If Adena cannot make sessions, Join takes two approvals and Warren falls back to wallet mode. Wallet-less play needs the captcha-gated faucet.
 - **The session key lives in the browser,** encrypted in IndexedDB. That does not protect it from code running in the page. Its scope (this world only; by default 5 GNOT a day for 7 days) bounds what it can lose.
-- **`gno test` cannot fake a session,** so the session gate is checked on gnodev (integration and e2e tests), not in the Gno suite.
+- **`gno test` cannot fake a session,** so the session gate is checked on gnodev (integration and e2e tests) and by the [tour on Onyx](#a-tour-with-receipts), not in the Gno suite.
 
 ## What's next
 
 - **Mainnet**: `tools/launch.sh -n mainnet` sends the same 28 transactions, and a second run must send none. Planned before 18 December 2026.
 - **Grow the council**: add stewards (`addmember`) and raise the threshold.
 - **Not built yet**:
-  - A resident, warden and notifier running against a live network. The services exist ([Architecture](#architecture)) and were run on a local chain; they start on Onyx and mainnet once the world is live there.
+  - A resident, warden and notifier running against a live network. The services exist ([Architecture](#architecture)) and were run on a local chain. The world is live on Onyx now, so they start there next, and on mainnet after its launch.
   - A sponsored faucet drip for one-click testnet play.
 - **Confirm Adena** with the live extension: the session grant and the Workshop's package deploy. Both follow Adena's API and source, and both are tested only against a stand-in.
 - **A successor world**, when one is needed. The stewards name it once (`SetSuccessor`, an offer the new world accepts with `AcceptSuccessor`). From then on v1 stands still: `Do` answers every command with where the Warren went, and nothing that changes the world is accepted, while `Leave`, tips and room transfers keep working. The successor takes each room's code with `Handover` (only it may call that), and the rest from `RoomJSON` and each player's `PlayerJSON`, whose `progress` lists the rooms they have been in, their visits, solves and flags, so nobody is rewarded twice. `kit.Check` accepts any world under `gno.land/r/nym-warren001/world/`, so rooms need no redeploy.
