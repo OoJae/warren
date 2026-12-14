@@ -53,13 +53,17 @@ export function Brand(): ReactNode {
   usePageTitle("Brand");
   return (
     <div className="bs">
-      <header className="mk-wrap mk-page-head">
-        <p className="mk-label">Brand</p>
-        <h1 className="mk-h1">A lantern in the <em>burrow</em>.</h1>
-        <p className="mk-lede">
-          Every room in Warren is drawn by the chain in sixteen colours. The brand takes nothing else: the same palette, the same
-          pixels, and type that frames them without competing.
-        </p>
+      <header className="mk-wrap mk-page-head bs-head">
+        <div className="bs-head-text">
+          <p className="mk-label">Brand</p>
+          <h1 className="mk-h1">A lantern in the <em>burrow</em>.</h1>
+          <p className="mk-lede">
+            Every room in Warren is drawn by the chain in sixteen colours. The brand takes nothing else: the same palette, the same
+            pixels, and type that frames them without competing.
+          </p>
+        </div>
+        {/* the mark itself, large; section 01 names its parts */}
+        <Mark size={32} scale={8} className="bs-head-mark" />
       </header>
 
       <section className="mk-wrap bs-sec" aria-labelledby="bs-mark">

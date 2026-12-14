@@ -2,7 +2,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { Link } from "wouter";
 import { TEMPLATES } from "../build/templates.ts";
 import { Sprite } from "../brand/Sprite.tsx";
-import { YOURS_SPEC } from "../landing/chambers.ts";
+import { YOURS_LIT_SPEC } from "../landing/chambers.ts";
 import { svg } from "../scene/scene.ts";
 import { still } from "../scene/still.ts";
 import { svgDataUri } from "../scene/SceneView.tsx";
@@ -17,8 +17,9 @@ import { Gallery } from "./builders/Gallery.tsx";
 import { Pic } from "./builders/Pic.tsx";
 import "./builders.css";
 
-// The empty chamber at the bottom of the front page's dig (landing/chambers.ts), drawn by the world's renderer.
-const CHAMBER = svgDataUri(still(svg(YOURS_SPEC, "", [], [])));
+// The chamber at the bottom of the front page's dig (landing/chambers.ts), with its lantern lit as it is when a visitor
+// reaches for "Build a room" there, drawn by the world's renderer.
+const CHAMBER = svgDataUri(still(svg(YOURS_LIT_SPEC, "", [], [])));
 // counted from each template's source as the Workshop writes it (web/src/build/templates.ts)
 const [FEWEST, MOST] = lineRange();
 const { deploy, scenery, template, portal, total, prices } = MEASURED;
@@ -106,8 +107,8 @@ export function Builders(): ReactNode {
           </dl>
         </div>
         <figure className="bd-head-pic">
-          <Pic src={CHAMBER} alt="An empty cave room, waiting for its builder." className="bd-head-stage" />
-          <figcaption className="mk-label">Its whole scene: <code>{YOURS_SPEC}</code></figcaption>
+          <Pic src={CHAMBER} alt="An empty cave room with one lantern lit, waiting for its builder." className="bd-head-stage" />
+          <figcaption className="mk-label">Its whole scene: <code>{YOURS_LIT_SPEC}</code></figcaption>
         </figure>
       </header>
 

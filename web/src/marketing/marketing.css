@@ -381,6 +381,35 @@
 
 /* ------------------------------------------------------ the brand sheet */
 
+.bs-head {
+  flex-direction: row;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 48px;
+}
+
+.bs-head-text {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.bs-head-mark {
+  flex: none;
+  image-rendering: pixelated;
+}
+
+@media (max-width: 860px) {
+  .bs-head {
+    flex-direction: column-reverse;
+    align-items: flex-start;
+  }
+  .bs-head-mark {
+    width: 128px;
+    height: 128px;
+  }
+}
+
 .bs-sec {
   display: flex;
   flex-direction: column;
