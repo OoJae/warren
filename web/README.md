@@ -84,7 +84,9 @@ the network's indexer), with Trusted Types required; if you proxy the RPC, set
 `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `nosniff`,
 `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy: same-origin`
 and a `Permissions-Policy`. Other hosts should send those headers
-themselves; `vite preview` sends them. Inside another page's frame the app
+themselves; `vite preview` sends them, for the network named by its own
+`VITE_WARREN_NETWORK` (Onyx when unset), so preview a mainnet build with
+`VITE_WARREN_NETWORK=mainnet`. Inside another page's frame the app
 stays look-only.
 `npm run build` (with `VITE_WARREN_NETWORK` set) fails when the first paint
 grows past 160 KB of gzipped JS or the lazily loaded play chunk past 130 KB.
