@@ -2,7 +2,7 @@
 
 Every exported function of `gno.land/r/nym-warren001/world/v1` and `gno.land/r/nym-warren001/stewards/v1`, read from the code on this branch. The world's entry points are in `world.gno`, `build.gno`, `reads.gno` and `render.gno`. The stewards' are in `stewards.gno` and `render.gno`.
 
-Onyx runs commit `3b45dfc`. Five world functions on this branch are not in that build: `Handover`, `Solved`, `Holds`, `NameOf` and `SolvesOf`. They are marked *(not on Onyx)*. Since `3b45dfc` the stewards realm and the kit have changed in comments and tests only.
+Onyx runs commit `3b45dfc`. Five world functions on this branch are not in that build: `Handover`, `Solved`, `Holds`, `NameOf` and `SolvesOf`. They are marked *(not on Onyx)*. Since `3b45dfc` the stewards realm has changed in comments only. The kit exports the same names, but two of its functions changed in the freeze pass `ed27917`: `Clean` cuts a long line of printable ASCII in one step (the same text, for some 20k gas where a 288-byte line cut to 280 cost 8M), and the kit's refusal messages no longer cut a quoted value in the middle of a character.
 
 ## Who may call
 

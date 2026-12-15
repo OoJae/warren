@@ -12,6 +12,10 @@
     {
       "address": "g1pv5cd4kt8zstu9j9j7j5w99r7qt4k3hpnhzwhj",
       "role": "trial account: the account the web client's ghost trial simulates as; it never signs"
+    },
+    {
+      "address": "g1303m25vam97lt95fq60cuxupuugupqsmac8c3g",
+      "role": "browser key: a throwaway key the web client made for 'Play on testnet without a wallet' in the team's own test, funded by the team with 5 GNOT on Onyx"
     }
   ],
   "declaredAI": []
