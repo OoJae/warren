@@ -56,6 +56,9 @@ tree, last with the snippet below as written: master in bash, v1.8.1 in zsh,
 each with its own `GNOHOME` (a copy of the module cache), because other gno
 processes were running on the machine. 140 fixture runs each, every `gno
 test` passed, none timed out, and the hits below are the whole output.
+The world's four typed reads (`Solved`, `Holds`, `NameOf` and `SolvesOf`,
+`reads.gno:284-338`) were added after this run and were not run through the
+harness.
 
 ### Results
 
@@ -252,8 +255,9 @@ master's (`docs/resources/gno-ai-contract-review.md`).
 
 ### 3. No exported pointers to mutable state
 
-- W: no exported variables. Exported functions return nothing, a `string` or
-  an `address` (`RoomOwner`, `reads.gno:265`), except `Handover`, which
+- W: no exported variables. Exported functions return nothing, a `string`,
+  an `address` (`RoomOwner`, `reads.gno:266`), a `bool` (`Solved`, `Holds`)
+  or an `int` (`SolvesOf`), except `Handover`, which
   returns the room's stored `DescribeFn` and `VerbFn` to the successor world
   alone (`build.gno:702-712`).
 - S: no exported variables; `Propose` returns an `int`.

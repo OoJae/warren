@@ -3,7 +3,8 @@
 Every Adena flow in Warren has been built from Adena's source (v1.23.0 and
 v1.24.0) and tested against a stand-in for the extension
 (`web/e2e/support/adena-mock.ts`). Nobody has yet run it with the extension
-itself. This is the run to do, by hand, on Onyx, in about an hour.
+itself. This file is the checklist for that run, which has not been done yet:
+by hand, on Onyx, in about an hour.
 
 Run it once on Onyx. After the mainnet launch, repeat the steps marked
 **(mainnet too)** there.
@@ -54,11 +55,13 @@ You need:
   `chrome://extensions` and write down Adena's version. This run was written
   for 1.24.0.
 - In Adena, two accounts made from a seed phrase (not a Ledger), both on
-  Onyx: **A**, funded with at least 5 GNOT from the Onyx faucet, and **B**,
+  Onyx: **A**, funded with at least 5 GNOT from the faucet
+  (https://faucet.gno.land: choose Onyx, solve the captcha), and **B**,
   which has never signed anything. B gets its GNOT in step 21.
-- Warren built with the fixes. Either the deployed client
-  (https://warren-bbn.pages.dev) once it has been redeployed from a commit
-  that holds them, or a local dev server pointed at Onyx:
+- Warren built with the fixes. Either the deployed client,
+  https://warren-bbn.pages.dev (on 15 December 2026 its code read Adena
+  1.24's error text and no longer held the notice of fix 3), or a local dev
+  server pointed at Onyx:
 
   ```sh
   VITE_WARREN_NETWORK=onyx npm run dev -w @warren/web
@@ -87,7 +90,9 @@ closes by itself after you approve. That is expected.
 **0. Set up.** In Adena select account A, set the network to Gno.land
 mainnet on purpose (the wrong one), and lock the wallet.
 
-**1. A click right after loading.** Hard-reload Warren (Shift+Reload) and
+**1. A click right after loading.** Open the game at
+https://warren-bbn.pages.dev/play (the **Play** button is on the game's
+pages, not on the front page at `/`), hard-reload it (Shift+Reload) and
 press Play at once.
 Expect: *Connect Adena*, not an *Install Adena* link. Adena loads its script
 only once the page has finished loading, so a very fast click may show the

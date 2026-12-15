@@ -275,10 +275,12 @@ commit. On 2026-12-14, read only:
 - `serve --network onyx` answered `warren_status`, `warren_world`,
   `warren_room` (commons, observatory), `warren_player` (tourguide) and
   `warren_players`, and the table above ran against the Onyx indexer.
-- `vm/qfuncs` lists 30 functions in the Onyx world and 31 in this
-  repository's; the only one missing on Onyx is `Handover`. `Join`, `Do`,
-  `DeclareResident(sessionKey, kind, model, operator)` and the reads have the
-  same parameters.
+- `vm/qfuncs` lists 30 functions in the Onyx world (read again on
+  2026-12-15). This repository's world exports 35: the five Onyx lacks are
+  `Handover` and the four typed reads `Solved`, `Holds`, `NameOf` and
+  `SolvesOf`, none of which this server calls. `Join`, `Do`,
+  `DeclareResident(sessionKey, kind, model, operator)` and the JSON reads
+  have the same parameters.
 - `PlayerJSON` on Onyx has no `progress`, so `warren_player` shows the count
   of rooms solved without their names there.
 - The Onyx players page has the same row format as this build's; its one

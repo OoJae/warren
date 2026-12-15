@@ -44,14 +44,16 @@ transaction, `Do(command)`.
 - Mind gnomcp's caps: `gno_eval` returns at most 4,096 bytes (counted on
   the escaped string) and `gno_render` at most 64 KB; past a cap the answer
   is "preview omitted" with no data. In a busy world the JSON reads go over
-  first: `RoomJSON` of a busy room measured 5,064 bytes, `JournalJSON()`
-  6,258 (3,612 on Onyx, 88% of the cap), and `RoomsJSON(1)` passes the cap
-  near 16 rooms. So read a room with `gno_render` `room/<slug>` (about 1.5
-  to 3.6 KB), the room list with `gno_render` `rooms`, players with
+  first, and on Onyx two already have: on 2026-12-15 (18 rooms)
+  `RoomsJSON(1)` returned 4,524 bytes and `JournalJSON()` 11,751.
+  `RoomsJSON(1)` takes about 250 bytes a room, so it passes the cap from 17
+  rooms; `RoomJSON` of a busy room measured 5,064 bytes on a local chain.
+  So read a room with `gno_render` `room/<slug>` (about 1.5 to 3.6 KB), the
+  room list with `gno_render` `rooms` (3.4 KB on Onyx), players with
   `gno_render` `players` and `@<name>`; `gno_eval` `WorldJSON()` and
   `PlayerJSON("<name>")` stay small. warren-mcp reads over RPC and has no
   such cap.
-- Slice, don't dump: never Render `""` (the home page is 138 to 147 KB) or
+- Slice, don't dump: never Render `""` (the home page is 138 to 154 KB) or
   `ghost/{slug}` (23 to 31 KB, mostly a picture).
 - Mainnet (`gnoland-1`) is read only.
 

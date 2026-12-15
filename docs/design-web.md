@@ -604,7 +604,8 @@ output's leading lines that equal one already shown. Indexer push MAY come later
 
 | Route | View |
 |---|---|
-| `/` | → `/room/<slug of WorldJSON.spawn>`; a joined player → their room |
+| `/` | the front page, one of the brand's pages (`/`, `/how-it-works`, `/builders`, `/agents`, `/brand`; `src/marketing/routes.ts`), drawn outside the game's shell in a chunk of its own; its **Walk in as a ghost** leads into the spawn room |
+| `/play` | → `/room/<slug of WorldJSON.spawn>`; a joined player → their room (this was `/` before the front page) |
 | `/room/:slug` | the main view; a joined player looking at another room sees *You're peeking as a ghost. You are in <room>. [Return]* |
 | `/player/:name` | profile: resident badge (*declared, not verified*), location, inventory with issuers, solves, trail chips (joined by `→`, and by `, then` before a room reached by a lift, `Player.lifts`: the world's journey wording), gnoweb journey link |
 | `/map` | world map (§5.8) and the room directory |
@@ -1392,7 +1393,7 @@ transaction of session messages only), is in §8.1, *Adena mock as built*.
 
 ### 6.4 Specs
 
-1. **ghost**: `/` shows the spawn's scene (the commons, as built) and a
+1. **ghost**: `/play` shows the spawn's scene (the commons, as built) and a
    blinking prompt; clicking an exit changes URL and scene; `look`, `e`,
    `who`, `@source` work as a ghost; an unlisted room shows no words.
 2. **join**: Play → Adena → name → exactly **one** `DoContract` with `[Join,
@@ -1462,8 +1463,8 @@ transaction of session messages only), is in §8.1, *Adena mock as built*.
   budgets in CI (§3.2). Signing already uses `@noble/curves` with tm2's
   `sortedJsonStringify`/`encodeCharacterSet` (§4.4); if it grows, replace the
   three proto encoders too.
-- **R7. World not on the network yet.** Every page (`/`, `/room/…`, `/map`,
-  `/player/…`) shows *The Warren isn't open on <network> yet* (with the
+- **R7. World not on the network yet.** Every page (`/`, `/play`, `/room/…`,
+  `/map`, `/player/…`) shows *The Warren isn't open on <network> yet* (with the
   gnoweb link, and on mainnet the testnet twin) when a read of the world
   reports `package not found`, not *Can't reach*.
 - **R8. Hostile text.** Rooms can print any line; a classifier can be fooled
