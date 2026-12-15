@@ -8,7 +8,7 @@ import { ReadError } from "../chain/rpc.ts";
 import { twinHref } from "../config/site.ts";
 import { NotFound } from "./NotFound.tsx";
 
-/** "/" → the spawn room, or a joined player's room. */
+/** "/play" → the spawn room, or a joined player's room. */
 export function Home(): ReactNode {
   const [, navigate] = useLocation();
   const w = useWorld();

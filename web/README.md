@@ -8,8 +8,9 @@ library is [`packages/session-signer`](../packages/session-signer).
 
 ## Run it locally
 
-Needs Node 22+, Go, `gnodev` / `gnokey` in `$(go env GOPATH)/bin`, bash and
-`jq` (for `tools/launch.sh`).
+Needs Node 22.18 or later (it runs TypeScript files directly), Go, gno
+v1.8.1's `gnodev` / `gnokey` in `$(go env GOPATH)/bin`, bash and `jq` (for
+`tools/launch.sh`).
 
 ```sh
 npm install                      # at the repo root (npm workspaces)
@@ -21,7 +22,7 @@ WARREN_RPC_PORT=26657 WARREN_WEB_PORT=8888 npm run node:dev -w @warren/web
 
 # 2. the app against it (another terminal)
 VITE_WARREN_NETWORK=local npm run dev -w @warren/web
-# → http://127.0.0.1:5181
+# → http://127.0.0.1:5181 (the front page; the game is at /play)
 ```
 
 `node:dev` signs with gnodev's public `test1` key, so it is for local chains
@@ -57,6 +58,23 @@ with its address and public key from `e2e/support/trial.ts`:
 VITE_WARREN_NETWORK=local VITE_WARREN_TRIAL_ADDRESS=g1xuzmdjjaa6g8rvxursdh766vkpd0rfz8ut885q \
   VITE_WARREN_TRIAL_PUBKEY=A49EQqePsIKqT+PRqVcJzAnhkSbaEOl4XYD/+bB91J5a npm run dev -w @warren/web
 ```
+
+## Pages
+
+The client is one single-page app with two shells (`src/app/App.tsx`):
+
+- **The brand's pages**, outside the game's shell and in a chunk of their own
+  (`src/marketing/routes.ts`): `/`, the front page, where the rooms lie one
+  under another as you scroll, a lantern goes down a tunnel dug beside them
+  (on wide screens), and **Walk in as a ghost** leads into the spawn room;
+  `/how-it-works`; `/builders`; `/agents`; and `/brand`.
+- **The game**, with the top bar, its **Play** button and the dialogs:
+  `/play` (to the spawn room, or to a joined player's room), `/room/:slug`,
+  `/player/:name`, `/map` and `/build` (the Workshop, a chunk of its own).
+
+A page's chunk that fails to load is asked for again after 1, 3 and 8 s,
+then the page reloads once, then it says it could not be shown
+(`src/ui/chunks.ts`).
 
 ## Configure the network
 
@@ -261,7 +279,19 @@ must be free: that server is never reused), launches and
 seeds the world as `node:dev` does (about a minute), and runs headless
 Chromium:
 
-- `ghost.spec.ts`: landing in the spawn (the commons), walking, ghost
+- `landing.spec.ts`: the front page and its dig, walking in from it as a
+  ghost, `/play` going to the spawn, the lever's preview, the lantern in the
+  tunnel, reduced motion, a phone's width, the brand sheet, keyboard order.
+- `howitworks.spec.ts`, `builders.spec.ts`, `agents.spec.ts`: the brand's
+  other pages, each with a phone's width and accessibility; `/builders`
+  reads the rooms already built from the chain.
+- `chunks.spec.ts`: a page whose chunk fails once opens by asking again; one
+  whose chunk never comes reloads once, then says so.
+- `visitor.spec.ts`: a first visitor's minute on each kind of build: a
+  network without the world, mainnet with its testnet twin, the Onyx
+  build's note of the code it runs, the Threshold's panel, the session chip
+  at every width, the Warden's options as buttons.
+- `ghost.spec.ts`: landing in the spawn (the commons) from `/play`, walking, ghost
   commands, unlisted rooms, hostile text, the rooms' narration, scene parity,
   the map, a journey with a lift, accessibility.
 - `session.spec.ts`: the Adena path with `window.adena` played by a local key

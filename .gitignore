@@ -8,3 +8,4 @@ dist/
 tools/tiles/out/
 buildplan.md
 .playwright-mcp/
+test-results/
