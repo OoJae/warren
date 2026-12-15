@@ -206,7 +206,7 @@ export function Landing(): ReactNode {
                 <span className="ld-line"><span style={{ "--i": 2 } as CSSProperties}>someone&apos;s <em>code</em>.</span></span>
               </h1>
               <p className="mk-lede ld-rise" style={{ "--i": 3 } as CSSProperties}>
-                Warren is a shared text and pixel-art world on Gno.land. Each room is a realm a player deployed: its puzzles, its replies,
+                Warren is a shared text and pixel-art world on Gno.land. Each room is a realm someone deployed: its puzzles, its replies,
                 its picture. The world checks every reply before it applies it. Walk in as a ghost; there is nothing to install.
               </p>
               {closed ? (

@@ -2202,6 +2202,8 @@ b {
 
 .map-frame {
   display: inline-block;
+  max-width: 100%;
+  overflow-x: auto;
   margin-top: 12px;
 }
 

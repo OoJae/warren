@@ -197,7 +197,7 @@ export function Brand(): ReactNode {
           </div>
           <div className="bs-type-row">
             <p className="mk-label">Body · Atkinson Hyperlegible Next</p>
-            <p className="bs-spec-body">Each room is a realm a player deployed. The world checks every reply of a room&apos;s code before it applies it.</p>
+            <p className="bs-spec-body">Each room is a realm someone deployed. The world checks every reply of a room&apos;s code before it applies it.</p>
             <p className="bs-type-why">Made by the Braille Institute for readers with low vision. Warren treats legibility as a feature: the game has a plain-text setting too.</p>
           </div>
           <div className="bs-type-row">
