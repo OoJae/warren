@@ -11,20 +11,23 @@ there and expects no findings; three of these have findings (below).
 | The Mural | `annex/mural/v1` | A 32 × 7 wall; `paint <column> <row> <colour>` paints one tile for everyone; an SVG of it on gnoweb | 2, by its letter: the handler writes its own realm, at zero net bytes | Onyx first, once the code check below is settled |
 | The Alcoves | `annex/alcoves/v1` | Up to 24 short rooms that players write in one command (`carve <name> <words>`), marked player-written and unreviewed wherever they appear | 3 and 4: text no steward read, which changes after review | Onyx only, once the code check below is settled |
 | The Strongbox | `annex/bounty/v1` | Pays 0.1 GNOT from its own realm to each of the first five players who open it with a star chart and their own combination; the opening command's own fee and deposit (about 0.03 GNOT) come out of the winner's side | 2, by its letter (zero net bytes); imports `chain/banker` | Onyx only, once the code check below is settled |
-| The Hatch | `annex/hatch/v1` | A trapdoor that opens for a player whom Undercroft, another team's world, has a record of | none of the four; it imports another team's realm | Not to be deployed, dug or listed on any public chain until Undercroft's author agrees |
+| The Hatch | `annex/hatch/v1` | A trapdoor that opens for a player whom an outside world, another team's, has a record of; for now it imports a placeholder in that world's place | none of the four; it is made to import another team's realm | Not to be deployed, dug or listed on any public chain until that world's author agrees |
 
-Each package's doc comment says the same at more length. The test fixture
-`fixtures/undercroft/v1` is a stand-in for Undercroft, written from scratch,
-at Undercroft's package path and with its real signatures, for the hatch's
-tests; it is never deployed.
+Each package's doc comment says the same at more length. The hatch imports
+the test fixture `fixtures/elsewhere/v1`, a made-up outside world written
+from scratch for its tests, as a placeholder: once the outside world's
+author agrees, that world's package path replaces the fixture's, and the
+tests should then be run against its code. The fixture is never deployed,
+and neither is the hatch.
 
 **The hatch.** Deploying it is already putting it up: the deploy registers
 the room with the world (unlisted, in the world's changelog) and puts its
-source, which imports Undercroft and names it in its texts, on chain. So the
-hatch is not to be deployed on Onyx, mainnet or any other public network,
-let alone dug or listed, until Undercroft's author has agreed. Local
-development chains are fine; the figures below come from one, where it was
-deployed and never listed or dug.
+source, which imports the outside world and names it in its texts, on
+chain. So the hatch is not to be deployed on Onyx, mainnet or any other
+public network, let alone dug or listed, until that world's author has
+agreed. (With the placeholder import it would not deploy at all: the
+fixture is on no chain.) Local development chains are fine; the figures
+below come from one, where it was deployed and never listed or dug.
 
 ## Before any of them is listed: the code check
 
@@ -103,9 +106,11 @@ for 1.2 × the simulated gas + 500k at 1 ugnot per 1,000 gas, which is the fee
 used below where a fee matters. The Mural, the Alcoves and the Strongbox
 were listed by the stewards (the council is the launch key alone on a local
 chain) and dug from the portal hall. The hatch was deployed and neither
-listed nor dug, after a scratch copy of Undercroft's code (downloaded from
-Onyx with read-only queries) at Undercroft's own path, on that local chain
-only.
+listed nor dug, after a scratch copy of another team's world (its code
+downloaded from Onyx with read-only queries) at that world's own path, on
+that local chain only. The hatch then imported that world directly and
+named it in its texts; it now imports the placeholder, so its deploy
+figures below are for that earlier source.
 
 Deploying each (gnomod.toml and the non-test files):
 
@@ -230,42 +235,43 @@ start again; it does nothing against many accounts.
 
 ### The hatch's read
 
-Undercroft's own code, as deployed on Onyx, was added to an earlier local
-chain beside a probe realm whose `Read(addr)` returns
-`len(undercroft.PlayerJSON(addr))` and whose `Base(addr)` does the same
-without the read.
+Measured against another team's world: its code, as deployed on Onyx, was
+added to an earlier local chain beside a probe realm whose `Read(addr)`
+returns the length of that world's `PlayerJSON(addr)` and whose
+`Base(addr)` does the same without the read.
 
-| Undercroft's record of the address | `Read` gas | `Base` gas just before | The read |
+| That world's record of the address | `Read` gas | `Base` gas just before | The read |
 |---|---|---|---|
 | none (`null`) | 5,043,422 | 975,526 | 4,067,896 |
 | fresh, 831 bytes of JSON | 21,299,252 | 976,580 | 20,322,672 |
 | after 16 looks, a carved chamber and a step, 1,526 bytes | 34,168,239 | 976,580 | 33,191,659 |
 
-About 18,500 gas a byte of record. On Onyx on 2026-12-14, Undercroft had six
-players, with records of 566 to 1,787 bytes (read with `vm/qeval`). These
+About 18,500 gas a byte of record. On Onyx on 2026-12-14, that world's
+players had records of 566 to 1,787 bytes (read with `vm/qeval`). These
 are estimates, worked out and not measured through the world, because the
 hatch was never dug: a plain room reply costs 8M to 9M gas, so `open hatch`
 would cost about 12M refused and about 28M to 42M opened. 42M is no
-ceiling. A record ends with the last scene Undercroft showed the player,
-whose length Undercroft and its rooms set, not the hatch, so a long enough
+ceiling. A record ends with the last scene that world showed the player,
+whose length that world and its rooms set, not the hatch, so a long enough
 record makes the read run out of gas; the command then fails and nothing
 changes. The read runs once for each player let through (a world flag keeps
 the answer: 818 bytes in a filetest) and on every refusal. A player who has
-never been to Undercroft must enter it first: on a local copy that stored
+never been to that world must enter it first: on a local copy that stored
 5,342 bytes (0.53 GNOT) for the first entrant and 6,276 bytes (0.63 GNOT)
-for the second, in Undercroft's realm.
+for the second, in that world's realm.
 
 Where it leads: the stair goes down the exit `down`, which the hatch's
 owner digs to a room of the Warren they choose. Until then the hatch still
-opens for a player Undercroft knows, and says that the stair ends in rock.
+opens for a player that world knows, and says that the stair ends in rock.
 
-The hatch's tests pass against Undercroft's own code as well as against the
-stand-in: in a scratch copy of `gno/` with the stand-in's files replaced by
-Undercroft's (and its `atlas` package beside them), `TestHatch`, `TestSteps`
-and the refusal filetest pass, and the two filetests that enter Undercroft
-differ only in their gas and Undercroft storage goldens. There, opening the
+The hatch's tests passed against that world's own code as well as against
+the fixture: in a scratch copy of `gno/` with the fixture's files replaced
+by that world's packages, `TestHatch`, `TestSteps` and the refusal filetest
+passed, and the two filetests that enter the outside world differed only in
+their gas goldens and that world's storage goldens. There, opening the
 hatch cost 16.3M more gas than walking in (in gno test), against 5.0M with
-the stand-in.
+the fixture. That run was made before the fixture moved to its placeholder
+path; with the placeholder, the difference is 4.9M (filetests z1 and z2).
 
 ## Against Onyx
 
@@ -303,9 +309,11 @@ less gas). That has not been repeated for the code as it is now.
   chain, with a copy whose term was 25 blocks: refused before the close,
   the whole purse (300,000 ugnot) back after it, refused again once
   empty.
-- **Hatch.** Not to be deployed, dug or listed on any public chain until
-  Undercroft's author has agreed. Over 20M gas to open, with no upper bound;
-  a player who has never entered Undercroft cannot open it; and importing
+- **Hatch.** Its import of the outside world is a placeholder. Not to be
+  deployed, dug or listed on any public chain until that world's author has
+  agreed. Over 20M gas to open against a read like the one measured, with
+  no upper bound; a player who has never entered that world cannot open it;
+  and importing
   another team's realm gives their project a user it did not ask for. A
-  small read on their side (has this address come down?) would cost a few
+  small read on their side (has this address been here?) would cost a few
   million gas instead of tens.

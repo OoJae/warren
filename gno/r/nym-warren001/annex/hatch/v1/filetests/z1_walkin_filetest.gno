@@ -1,14 +1,15 @@
 // PKGPATH: gno.land/r/nym-warren001/zplayer
 
 // The baseline for z2: the owner digs a way in and a stair down, and alice
-// enters Undercroft (the stand-in), joins the Warren and walks in.
+// enters the outside world (the placeholder fixture), joins the Warren and
+// walks in.
 package zplayer
 
 import (
 	"testing"
 
-	undercroft "gno.land/r/g1qxrget3ve4rcvg89m4cl39r5h6waxr5xy624ee/undercroft"
 	_ "gno.land/r/nym-warren001/annex/hatch/v1"
+	elsewhere "gno.land/r/nym-warren001/fixtures/elsewhere/v1"
 	world "gno.land/r/nym-warren001/world/v1"
 )
 
@@ -22,7 +23,7 @@ func main(cur realm) {
 	world.Dig(cross(cur), "threshold", "north", "hatch", "south")
 	world.Dig(cross(cur), "hatch", "down", "threshold", "")
 	testing.SetRealm(testing.NewUserRealm(alice))
-	undercroft.Enter(cross(cur))
+	elsewhere.Enter(cross(cur))
 	world.Join(cross(cur), "alice")
 	world.Do(cross(cur), "n")
 	println("done")
@@ -32,10 +33,10 @@ func main(cur realm) {
 // done
 
 // Gas:
-// 4126567
+// 4125295
 
 // Storage:
-// gno.land/r/g1qxrget3ve4rcvg89m4cl39r5h6waxr5xy624ee/undercroft: 1679
 // gno.land/r/nym-warren001/annex/hatch/v1: 0
+// gno.land/r/nym-warren001/fixtures/elsewhere/v1: 1646
 // gno.land/r/nym-warren001/world/v1: 8660
 // gno.land/r/nym-warren001/zplayer: 0

@@ -1,7 +1,8 @@
 // PKGPATH: gno.land/r/nym-warren001/zplayer
 
 // What the hatch refuses: going down while it is shut, and opening it for
-// an address Undercroft has no record of, which reads again each time.
+// an address the outside world has no record of, which reads again each
+// time.
 // Nothing is stored for a refusal: the hatch's realm stores 0 bytes and the
 // world only what the dig and the join store.
 package zplayer
@@ -33,12 +34,12 @@ func main(cur realm) {
 
 // Output:
 // The hatch is shut. Words are cut round its rim: read them.
-// The hatch will not move. Undercroft has no record of this address. Enter Undercroft from it, then come back.
-// The hatch will not move. Undercroft has no record of this address. Enter Undercroft from it, then come back.
+// The hatch will not move. The outside world has no record of this address. Enter it from this address, then come back.
+// The hatch will not move. The outside world has no record of this address. Enter it from this address, then come back.
 // The hatch is shut. Words are cut round its rim: read them.
 
 // Storage:
-// gno.land/r/g1qxrget3ve4rcvg89m4cl39r5h6waxr5xy624ee/undercroft: 0
 // gno.land/r/nym-warren001/annex/hatch/v1: 0
+// gno.land/r/nym-warren001/fixtures/elsewhere/v1: 0
 // gno.land/r/nym-warren001/world/v1: 8666
 // gno.land/r/nym-warren001/zplayer: 0

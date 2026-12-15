@@ -1,8 +1,9 @@
 // The test is a package of its own (hatch_test), so it can act as the
-// admin, who digs the Threshold's exits. Undercroft here is the stand-in
-// at the real path (r/nym-warren001/fixtures/undercroft), never deployed;
-// it has the real realm's signatures, so this test also runs against
-// Undercroft's own code.
+// admin, who digs the Threshold's exits. The outside world here is the
+// placeholder the hatch imports, the fixture
+// r/nym-warren001/fixtures/elsewhere, never deployed. Once the hatch imports
+// a real world instead, import that world here too and run this test
+// against its code.
 package hatch_test
 
 import (
@@ -10,7 +11,7 @@ import (
 	"testing"
 
 	"gno.land/p/nym-warren001/kittest/v1"
-	undercroft "gno.land/r/g1qxrget3ve4rcvg89m4cl39r5h6waxr5xy624ee/undercroft"
+	elsewhere "gno.land/r/nym-warren001/fixtures/elsewhere/v1"
 	world "gno.land/r/nym-warren001/world/v1"
 )
 
@@ -25,22 +26,22 @@ alice> n
 alice> d
   The hatch is shut. Words are cut round its rim: read them.
 alice> read rim
-  Only feet that have walked Undercroft go down.
-  gno.land/r/g1qxrget3ve4rcvg89m4cl39r5h6waxr5xy624ee/undercroft
+  Only feet that have walked the outside world go down.
+  gno.land/r/nym-warren001/fixtures/elsewhere/v1
 alice> open hatch
-  The hatch will not move. Undercroft has no record of this address.
+  The hatch will not move. The outside world has no record of this address.
 alice> knock
   You knock on the hatch.
 alice> open window
   You can't open that here.
 `
 
-// After alice enters Undercroft (from the same address), the hatch opens
-// for her and stays open, on a stair that ends in rock until the owner
-// digs the exit down; bob, who has not been, is still refused.
+// After alice enters the outside world (from the same address), the hatch
+// opens for her and stays open, on a stair that ends in rock until the
+// owner digs the exit down; bob, who has not been, is still refused.
 const opened = `
 alice> open hatch
-  Undercroft remembers you, 0 steps taken. It swings open on a stair going down.
+  the outside world remembers you, 0 steps taken. It swings open on a stair going down.
   The stair ends in bare rock a few steps down
 alice> open trapdoor
   The hatch is open for you already.
@@ -69,15 +70,15 @@ func TestHatch(cur realm, t *testing.T) {
 	world.Dig(cross(cur), "threshold", "north", "hatch", "")
 	play(cur, t, shut)
 	testing.SetRealm(testing.NewUserRealm(kittest.Addr("alice")))
-	undercroft.Enter(cross(cur))
+	elsewhere.Enter(cross(cur))
 	play(cur, t, opened)
 
-	// A record that has grown (carol looks round the Trapdoor a dozen
+	// A record that has grown (carol looks round the outside world a dozen
 	// times) still opens the hatch, and the steps come from the record.
 	testing.SetRealm(testing.NewUserRealm(kittest.Addr("carol")))
-	undercroft.Enter(cross(cur))
+	elsewhere.Enter(cross(cur))
 	for i := 0; i < 12; i++ {
-		undercroft.Do(cross(cur), "look", "")
+		elsewhere.Do(cross(cur), "look", "")
 	}
 	world.Join(cross(cur), "carol")
 	world.Do(cross(cur), "n")
