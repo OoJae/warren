@@ -25,7 +25,7 @@ func main(cur realm) {
 }
 
 // Gas:
-// 3301344
+// 3301864
 
 // Storage:
 // gno.land/r/nym-warren001/world/v1: 10031

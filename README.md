@@ -536,7 +536,7 @@ The MCP server for AI agents (`services/mcp`) has unit tests in the root `npm te
 
 ## Run the web client locally
 
-You need Node 22.18 or later, Go, bash, jq, and gno v1.8.1's `gnodev` and `gnokey` in `$(go env GOPATH)/bin`: `make install` in a checkout of gno's `v1.8.1` tag puts them there, and [`tools/ci/gno-toolchain.sh`](tools/ci/gno-toolchain.sh) names the commit CI builds.
+You need Node 22.18 or later, Go, bash, jq, and gno v1.9.0's `gnodev` and `gnokey` (the release mainnet and Onyx run) in `$(go env GOPATH)/bin`: `make install` in a checkout of gno's `v1.9.0` tag puts them there, and [`tools/ci/gno-toolchain.sh`](tools/ci/gno-toolchain.sh) names the commit CI builds.
 
 ```sh
 npm install

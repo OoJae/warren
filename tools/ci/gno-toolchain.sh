@@ -21,10 +21,10 @@
 # would still work.
 set -euo pipefail
 
-GNO_VERSION=v1.8.1
+GNO_VERSION=v1.9.0
 # The commit the tag names, so that a moved tag fails the build instead of
 # silently testing against other code.
-GNO_COMMIT=296f29ac3a70e2110bdc84c0975aa43625b31132
+GNO_COMMIT=fc88fda087bf7cc548bf725bde006feff7643ce9
 GNO_REPO=https://github.com/gnolang/gno
 
 usage() { echo "usage: $0 version | fetch DIR | build DIR" >&2; exit 2; }

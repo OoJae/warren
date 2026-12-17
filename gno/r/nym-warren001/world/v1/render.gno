@@ -47,33 +47,76 @@ func Render(path string) string {
 		maxPathShown = 64  // bytes of an unknown path echoed back
 		maxPath      = 256 // longer paths are not routed
 	)
-	h := runtime.ChainHeight()
-	d := runtime.ChainDomain()
+	// pg holds what the page builders share. Each closure below captures
+	// pg alone, not each of the others, so a closure's captures stay one
+	// variable however many helpers it calls.
+	var pg struct {
+		h           int64
+		d           string
+		base        string
+		webPath     func(path string) string
+		esc         func(s string) string
+		attr        func(s string) string
+		count       func(n int64, one, many string) string
+		gnot        func(u int64) string
+		shortAddr   func(a address) string
+		label       func(r *room) string
+		nHere       func(r *room) int64
+		img         func(alt, svg string) string
+		href        func(route, arg string) string
+		tx          txlink.Realm
+		joinLink    string
+		doLink      func(command string) string
+		tipLink     func(slug string) string
+		button      func(href, label, variant string) string
+		nav         func(here string) string
+		roomLink    func(path string) string
+		playerName  func(l string) string
+		ownerName   func(a address) string
+		codes       func(xs []string) string
+		pageOf      func(q string) int
+		pager       func(route string, page, total int) string
+		notFound    func(path string) string
+		here        func(r *room) string
+		logLines    func(r *room) (string, bool)
+		overheard   func(r *room, heading string) string
+		home        func() string
+		ghost       func(slug, path string) string
+		record      func(slug, path string) string
+		atPage      func(at, path string) string
+		journey     func(name, path string) string
+		players     func(page int) string
+		roomList    func(page int) string
+		journalLine func(parts []string) string
+		changelog   func() string
+	}
+	pg.h = runtime.ChainHeight()
+	pg.d = runtime.ChainDomain()
 	// base is this realm's gnoweb path, "/r/nym-warren001/world/v1".
-	base := "/" + self
-	if strings.HasPrefix(self, d+"/") {
-		base = self[len(d):]
+	pg.base = "/" + self
+	if strings.HasPrefix(self, pg.d+"/") {
+		pg.base = self[len(pg.d):]
 	}
 	// webPath is a package path's gnoweb path, percent-encoded for a link.
-	webPath := func(path string) string {
-		if strings.HasPrefix(path, d+"/") {
-			path = path[len(d):]
+	pg.webPath = func(path string) string {
+		if strings.HasPrefix(path, pg.d+"/") {
+			path = path[len(pg.d):]
 		} else {
 			path = "/" + path
 		}
 		return markdown.PercentEncodeURL(path)
 	}
-	esc := func(s string) string { return escape(s, false) }
-	attr := func(s string) string { return escape(s, true) }
+	pg.esc = func(s string) string { return escape(s, false) }
+	pg.attr = func(s string) string { return escape(s, true) }
 	// count is "1 room" or "3 rooms".
-	count := func(n int64, one, many string) string {
+	pg.count = func(n int64, one, many string) string {
 		if n == 1 {
 			return "1 " + one
 		}
 		return itoa(n) + " " + many
 	}
 	// gnot formats an amount of ugnot as GNOT: "5 GNOT", "0.25 GNOT".
-	gnot := func(u int64) string {
+	pg.gnot = func(u int64) string {
 		s := itoa(u/1000000) + " GNOT"
 		if f := u % 1000000; f > 0 {
 			d := itoa(1000000 + f)[1:]
@@ -85,7 +128,7 @@ func Render(path string) string {
 		return s
 	}
 	// shortAddr shows an address as g1abcd…wxyz.
-	shortAddr := func(a address) string {
+	pg.shortAddr = func(a address) string {
 		s := a.String()
 		if len(s) <= 14 {
 			return s
@@ -97,7 +140,7 @@ func Render(path string) string {
 	// in), so that unlisting takes a room's text off every page and every
 	// command's output; the reads still report it, with listed false, for
 	// whoever governs listing.
-	label := func(r *room) string {
+	pg.label = func(r *room) string {
 		if r.reachable() {
 			return r.title
 		}
@@ -105,53 +148,55 @@ func Render(path string) string {
 	}
 	// nHere is how many players are active in r, as far as its presence
 	// ring knows.
-	nHere := func(r *room) int64 {
-		_, n, _ := r.present(h, "", 0)
+	pg.nHere = func(r *room) int64 {
+		_, n, _ := r.present(pg.h, "", 0)
 		return int64(n)
 	}
 	// img is a markdown image of an SVG; alt is raw text.
-	img := func(alt, svg string) string { return "![" + esc(alt) + "](" + svgURI(svg) + ")" }
+	pg.img = func(alt, svg string) string { return "![" + pg.esc(alt) + "](" + svgURI(svg) + ")" }
 	// href links one of this realm's pages: href("ghost/", slug),
 	// href("room/", slug), href("@", name), href("journey/", name).
-	href := func(route, arg string) string { return base + ":" + route + arg }
+	pg.href = func(route, arg string) string { return pg.base + ":" + route + arg }
 	// Transaction links (gnoweb's $help page, filled in, for a wallet to
 	// sign). The realm is named, not taken from the caller, so the links
 	// are right whoever calls Render.
-	tx := txlink.Realm(self)
-	joinLink := tx.Call("Join")
-	doLink := func(command string) string { return tx.Call("Do", "command", command) }
-	tipLink := func(slug string) string { return tx.NewLink("Tip").AddArgs("room", slug).SetSend("1000000ugnot").URL() }
+	pg.tx = txlink.Realm(self)
+	pg.joinLink = pg.tx.Call("Join")
+	pg.doLink = func(command string) string { return pg.tx.Call("Do", "command", command) }
+	pg.tipLink = func(slug string) string {
+		return pg.tx.NewLink("Tip").AddArgs("room", slug).SetSend("1000000ugnot").URL()
+	}
 	// button is a gnoweb button; label is raw text.
-	button := func(href, label, variant string) string {
+	pg.button = func(href, label, variant string) string {
 		v := ""
 		if variant != "" {
 			v = ` variant="` + variant + `"`
 		}
-		return `<gno-button href="` + href + `" label="` + attr(label) + `"` + v + " />"
+		return `<gno-button href="` + href + `" label="` + pg.attr(label) + `"` + v + " />"
 	}
 	// nav is the line every page starts with.
-	nav := func(here string) string {
+	pg.nav = func(here string) string {
 		link := func(label, to string) string {
 			if label == here {
 				return "**" + label + "**"
 			}
-			return "[" + label + "](" + base + to + ")"
+			return "[" + label + "](" + pg.base + to + ")"
 		}
 		return link("Warren", "") + " · " + link("Rooms", ":rooms") + " · " + link("Players", ":players") +
-			" · " + link("Changelog", ":changelog") + " · [Code](" + base + "$source)\n\n"
+			" · " + link("Changelog", ":changelog") + " · [Code](" + pg.base + "$source)\n\n"
 	}
 	// roomLink links a room's ghost view by its title (label: an unlisted
 	// room's is withheld); path is shown when the room is gone.
-	roomLink := func(path string) string {
+	pg.roomLink = func(path string) string {
 		if r := roomAt(path); r != nil {
-			return "[" + esc(label(r)) + "](" + href("ghost/", r.slug) + ")"
+			return "[" + pg.esc(pg.label(r)) + "](" + pg.href("ghost/", r.slug) + ")"
 		}
-		return esc(path)
+		return pg.esc(path)
 	}
 	// playerName shows a presence label or a player: linked name, AI badge.
-	playerName := func(l string) string {
+	pg.playerName = func(l string) string {
 		name := wd.nameOf(l)
-		s := "[" + esc(name) + "](" + href("@", name) + ")"
+		s := "[" + pg.esc(name) + "](" + pg.href("@", name) + ")"
 		if l != name {
 			s += " `AI`"
 		}
@@ -159,17 +204,17 @@ func Render(path string) string {
 	}
 	// ownerName names an account: its player's name, linked, if it has
 	// joined, else its short address.
-	ownerName := func(a address) string {
+	pg.ownerName = func(a address) string {
 		if a == "" {
 			return "the world"
 		}
 		if p := wd.playerOf(a); p != nil {
-			return "[" + esc(p.name) + "](" + href("@", p.name) + ")"
+			return "[" + pg.esc(p.name) + "](" + pg.href("@", p.name) + ")"
 		}
-		return shortAddr(a)
+		return pg.shortAddr(a)
 	}
 	// codes formats words (verbs, exit names: [a-z0-9_-]) as code spans.
-	codes := func(xs []string) string {
+	pg.codes = func(xs []string) string {
 		out := ""
 		for i, x := range xs {
 			if i > 0 {
@@ -180,7 +225,7 @@ func Render(path string) string {
 		return out
 	}
 	// pageOf reads the N of ?page=N (1 to 1e6).
-	pageOf := func(q string) int {
+	pg.pageOf = func(q string) int {
 		p, err := strconv.Atoi(q)
 		switch {
 		case err != nil || p < 1:
@@ -191,13 +236,13 @@ func Render(path string) string {
 		return p
 	}
 	// pager links the pages around page of a directory of total rows.
-	pager := func(route string, page, total int) string {
+	pg.pager = func(route string, page, total int) string {
 		last := (total + pageSize - 1) / pageSize
 		if last < 1 {
 			last = 1
 		}
 		link := func(p int, label string) string {
-			return "[" + label + "](" + base + ":" + route + "?page=" + itoa(int64(p)) + ")"
+			return "[" + label + "](" + pg.base + ":" + route + "?page=" + itoa(int64(p)) + ")"
 		}
 		switch {
 		case page == 1 && last == 1:
@@ -215,7 +260,7 @@ func Render(path string) string {
 		}
 		return s + "\n"
 	}
-	notFound := func(path string) string {
+	pg.notFound = func(path string) string {
 		// clip: at most maxPathShown bytes, cut on a rune boundary.
 		if len(path) > maxPathShown {
 			i := maxPathShown
@@ -224,37 +269,37 @@ func Render(path string) string {
 			}
 			path = path[:i] + "…"
 		}
-		return nav("") + "# Lost in the dark\n\n" +
-			"There is nothing at *" + esc(path) + "*: no such room, player or page.\n\n" +
-			button(href("ghost/", spawnAt.slug), "Walk in as a ghost →", "") + " " +
-			button(base, "Back to the Warren", "outline") + "\n"
+		return pg.nav("") + "# Lost in the dark\n\n" +
+			"There is nothing at *" + pg.esc(path) + "*: no such room, player or page.\n\n" +
+			pg.button(pg.href("ghost/", spawnAt.slug), "Walk in as a ghost →", "") + " " +
+			pg.button(pg.base, "Back to the Warren", "outline") + "\n"
 	}
 	if len(path) > maxPath {
 		// No page has a path this long; spare the router splitting it.
-		return notFound(path)
+		return pg.notFound(path)
 	}
 	// here names who is in r now, linked: "alice, bob and 3 others", or "".
-	here := func(r *room) string {
-		labels, others, more := r.present(h, "", maxHere)
+	pg.here = func(r *room) string {
+		labels, others, more := r.present(pg.h, "", maxHere)
 		s := ""
 		for i, l := range labels {
 			if i > 0 {
 				s += ", "
 			}
-			s += playerName(l)
+			s += pg.playerName(l)
 		}
 		switch {
 		case more:
 			s += " and " + itoa(int64(others)) + " or more others"
 		case others > 0:
-			s += " and " + count(int64(others), "other", "others")
+			s += " and " + pg.count(int64(others), "other", "others")
 		}
 		return s
 	}
 	// logLines formats a room's log, oldest first, a paragraph a line. The
 	// room's own words (an echo, kit.Reply.Echo) are a quote of their own,
 	// marked as Do marks them (room.heard), never under a player's name.
-	logLines := func(r *room) (string, bool) {
+	pg.logLines = func(r *room) (string, bool) {
 		n := len(r.log)
 		out, echoes := "", false
 		for i := 0; i < n; i++ {
@@ -267,14 +312,14 @@ func Render(path string) string {
 			}
 			switch e[8] {
 			case logEmote:
-				out += "*" + esc(name) + " " + esc(text) + "*" + ai
+				out += "*" + pg.esc(name) + " " + pg.esc(text) + "*" + ai
 			case logSolved:
-				out += "✦ **" + esc(name) + "**" + ai + " solved the room."
+				out += "✦ **" + pg.esc(name) + "**" + ai + " solved the room."
 			case logEcho:
-				out += "> " + echoMark + "*" + esc(text) + "*"
+				out += "> " + echoMark + "*" + pg.esc(text) + "*"
 				echoes = true
 			default:
-				out += "**" + esc(name) + "**" + ai + ": " + esc(text)
+				out += "**" + pg.esc(name) + "**" + ai + ": " + pg.esc(text)
 			}
 			out += "\n\n"
 		}
@@ -282,12 +327,12 @@ func Render(path string) string {
 	}
 	// overheard is a room's log under its heading, or a line saying that
 	// nobody has spoken there.
-	overheard := func(r *room, heading string) string {
+	pg.overheard = func(r *room, heading string) string {
 		out := "### " + heading + "\n\n"
 		if len(r.log) == 0 {
 			return out + "*Silence. Nobody has spoken here yet.*\n\n"
 		}
-		lines, echoes := logLines(r)
+		lines, echoes := pg.logLines(r)
 		out += "Said and done here lately, oldest first"
 		if echoes {
 			out += "; quoted lines marked " + echoMark + "are the room's own words"
@@ -297,7 +342,7 @@ func Render(path string) string {
 
 	// ------------------------------------------------------------ home
 
-	home := func() string {
+	pg.home = func() string {
 		const (
 			pitch = "**A shared world of rooms in pixel art and text, where every room is a realm some player wrote and deployed, " +
 				"and the world runs that stranger's code on every command you send there.** " +
@@ -317,7 +362,7 @@ func Render(path string) string {
 		var top []*room
 		rooms.Iterate("", "", func(_ string, v any) bool {
 			r := v.(*room)
-			_, n, _ := r.present(h, "", 0)
+			_, n, _ := r.present(pg.h, "", 0)
 			active += n
 			scanned++
 			if r.listed && r != sp && (r.handle != nil || r.describe != nil) {
@@ -339,32 +384,32 @@ func Render(path string) string {
 
 		// What this is, first; then the spawn as it is now, drawn with
 		// whoever is there.
-		out := nav("Warren") + "# Warren\n\n"
+		out := pg.nav("Warren") + "# Warren\n\n"
 		if successor != "" {
-			out += "> [!NOTE] The Warren has moved\n> Play on in [" + esc(successor) + "](" + webPath(successor) +
+			out += "> [!NOTE] The Warren has moved\n> Play on in [" + pg.esc(successor) + "](" + pg.webPath(successor) +
 				"): this world keeps its pages and records, and takes no more commands.\n\n"
 		}
-		out += pitch + "\n\n" + img(sp.title+", live", SceneSVG(sp.path)) + "\n\n"
-		if who := here(sp); who != "" {
-			out += "*Live from **" + esc(sp.title) + "**, where newcomers arrive: " + who + ".*\n\n"
+		out += pitch + "\n\n" + pg.img(sp.title+", live", SceneSVG(sp.path)) + "\n\n"
+		if who := pg.here(sp); who != "" {
+			out += "*Live from **" + pg.esc(sp.title) + "**, where newcomers arrive: " + who + ".*\n\n"
 		} else if n := active; n > 0 {
-			out += "*Live from **" + esc(sp.title) + "**, where newcomers arrive. Nobody is here this minute; " +
-				count(int64(n), "player is", "players are") + " about elsewhere in the Warren.*\n\n"
+			out += "*Live from **" + pg.esc(sp.title) + "**, where newcomers arrive. Nobody is here this minute; " +
+				pg.count(int64(n), "player is", "players are") + " about elsewhere in the Warren.*\n\n"
 		} else {
-			out += "*Live from **" + esc(sp.title) + "**, where newcomers arrive. Nobody is here this minute.*\n\n"
+			out += "*Live from **" + pg.esc(sp.title) + "**, where newcomers arrive. Nobody is here this minute.*\n\n"
 		}
 		// The launch rooms' quest, while its three rooms are open.
 		lib, tin, obs := findRoom("library"), findRoom("tinker"), findRoom("observatory")
 		if lib != nil && tin != nil && obs != nil && lib.reachable() && tin.reachable() && obs.reachable() {
-			out += "**The Star Chart:** answer the riddle in [" + esc(lib.title) + "](" + href("ghost/", lib.slug) + "), " +
-				"build a brass lens in [" + esc(tin.title) + "](" + href("ghost/", tin.slug) + "), then dial your star's bearing in [" +
-				esc(obs.title) + "](" + href("ghost/", obs.slug) + ") for a chart signed with your name.\n\n"
+			out += "**The Star Chart:** answer the riddle in [" + pg.esc(lib.title) + "](" + pg.href("ghost/", lib.slug) + "), " +
+				"build a brass lens in [" + pg.esc(tin.title) + "](" + pg.href("ghost/", tin.slug) + "), then dial your star's bearing in [" +
+				pg.esc(obs.title) + "](" + pg.href("ghost/", obs.slug) + ") for a chart signed with your name.\n\n"
 		}
-		out += button(href("ghost/", sp.slug), "Walk in as a ghost →", "") + " " +
-			button(joinLink, "Join and play", "outline") + " " +
-			button(base+":rooms", "Browse the rooms", "outline") + "\n\n" + source + "\n\n"
-		out += "**" + count(int64(rooms.Size()), "room", "rooms") + "** · **" + count(int64(nplayer), "player", "players") +
-			"** · **" + itoa(int64(active)) + "** here right now · **" + count(counts.alive, "item", "items") + "** in play\n\n"
+		out += pg.button(pg.href("ghost/", sp.slug), "Walk in as a ghost →", "") + " " +
+			pg.button(pg.joinLink, "Join and play", "outline") + " " +
+			pg.button(pg.base+":rooms", "Browse the rooms", "outline") + "\n\n" + source + "\n\n"
+		out += "**" + pg.count(int64(rooms.Size()), "room", "rooms") + "** · **" + pg.count(int64(nplayer), "player", "players") +
+			"** · **" + itoa(int64(active)) + "** here right now · **" + pg.count(counts.alive, "item", "items") + "** in play\n\n"
 		if scanned < rooms.Size() {
 			out += "*Who is here, and the featured rooms, are counted over the first " + itoa(maxScan) + " rooms.*\n\n"
 		}
@@ -376,23 +421,23 @@ func Render(path string) string {
 				if i > 0 {
 					out += "<gno-columns-sep>\n"
 				}
-				out += "<gno-frame>\n\n" + img(r.title, SceneSVG(r.path)) + "\n\n" +
-					"**[" + esc(r.title) + "](" + href("ghost/", r.slug) + ")**\n\n" +
-					"by " + ownerName(r.owner) + " · " + count(r.uniques, "visitor", "visitors")
+				out += "<gno-frame>\n\n" + pg.img(r.title, SceneSVG(r.path)) + "\n\n" +
+					"**[" + pg.esc(r.title) + "](" + pg.href("ghost/", r.slug) + ")**\n\n" +
+					"by " + pg.ownerName(r.owner) + " · " + pg.count(r.uniques, "visitor", "visitors")
 				if r.handle != nil || r.solves > 0 {
-					out += " · " + count(r.solves, "solve", "solves")
+					out += " · " + pg.count(r.solves, "solve", "solves")
 				}
-				out += " · [record](" + href("room/", r.slug) + ")\n\n</gno-frame>\n"
+				out += " · [record](" + pg.href("room/", r.slug) + ")\n\n</gno-frame>\n"
 			}
 			out += "</gno-columns>\n\n"
 		}
 
-		out += "## The map\n\n" + img("Map of the Warren", mapSVG(nil)) + "\n\n" +
-			"*The rooms around " + esc(sp.title) + ". Each tile is a room; corridors join neighbours, crystal threads are portals. " +
+		out += "## The map\n\n" + pg.img("Map of the Warren", mapSVG(nil)) + "\n\n" +
+			"*The rooms around " + pg.esc(sp.title) + ". Each tile is a room; corridors join neighbours, crystal threads are portals. " +
 			"Pips show who is there now.*\n\n"
 
 		out += "## How to play\n\n" +
-			"1. **[Join](" + joinLink + ")** with a name (3 to 16 of a-z, 0-9, _ and -). You arrive in " + esc(sp.title) + ".\n" +
+			"1. **[Join](" + pg.joinLink + ")** with a name (3 to 16 of a-z, 0-9, _ and -). You arrive in " + pg.esc(sp.title) + ".\n" +
 			"2. **Send commands** with `Do`: from any room's ghost page, or with gnokey:\n\n" +
 			"```\ngnokey maketx call -pkgpath " + self + " -func Do \\\n  -args \"look\" -gas-fee 50000ugnot -gas-wanted 50000000 \\\n" +
 			"  -max-deposit 500000ugnot -broadcast -chainid " + runtime.ChainID() + " \\\n  -remote <rpc> <your-key>\n```\n\n" +
@@ -408,7 +453,7 @@ func Render(path string) string {
 		// Who lists a room with code: whoever governs listing.
 		governor := "the world's admin"
 		if policy != "" {
-			governor = "[" + esc(policy) + "](" + webPath(policy) + ")"
+			governor = "[" + pg.esc(policy) + "](" + pg.webPath(policy) + ")"
 		}
 		out += "## Build a room\n\n" +
 			"A room is a realm of yours that registers itself in its `init`:\n\n" +
@@ -426,20 +471,20 @@ func Render(path string) string {
 			"world's record of your room: send `-gas-wanted 100000000 -gas-fee 100000ugnot -max-deposit 5000000ugnot`. " +
 			"Its slug is the last part of its path before `/vN` (`study` for `gno.land/r/you/study/v1`), with `-2`, `-3` added if that is taken.\n" +
 			"- A room with a handler or describe func stays unlisted until whoever governs listing (" + governor + ") has read its code " +
-			"and listed it; new rooms appear in the [changelog](" + base + ":changelog). A room without one is listed at once.\n" +
+			"and listed it; new rooms appear in the [changelog](" + pg.base + ":changelog). A room without one is listed at once.\n" +
 			"- Then `Dig` a portal into it from an open room: the Portal Hall (`portalhall`) gives each builder one, and its signpost has the steps.\n\n"
 
 		return out + "## Why strangers' code is safe here\n\n" + authority + "\n\n" +
-			"---\n\n" + "[All rooms](" + base + ":rooms) · [Players](" + base + ":players) · [Changelog](" + base + ":changelog) · " +
-			"[World code](" + base + "$source) · height " + itoa(h) + "\n"
+			"---\n\n" + "[All rooms](" + pg.base + ":rooms) · [Players](" + pg.base + ":players) · [Changelog](" + pg.base + ":changelog) · " +
+			"[World code](" + pg.base + "$source) · height " + itoa(pg.h) + "\n"
 	}
 
 	// ------------------------------------------------------------ ghost
 
-	ghost := func(slug, path string) string {
+	pg.ghost = func(slug, path string) string {
 		r := findRoom(slug)
 		if r == nil {
-			return notFound(path)
+			return pg.notFound(path)
 		}
 		if !r.reachable() {
 			// What a ghost sees of an unlisted room: that it is there and
@@ -447,21 +492,21 @@ func Render(path string) string {
 			// or log), since unlisting is how a room's words are taken off
 			// these pages, and a room with code waits here, unlisted, until
 			// it has been reviewed.
-			return nav("") + "# An unlisted room\n\n" +
+			return pg.nav("") + "# An unlisted room\n\n" +
 				"`" + r.slug + "` is not listed: its code has not been reviewed yet, or it was unlisted. " +
 				"Players cannot enter it, its code is not called, and what it says is not shown here.\n\n" +
-				"[Its record](" + href("room/", r.slug) + ") · " + button(base, "Back to the Warren", "outline") + "\n"
+				"[Its record](" + pg.href("room/", r.slug) + ") · " + pg.button(pg.base, "Back to the Warren", "outline") + "\n"
 		}
-		out := nav("") + "# " + esc(r.title) + "\n\n" +
-			"*A room by " + ownerName(r.owner) + " · " + count(r.uniques, "visitor", "visitors")
+		out := pg.nav("") + "# " + pg.esc(r.title) + "\n\n" +
+			"*A room by " + pg.ownerName(r.owner) + " · " + pg.count(r.uniques, "visitor", "visitors")
 		// The world cannot tell a puzzle from a room with only words, so it
 		// counts solves only once there are some.
 		if r.handle != nil && r.solves > 0 {
-			out += " · solved " + count(r.solves, "time", "times")
+			out += " · solved " + pg.count(r.solves, "time", "times")
 		}
-		out += "*\n\n" + img(r.title, SceneSVG(r.path)) + "\n"
+		out += "*\n\n" + pg.img(r.title, SceneSVG(r.path)) + "\n"
 		if r.blurb != "" {
-			out += foreign.ForeignWithLabel("Written by the room's author", esc(r.blurb))
+			out += foreign.ForeignWithLabel("Written by the room's author", pg.esc(r.blurb))
 		} else {
 			out += "\n"
 		}
@@ -476,13 +521,13 @@ func Render(path string) string {
 					out += "*" + e + " (closed)* "
 					continue
 				}
-				out += button(href("ghost/", d.slug), e+" → "+d.title, "") + " "
+				out += pg.button(pg.href("ghost/", d.slug), e+" → "+d.title, "") + " "
 			}
 			out += "\n\n"
 		}
 
 		// Who and what is here.
-		if who := here(r); who != "" {
+		if who := pg.here(r); who != "" {
 			out += "**Here now:** " + who + "\n\n"
 		} else {
 			out += "**Here now:** nobody but you, ghost.\n\n"
@@ -493,19 +538,19 @@ func Render(path string) string {
 				if i > 0 {
 					out += ", "
 				}
-				out += esc(it.name)
+				out += pg.esc(it.name)
 			}
 			out += "\n\n"
 		}
-		out += overheard(r, "Overheard")
+		out += pg.overheard(r, "Overheard")
 
 		// Playing.
 		out += "### Step in\n\n" +
 			"You are watching as a ghost. Commands act where *your player* stands, so walk there first. " +
-			"Not a player yet? [Join](" + joinLink + ").\n\n" +
-			"[look](" + doLink("look") + ")"
+			"Not a player yet? [Join](" + pg.joinLink + ").\n\n" +
+			"[look](" + pg.doLink("look") + ")"
 		for _, e := range r.exits {
-			out += " · [go " + e + "](" + doLink("go "+e) + ")"
+			out += " · [go " + e + "](" + pg.doLink("go "+e) + ")"
 		}
 		// The verbs the room declared that are not the world's (go, look,
 		// take, ...), as help lists them: a room may declare go to see
@@ -517,7 +562,7 @@ func Render(path string) string {
 			}
 		}
 		if r.handle != nil && r.listed && len(own) > 0 {
-			out += "\n\nThis room understands: " + codes(own)
+			out += "\n\nThis room understands: " + pg.codes(own)
 		}
 		if r.handle != nil || r.describe != nil {
 			out += "\n\n> [!WARNING]\n> This room runs its builder's code when you look or act in it, in your transaction. " +
@@ -525,16 +570,16 @@ func Render(path string) string {
 				"Cap it: send `-max-deposit 500000ugnot` with gnokey, or use a wallet that shows the deposit before you sign."
 		}
 		return out + "\n\n<gno-form exec=\"Do\">\n  <gno-input name=\"command\" placeholder=\"look, n, 'hello, pull lever\" />\n</gno-form>\n\n" +
-			"[About this room](" + href("room/", r.slug) + ") · [Tip its builder 1 GNOT](" + tipLink(r.slug) + ") · " +
-			"[Read its code](" + webPath(r.path) + "$source) · [Map](" + base + ")\n"
+			"[About this room](" + pg.href("room/", r.slug) + ") · [Tip its builder 1 GNOT](" + pg.tipLink(r.slug) + ") · " +
+			"[Read its code](" + pg.webPath(r.path) + "$source) · [Map](" + pg.base + ")\n"
 	}
 
 	// ------------------------------------------------------------ room
 
-	record := func(slug, path string) string {
+	pg.record = func(slug, path string) string {
 		r := findRoom(slug)
 		if r == nil {
-			return notFound(path)
+			return pg.notFound(path)
 		}
 		yes := func(b bool) string {
 			if b {
@@ -542,24 +587,24 @@ func Render(path string) string {
 			}
 			return "no"
 		}
-		out := nav("Rooms") + "# " + esc(label(r)) + "\n\n" +
-			button(href("ghost/", r.slug), "Walk in as a ghost →", "") + " " +
-			button(tipLink(r.slug), "Tip 1 GNOT", "outline") + "\n\n" +
+		out := pg.nav("Rooms") + "# " + pg.esc(pg.label(r)) + "\n\n" +
+			pg.button(pg.href("ghost/", r.slug), "Walk in as a ghost →", "") + " " +
+			pg.button(pg.tipLink(r.slug), "Tip 1 GNOT", "outline") + "\n\n" +
 			"| Record | |\n|---|---|\n" +
 			"| Slug | `" + r.slug + "` |\n" +
-			"| Realm | [" + esc(r.path) + "](" + webPath(r.path) + ") · [code](" + webPath(r.path) + "$source) |\n" +
-			"| Owner | " + ownerName(r.owner) + " · " + r.owner.String() + " |\n"
+			"| Realm | [" + pg.esc(r.path) + "](" + pg.webPath(r.path) + ") · [code](" + pg.webPath(r.path) + "$source) |\n" +
+			"| Owner | " + pg.ownerName(r.owner) + " · " + r.owner.String() + " |\n"
 		// A transfer the owner has offered and the recipient not yet accepted.
 		if r.heir != "" {
-			out += "| Offered to | " + ownerName(r.heir) + " · " + r.heir.String() + " (not yet accepted) |\n"
+			out += "| Offered to | " + pg.ownerName(r.heir) + " · " + r.heir.String() + " (not yet accepted) |\n"
 		}
 		out += "| Listed | " + yes(r.listed) + " |\n" +
 			"| Open to other builders | " + yes(r.open) + " |\n" +
 			"| Handler / describe | " + yes(r.handle != nil) + " / " + yes(r.describe != nil) + " |\n" +
-			"| Visits | " + itoa(r.visits) + " (" + count(r.uniques, "visitor", "visitors") + ") |\n" +
-			"| Here now | " + itoa(nHere(r)) + " |\n" +
-			"| Solved | " + count(r.solves, "time", "times") + " |\n" +
-			"| Tips | " + gnot(r.tips) + " so far |\n" +
+			"| Visits | " + itoa(r.visits) + " (" + pg.count(r.uniques, "visitor", "visitors") + ") |\n" +
+			"| Here now | " + itoa(pg.nHere(r)) + " |\n" +
+			"| Solved | " + pg.count(r.solves, "time", "times") + " |\n" +
+			"| Tips | " + pg.gnot(r.tips) + " so far |\n" +
 			"| Tip jar | " + jar(r).String() + " |\n" +
 			"| Flags | " + itoa(int64(len(r.flaggers))) + " |\n" +
 			"| Since | block " + itoa(r.registered) + " |\n"
@@ -568,14 +613,14 @@ func Render(path string) string {
 		}
 		out += "\n"
 		if len(r.verbs) > 0 {
-			out += "**Declared verbs:** " + codes(r.verbs) + "\n\n"
+			out += "**Declared verbs:** " + pg.codes(r.verbs) + "\n\n"
 		}
 		out += "### Exits\n\n"
 		if len(r.exits) == 0 {
 			out += "None yet.\n\n"
 		} else {
 			for i, e := range r.exits {
-				out += "- `" + e + "` → " + roomLink(r.to[i].path) + "\n"
+				out += "- `" + e + "` → " + pg.roomLink(r.to[i].path) + "\n"
 			}
 			out += "\n"
 		}
@@ -587,13 +632,13 @@ func Render(path string) string {
 				if i > 0 {
 					out += ", "
 				}
-				out += playerName(n)
+				out += pg.playerName(n)
 			}
 			out += "\n\n"
 		}
 		// What was said here: an unlisted room's words stay off the pages.
 		if r.reachable() {
-			out += overheard(r, "Lately")
+			out += pg.overheard(r, "Lately")
 		}
 		return out + "Tips go to the room's jar, an address only the world can spend from; the owner claims them with `ClaimTips`. " +
 			"To report a room to whoever governs listing, a player calls `Flag`.\n"
@@ -602,32 +647,32 @@ func Render(path string) string {
 	// ------------------------------------------------------------ players
 
 	// atPage serves @<name>; any other single segment is not found.
-	atPage := func(at, path string) string {
+	pg.atPage = func(at, path string) string {
 		var p *player
 		if len(at) > 1 && at[0] == '@' {
 			p = playerNamed(at[1:])
 		}
 		if p == nil {
-			return notFound(path)
+			return pg.notFound(path)
 		}
-		out := nav("Players") + "# " + esc(p.name)
+		out := pg.nav("Players") + "# " + pg.esc(p.name)
 		if p.resident != nil {
 			out += " `AI resident`"
 		}
 		out += "\n\n"
 		r := p.at
 		if r != nil {
-			out += "Standing in **" + roomLink(r.path) + "**. "
+			out += "Standing in **" + pg.roomLink(r.path) + "**. "
 		}
 		out += "Joined at block " + itoa(p.joined) + ", last seen at block " + itoa(p.last) + ", " +
-			count(p.commands, "command", "commands") + ", " + count(int64(p.solves), "room", "rooms") + " solved.\n\n"
+			pg.count(p.commands, "command", "commands") + ", " + pg.count(int64(p.solves), "room", "rooms") + " solved.\n\n"
 		if rd := p.resident; rd != nil {
-			out += "> [!NOTE] Declared AI resident\n> Kind " + esc(rd.kind)
+			out += "> [!NOTE] Declared AI resident\n> Kind " + pg.esc(rd.kind)
 			if rd.model != "" {
-				out += ", model " + esc(rd.model)
+				out += ", model " + pg.esc(rd.model)
 			}
 			if rd.operator != "" {
-				out += ", run by " + esc(rd.operator)
+				out += ", run by " + pg.esc(rd.operator)
 			}
 			out += ", since block " + itoa(rd.declared) + ". What it says is labelled AI.\n\n"
 		}
@@ -638,13 +683,13 @@ func Render(path string) string {
 		} else {
 			for _, it := range p.inv {
 				// The room that made it, linking its record.
-				by := esc(it.issuer) + " (gone)"
+				by := pg.esc(it.issuer) + " (gone)"
 				if r := roomAt(it.issuer); r != nil {
-					by = "[" + esc(label(r)) + "](" + href("room/", r.slug) + ")"
+					by = "[" + pg.esc(pg.label(r)) + "](" + pg.href("room/", r.slug) + ")"
 				}
-				out += "- **" + esc(it.name) + "**, " + esc(it.kind) + " #" + itoa(int64(it.serial)) + ", made by " + by
+				out += "- **" + pg.esc(it.name) + "**, " + pg.esc(it.kind) + " #" + itoa(int64(it.serial)) + ", made by " + by
 				if it.note != "" {
-					out += ": " + esc(it.note)
+					out += ": " + pg.esc(it.note)
 				}
 				out += "\n"
 			}
@@ -653,33 +698,33 @@ func Render(path string) string {
 
 		out += "### Journey\n\n"
 		if len(p.trail) == 0 {
-			out += esc(p.name) + " has not moved yet.\n\n"
+			out += pg.esc(p.name) + " has not moved yet.\n\n"
 		} else {
-			out += "[See " + esc(p.name) + "'s journey on the map →](" + href("journey/", p.name) + ")\n\n"
+			out += "[See " + pg.esc(p.name) + "'s journey on the map →](" + pg.href("journey/", p.name) + ")\n\n"
 		}
 
 		if r != nil && len(r.exits) > 0 {
-			out += "### Ways on\n\nIf you are " + esc(p.name) + ": "
+			out += "### Ways on\n\nIf you are " + pg.esc(p.name) + ": "
 			for i, e := range r.exits {
 				if i > 0 {
 					out += " · "
 				}
-				out += "[go " + e + "](" + doLink("go "+e) + ")"
+				out += "[go " + e + "](" + pg.doLink("go "+e) + ")"
 			}
-			out += " · [look](" + doLink("look") + ")\n"
+			out += " · [look](" + pg.doLink("look") + ")\n"
 		}
 		return out
 	}
 
-	journey := func(name, path string) string {
+	pg.journey = func(name, path string) string {
 		p := playerNamed(name)
 		if p == nil {
-			return notFound(path)
+			return pg.notFound(path)
 		}
-		out := nav("Players") + "# " + esc(p.name) + "'s journey\n\n" +
-			img(p.name+"'s journey", mapSVG(p)) + "\n\n"
+		out := pg.nav("Players") + "# " + pg.esc(p.name) + "'s journey\n\n" +
+			pg.img(p.name+"'s journey", mapSVG(p)) + "\n\n"
 		if len(p.trail) == 0 {
-			return out + esc(p.name) + " has not moved yet.\n"
+			return out + pg.esc(p.name) + " has not moved yet.\n"
 		}
 		// The trail walked, a stretch at a time: an empty step is a lift
 		// (home), where the next stretch starts with ", then".
@@ -692,20 +737,20 @@ func Render(path string) string {
 				}
 				continue
 			}
-			step := esc(slug)
+			step := pg.esc(slug)
 			if path, ok := slugs.Get(slug).(string); ok {
-				step = roomLink(path)
+				step = pg.roomLink(path)
 			}
 			walk += sep + step
 			sep = " → "
 			n++
 		}
-		return out + "The last " + count(int64(n), "step", "steps") + ": " + walk + "\n\n" +
-			"[Back to " + esc(p.name) + "](" + href("@", p.name) + ")\n"
+		return out + "The last " + pg.count(int64(n), "step", "steps") + ": " + walk + "\n\n" +
+			"[Back to " + pg.esc(p.name) + "](" + pg.href("@", p.name) + ")\n"
 	}
 
-	players := func(page int) string {
-		out := nav("Players") + "# Players\n\n" + count(int64(nplayer), "player", "players") + " in the Warren.\n\n"
+	pg.players = func(page int) string {
+		out := pg.nav("Players") + "# Players\n\n" + pg.count(int64(nplayer), "player", "players") + " in the Warren.\n\n"
 		// Shelf by shelf, leaf by leaf (each sorted by name, world.gno's player index):
 		// whole leaves before the page are skipped by their length, so a
 		// page costs its own rows and a glance at the leaves before it.
@@ -751,10 +796,10 @@ func Render(path string) string {
 					}
 					where := "nowhere"
 					if r := p.at; r != nil {
-						where = roomLink(r.path)
+						where = pg.roomLink(r.path)
 					}
-					rows += "- **" + playerName(p.label()) + "** in " + where + " · " + itoa(int64(p.solves)) + " solved · " +
-						count(p.commands, "command", "commands") + "\n"
+					rows += "- **" + pg.playerName(p.label()) + "** in " + where + " · " + itoa(int64(p.solves)) + " solved · " +
+						pg.count(p.commands, "command", "commands") + "\n"
 					shown++
 				}
 				skip = 0
@@ -767,21 +812,21 @@ func Render(path string) string {
 			// names and headings letter by letter.
 			out += rows
 		}
-		return out + pager("players", page, nplayer) + "\n[Join the Warren](" + joinLink + ")\n"
+		return out + pg.pager("players", page, nplayer) + "\n[Join the Warren](" + pg.joinLink + ")\n"
 	}
 
 	// ------------------------------------------------------------ rooms
 
-	roomList := func(page int) string {
+	pg.roomList = func(page int) string {
 		total := rooms.Size()
-		out := nav("Rooms") + "# Rooms\n\n" + count(int64(total), "room", "rooms") +
+		out := pg.nav("Rooms") + "# Rooms\n\n" + pg.count(int64(total), "room", "rooms") +
 			", each a realm someone deployed.\n\n"
 		rows := ""
 		rooms.IterateByOffset((page-1)*pageSize, pageSize, func(_ string, v any) bool {
 			r := v.(*room)
-			rows += "- **[" + esc(label(r)) + "](" + href("ghost/", r.slug) + ")** · " + count(r.uniques, "visitor", "visitors") + " · " +
-				count(r.solves, "solve", "solves") + " · " + itoa(nHere(r)) + " here · by " + shortAddr(r.owner) +
-				" · [record](" + href("room/", r.slug) + ")\n"
+			rows += "- **[" + pg.esc(pg.label(r)) + "](" + pg.href("ghost/", r.slug) + ")** · " + pg.count(r.uniques, "visitor", "visitors") + " · " +
+				pg.count(r.solves, "solve", "solves") + " · " + itoa(pg.nHere(r)) + " here · by " + pg.shortAddr(r.owner) +
+				" · [record](" + pg.href("room/", r.slug) + ")\n"
 			return false
 		})
 		if rows == "" {
@@ -791,14 +836,14 @@ func Render(path string) string {
 			// titles and headings letter by letter.
 			out += rows
 		}
-		return out + pager("rooms", page, total)
+		return out + pg.pager("rooms", page, total)
 	}
 
 	// ------------------------------------------------------------ changelog
 
 	// journalLine says what a journal entry records. parts are the type and
 	// then key, value pairs.
-	journalLine := func(parts []string) string {
+	pg.journalLine = func(parts []string) string {
 		get := func(key string) string {
 			for j := 1; j+1 < len(parts); j += 2 {
 				if parts[j] == key {
@@ -809,44 +854,44 @@ func Render(path string) string {
 		}
 		switch parts[0] {
 		case "Register":
-			s := roomLink(get("room")) + " was registered, owned by " + ownerName(address(get("owner")))
+			s := pg.roomLink(get("room")) + " was registered, owned by " + pg.ownerName(address(get("owner")))
 			if get("listed") == "false" {
 				return s + ", to be listed once whoever governs listing has read its code."
 			}
 			return s + "."
 		case "Dig":
-			return "A way was dug from " + roomLink(get("from")) + ", `" + esc(get("dir")) + "`, to " + roomLink(get("to")) + "."
+			return "A way was dug from " + pg.roomLink(get("from")) + ", `" + pg.esc(get("dir")) + "`, to " + pg.roomLink(get("to")) + "."
 		case "Undig":
-			return "The way `" + esc(get("dir")) + "` out of " + roomLink(get("from")) + " was closed."
+			return "The way `" + pg.esc(get("dir")) + "` out of " + pg.roomLink(get("from")) + " was closed."
 		case "Transfer":
-			return roomLink(get("room")) + " was given to " + ownerName(address(get("to"))) + "."
+			return pg.roomLink(get("room")) + " was given to " + pg.ownerName(address(get("to"))) + "."
 		case "Listed":
 			if get("listed") == "true" {
-				return roomLink(get("room")) + " was listed."
+				return pg.roomLink(get("room")) + " was listed."
 			}
-			return roomLink(get("room")) + " was unlisted."
+			return pg.roomLink(get("room")) + " was unlisted."
 		case "PolicyOffer":
 			if get("policy") == "" {
 				return "The offer of governance was withdrawn."
 			}
-			return "Governance was offered to `" + esc(get("policy")) + "`."
+			return "Governance was offered to `" + pg.esc(get("policy")) + "`."
 		case "Policy":
-			return "Governance passed to `" + esc(get("policy")) + "`."
+			return "Governance passed to `" + pg.esc(get("policy")) + "`."
 		case "SuccessorOffer":
 			if get("successor") == "" {
 				return "The offer of succession was withdrawn."
 			}
-			return "This world offered to hand over to `" + esc(get("successor")) + "`."
+			return "This world offered to hand over to `" + pg.esc(get("successor")) + "`."
 		case "Spawn":
-			return "Newcomers now arrive in " + roomLink(get("room")) + "."
+			return "Newcomers now arrive in " + pg.roomLink(get("room")) + "."
 		case "Successor":
-			return "This world named its successor, `" + esc(get("successor")) + "`."
+			return "This world named its successor, `" + pg.esc(get("successor")) + "`."
 		}
-		return esc(parts[0])
+		return pg.esc(parts[0])
 	}
 
-	changelog := func() string {
-		out := nav("Changelog") + "# Changelog\n\n" +
+	pg.changelog = func() string {
+		out := pg.nav("Changelog") + "# Changelog\n\n" +
 			"How the Warren has been built and governed, newest first: up to the last " + itoa(JournalSize) +
 			" changes to its rooms and ways, and up to the last " + itoa(RulingsSize) + " acts of its government. " +
 			"What players do is in each room's log.\n\n"
@@ -856,33 +901,33 @@ func Render(path string) string {
 		}
 		for i := len(all) - 1; i >= 0; i-- {
 			e := all[i]
-			out += "- " + journalLine(splitSep(e[12:])) + " · *block " + itoa(heightOf(e)) + "*\n"
+			out += "- " + pg.journalLine(splitSep(e[12:])) + " · *block " + itoa(heightOf(e)) + "*\n"
 		}
 		out += "\nPolicy: "
 		if policy == "" {
 			out += "the admin, " + admin.String() + ", until a policy realm accepts governance.\n"
 		} else {
-			out += "[" + esc(policy) + "](" + webPath(policy) + ").\n"
+			out += "[" + pg.esc(policy) + "](" + pg.webPath(policy) + ").\n"
 		}
 		if offeredPolicy != "" {
-			out += "\nGovernance has been offered to [" + esc(offeredPolicy) + "](" + webPath(offeredPolicy) + "), which has not accepted it.\n"
+			out += "\nGovernance has been offered to [" + pg.esc(offeredPolicy) + "](" + pg.webPath(offeredPolicy) + "), which has not accepted it.\n"
 		}
 		if successor != "" {
-			out += "\n> [!NOTE] This world has a successor\n> [" + esc(successor) + "](" + webPath(successor) + ")\n"
+			out += "\n> [!NOTE] This world has a successor\n> [" + pg.esc(successor) + "](" + pg.webPath(successor) + ")\n"
 		}
 		return out
 	}
 
 	rt := mux.NewRouter()
-	rt.HandleFunc("", func(w *mux.ResponseWriter, r *mux.Request) { w.Write(home()) })
-	rt.HandleFunc("rooms", func(w *mux.ResponseWriter, r *mux.Request) { w.Write(roomList(pageOf(r.Query.Get("page")))) })
-	rt.HandleFunc("players", func(w *mux.ResponseWriter, r *mux.Request) { w.Write(players(pageOf(r.Query.Get("page")))) })
-	rt.HandleFunc("changelog", func(w *mux.ResponseWriter, r *mux.Request) { w.Write(changelog()) })
-	rt.HandleFunc("ghost/{slug}", func(w *mux.ResponseWriter, r *mux.Request) { w.Write(ghost(r.GetVar("slug"), r.Path)) })
-	rt.HandleFunc("room/{slug}", func(w *mux.ResponseWriter, r *mux.Request) { w.Write(record(r.GetVar("slug"), r.Path)) })
-	rt.HandleFunc("journey/{name}", func(w *mux.ResponseWriter, r *mux.Request) { w.Write(journey(r.GetVar("name"), r.Path)) })
-	rt.HandleFunc("{at}", func(w *mux.ResponseWriter, r *mux.Request) { w.Write(atPage(r.GetVar("at"), r.Path)) })
-	rt.SetNotFoundHandler(func(w *mux.ResponseWriter, r *mux.Request) { w.Write(notFound(r.Path)) })
+	rt.HandleFunc("", func(w *mux.ResponseWriter, r *mux.Request) { w.Write(pg.home()) })
+	rt.HandleFunc("rooms", func(w *mux.ResponseWriter, r *mux.Request) { w.Write(pg.roomList(pg.pageOf(r.Query.Get("page")))) })
+	rt.HandleFunc("players", func(w *mux.ResponseWriter, r *mux.Request) { w.Write(pg.players(pg.pageOf(r.Query.Get("page")))) })
+	rt.HandleFunc("changelog", func(w *mux.ResponseWriter, r *mux.Request) { w.Write(pg.changelog()) })
+	rt.HandleFunc("ghost/{slug}", func(w *mux.ResponseWriter, r *mux.Request) { w.Write(pg.ghost(r.GetVar("slug"), r.Path)) })
+	rt.HandleFunc("room/{slug}", func(w *mux.ResponseWriter, r *mux.Request) { w.Write(pg.record(r.GetVar("slug"), r.Path)) })
+	rt.HandleFunc("journey/{name}", func(w *mux.ResponseWriter, r *mux.Request) { w.Write(pg.journey(r.GetVar("name"), r.Path)) })
+	rt.HandleFunc("{at}", func(w *mux.ResponseWriter, r *mux.Request) { w.Write(pg.atPage(r.GetVar("at"), r.Path)) })
+	rt.SetNotFoundHandler(func(w *mux.ResponseWriter, r *mux.Request) { w.Write(pg.notFound(r.Path)) })
 	return rt.Render(path)
 }
 
@@ -1000,10 +1045,9 @@ func escape(s string, html bool) string {
 			1<<'/' | 1<<':' | 1<<';' | 1<<'=' | 1<<'?'
 		textHi uint64 = letterHi | 1<<('^'-64) | 1<<('{'-64) | 1<<('}'-64)
 
-		// After markdown.EscapeInline, the three bytes it leaves that still
-		// mean something to gnoweb: '$' (math), '@' (mentions) and '|'
-		// (tables).
-		inertLo uint64 = printLo &^ (1 << '$')
+		// After markdown.EscapeInline (which escapes '$', math, since gno
+		// v1.9.0), the two bytes it leaves that still mean something to
+		// gnoweb: '@' (mentions) and '|' (tables).
 		inertHi uint64 = printHi &^ (1<<('@'-64) | 1<<('|'-64))
 
 		// Printable ASCII but for the five bytes HTML attributes escape.
@@ -1023,7 +1067,7 @@ func escape(s string, html bool) string {
 		}
 		if markdown.MatchCharsetN(s, printLo, printHi, printLo, printHi, 1, len(s)) {
 			s = markdown.EscapeInline(s)
-			if markdown.MatchCharsetN(s, inertLo, inertHi, inertLo, inertHi, 1, len(s)) {
+			if markdown.MatchCharsetN(s, printLo, inertHi, printLo, inertHi, 1, len(s)) {
 				return s
 			}
 		} else {
@@ -1031,8 +1075,9 @@ func escape(s string, html bool) string {
 		}
 	}
 	// The slow path: one pass over the runes of s. In markdown it
-	// backslash-escapes '$', '@' and '|' (s has been through
-	// markdown.EscapeInline); in an attribute it writes & < > " ' as
+	// backslash-escapes '@' and '|' (s has been through
+	// markdown.EscapeInline, which escapes the rest); in an attribute it
+	// writes & < > " ' as
 	// entities. Both drop U+061C, U+180E, U+200B-U+200F, U+202A-U+202E,
 	// U+2060-U+2069 and U+FEFF (markdown.StripBidiAndZeroWidth leaves some
 	// of them), and turn control characters and the line separators U+2028
@@ -1049,7 +1094,7 @@ func escape(s string, html bool) string {
 		case r == 0x061c || r == 0x180e || (r >= 0x200b && r <= 0x200f) || (r >= 0x202a && r <= 0x202e) ||
 			(r >= 0x2060 && r <= 0x2069) || r == 0xfeff:
 			// dropped: rep stays "" but the rune is cut
-		case !html && (r == '$' || r == '@' || r == '|'):
+		case !html && (r == '@' || r == '|'):
 			rep = "\\" + string(r)
 		case html && r == '&':
 			rep = "&amp;"

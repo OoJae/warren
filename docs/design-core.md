@@ -10,7 +10,7 @@ original design; **As built** paragraphs (and §9.7 and §9.8 in full) are
 normative for the code as it is. [ARCHITECTURE.md](ARCHITECTURE.md) is a
 one-page guide to reading the code and why it is shaped around gas.
 
-Toolchain: gno v1.8.1 (`$(go env GOPATH)/bin/gno`), workspace root
+Toolchain: gno v1.9.0, the release mainnet and Onyx run (`$(go env GOPATH)/bin/gno`), workspace root
 `gno/gnowork.toml`. Run `gno test`, `gno lint`, `gno fmt -diff` from `gno/`.
 Package names must be ≥ 2 letters (`w` is rejected; `wrld` is fine).
 

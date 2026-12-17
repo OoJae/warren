@@ -138,7 +138,7 @@ func esc(s string) string {
 		case r == 0x061c || r == 0x180e || (r >= 0x200b && r <= 0x200f) || (r >= 0x202a && r <= 0x202e) ||
 			(r >= 0x2060 && r <= 0x2069) || r == 0xfeff:
 			// dropped
-		case r == '$' || r == '@' || r == '|':
+		case r == '@' || r == '|': // markdown.EscapeInline escapes '$' (gno v1.9.0)
 			rep = "\\" + string(r)
 		default:
 			continue

@@ -33,7 +33,7 @@ func main(cur realm) {
 // done
 
 // Gas:
-// 4125295
+// 4127418
 
 // Storage:
 // gno.land/r/nym-warren001/annex/hatch/v1: 0

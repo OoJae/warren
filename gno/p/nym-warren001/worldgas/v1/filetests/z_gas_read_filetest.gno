@@ -29,7 +29,7 @@ func main(cur realm) {
 // The open book reads: "I follow you all day but vanish at noon. What am I?"
 
 // Gas:
-// 5224165
+// 5226855
 
 // Storage:
 // gno.land/r/nym-warren001/fixtures/study/v1: 0

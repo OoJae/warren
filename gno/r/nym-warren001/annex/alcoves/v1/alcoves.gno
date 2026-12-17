@@ -378,7 +378,7 @@ func esc(s string) string {
 	s = markdown.EscapeInline(s)
 	out, start := "", 0
 	for i := 0; i < len(s); i++ {
-		if c := s[i]; c == '$' || c == '@' || c == '|' {
+		if c := s[i]; c == '@' || c == '|' { // EscapeInline escapes '$' (gno v1.9.0)
 			out += s[start:i] + "\\" + string(c)
 			start = i + 1
 		}
