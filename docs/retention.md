@@ -60,6 +60,6 @@ It prints one JSON object. A run over all of Onyx took about 5 minutes on 14 Dec
 
 These are plans, not results:
 
-- **Mainnet.** `tools/launch.sh -n mainnet` sends the launch transactions, and a second run must send none. The README plans it before 18 December 2026. Until then, the mainnet checkpoints stay at nothing, and the census on mainnet has nothing to count.
+- **Mainnet.** The launch ran on 16 and 18 December 2026 and the world went live on 18 December (README, "Launch transactions"). It had no players at launch; the census on mainnet counts from then.
 - **Outside builders.** The world is built for rooms by people outside the team, and none has registered yet ([stewards charter](stewards-charter.md)). Releases by outside builders would show in the world's rooms (`RoomsJSON`), not in `packages`, which counts Warren's own namespace. Imports of the kit or templates would show in `importers`.
 - **The census at each checkpoint.** The census is meant to be run, with a check run, at each checkpoint date, and its JSON kept with the date and head height, so anyone can rerun it against the same heights.
