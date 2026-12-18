@@ -757,22 +757,26 @@ func Render(path string) string {
 		skip := (page - 1) * pageSize
 		rows := ""
 		shown := 0
-		var leaves func(ks []any, out [][]string) [][]string
-		leaves = func(ks []any, out [][]string) [][]string {
-			for _, k := range ks {
-				n := k.([]any)
-				if kids, inner := n[1].([]any); inner {
-					out = leaves(kids, out)
-				} else {
-					out = append(out, n[0].([]string))
-				}
-			}
-			return out
-		}
 		for s := 0; s < shelves && shown < pageSize; s++ {
 			shelfKeys := [][]string{nameKeys[s]}
 			if k := nameKeys[s]; len(k) > 0 && k[0][len(k[0])-1] == 0 {
-				shelfKeys = leaves(counts.kids[shelves+s].([]any), nil) // a root of bounds
+				// A root of bounds: its leaves, left to right, walked with
+				// a stack of the nodes still to visit (kids pushed last
+				// first), not by a function that calls itself.
+				shelfKeys = nil
+				stack := [][]any{{k, counts.kids[shelves+s]}}
+				for len(stack) > 0 {
+					n := stack[len(stack)-1]
+					stack = stack[:len(stack)-1]
+					kids, inner := n[1].([]any)
+					if !inner {
+						shelfKeys = append(shelfKeys, n[0].([]string))
+						continue
+					}
+					for j := len(kids) - 1; j >= 0; j-- {
+						stack = append(stack, kids[j].([]any))
+					}
+				}
 			}
 			for _, keys := range shelfKeys {
 				if shown == pageSize {

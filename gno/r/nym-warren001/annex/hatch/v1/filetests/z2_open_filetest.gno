@@ -35,7 +35,7 @@ func main(cur realm) {
 // The hatch knows your feet: the outside world remembers you, 0 steps taken. It swings open on a stair going down.
 
 // Gas:
-// 9054502
+// 9055490
 
 // Storage:
 // gno.land/r/nym-warren001/annex/hatch/v1: 0

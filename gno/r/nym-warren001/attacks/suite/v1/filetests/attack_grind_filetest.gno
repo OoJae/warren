@@ -73,7 +73,7 @@ func main(cur realm) {
 }
 
 // Gas:
-// 1301308346
+// 1307496792
 
 // Output:
 // Welcome to the Warren, bob!

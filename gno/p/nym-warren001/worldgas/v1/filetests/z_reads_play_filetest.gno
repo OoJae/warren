@@ -77,7 +77,7 @@ func main(cur realm) {
 // The door swings open.
 
 // Gas:
-// 146701002
+// 146806983
 
 // Storage:
 // gno.land/r/nym-warren001/fixtures/study/v1: 0

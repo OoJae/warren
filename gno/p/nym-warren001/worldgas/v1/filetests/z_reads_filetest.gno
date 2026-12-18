@@ -127,7 +127,7 @@ func main(cur realm) {
 // a mate: mate100040 0 false
 
 // Gas:
-// 170594775
+// 170700756
 
 // Storage:
 // gno.land/r/nym-warren001/fixtures/study/v1: 0

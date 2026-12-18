@@ -524,57 +524,51 @@ func playerNamed(name string) *player {
 // back; one that split stays as the left child under a new root of one
 // bound.
 //
-// fileIn puts key into the tree at node n, with p, the player at key, by
-// address. A node that outgrows shelfCap splits: its upper half moves into
-// a new node, which fileIn returns with the key that bounds it from below,
-// for n's parent to take in; in a name tree, the name of that node's first
-// entry and its zero byte, which every key on the left, an entry of
-// another name, sorts below too. Both halves get fresh arrays (a slice cut
-// short keeps storing its whole array). fileIn is not a function of its
-// own, which would be one more for every transaction to load.
+// fileIn puts key into the tree at root, with p, the player at key, by
+// address. It goes down from the root, noting each inner node and the kid
+// it took, puts key in the leaf, then goes back up that path. A node that
+// outgrows shelfCap splits: its upper half moves into a new node, which
+// its parent takes in with the key that bounds it from below; in a name
+// tree, the name of that node's first entry and its zero byte, which every
+// key on the left, an entry of another name, sorts below too. A root that
+// splits is returned the same way, for addPlayer to put under a new root.
+// Both halves get fresh arrays (a slice cut short keeps storing its whole
+// array). fileIn is not a function of its own, which would be one more for
+// every transaction to load, and it walks with loops, not by calling itself.
 func addPlayer(p *player) {
-	var fileIn func(n []any, key string, p *player) (string, []any)
-	fileIn = func(n []any, key string, p *player) (string, []any) {
-		keys := n[0].([]string)
-		i := wd.search(keys, key)
-		kids, inner := n[1].([]any)
-		if !inner {
-			n[0] = insertS(keys, i, key)
-			if p != nil {
-				ps := append(n[1].([]*player), nil)
-				copy(ps[i+1:], ps[i:])
-				ps[i] = p
-				n[1] = ps
+	fileIn := func(root []any, key string, p *player) (string, []any) {
+		var path [][]any // the inner nodes passed, root first
+		var took []int   // the kid taken in each
+		n := root
+		for {
+			kids, inner := n[1].([]any)
+			if !inner {
+				break
 			}
-		} else {
+			keys := n[0].([]string)
+			i := wd.search(keys, key)
 			if i < len(keys) && keys[i] == key {
 				i++
 			}
-			sep, right := fileIn(kids[i].([]any), key, p)
-			if right == nil {
-				return "", nil
-			}
-			n[0] = insertS(keys, i, sep)
-			kids = append(kids, nil)
-			copy(kids[i+2:], kids[i+1:])
-			kids[i+1] = right
-			n[1] = kids
+			path, took = append(path, n), append(took, i)
+			n = kids[i].([]any)
+		}
+
+		keys := n[0].([]string)
+		i := wd.search(keys, key)
+		n[0] = insertS(keys, i, key)
+		if p != nil {
+			ps := append(n[1].([]*player), nil)
+			copy(ps[i+1:], ps[i:])
+			ps[i] = p
+			n[1] = ps
 		}
 		keys = n[0].([]string)
 		if len(keys) <= shelfCap {
 			return "", nil
 		}
 		m := len(keys) / 2
-		if inner {
-			// An inner node: the middle key moves up, between the halves.
-			r := make([]any, len(kids)-m-1)
-			copy(r, kids[m+1:])
-			left := make([]any, m+1)
-			copy(left, kids[:m+1])
-			n[0], n[1] = wd.cloneS(keys[:m]), left
-			return keys[m], []any{wd.cloneS(keys[m+1:]), r}
-		}
-		r := []any{wd.cloneS(keys[m:]), nil}
+		right := []any{wd.cloneS(keys[m:]), nil}
 		n[0] = wd.cloneS(keys[:m])
 		sep := keys[m]
 		if p != nil {
@@ -583,7 +577,7 @@ func addPlayer(p *player) {
 			copy(rp, ps[m:])
 			left := make([]*player, m)
 			copy(left, ps[:m])
-			n[1], r[1] = left, rp
+			n[1], right[1] = left, rp
 		} else {
 			for j := 0; j < len(sep); j++ {
 				if sep[j] == 0 {
@@ -592,7 +586,29 @@ func addPlayer(p *player) {
 				}
 			}
 		}
-		return sep, r
+
+		for d := len(path) - 1; d >= 0; d-- {
+			n, i = path[d], took[d]
+			kids := n[1].([]any)
+			n[0] = insertS(n[0].([]string), i, sep)
+			kids = append(kids, nil)
+			copy(kids[i+2:], kids[i+1:])
+			kids[i+1] = right
+			n[1] = kids
+			keys = n[0].([]string)
+			if len(keys) <= shelfCap {
+				return "", nil
+			}
+			// An inner node: the middle key moves up, between the halves.
+			m = len(keys) / 2
+			r := make([]any, len(kids)-m-1)
+			copy(r, kids[m+1:])
+			left := make([]any, m+1)
+			copy(left, kids[:m+1])
+			n[0], n[1] = wd.cloneS(keys[:m]), left
+			sep, right = keys[m], []any{wd.cloneS(keys[m+1:]), r}
+		}
+		return sep, right
 	}
 
 	key := string(p.addr)
