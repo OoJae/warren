@@ -36,7 +36,9 @@ describe("the sponsor file", () => {
     await chmod(open, 0o644);
     const e1 = await failure(readSponsor(open));
     expect(e1).toMatch(/chmod 600/u);
-    expect(e1).not.toContain(words.split(" ")[0] ?? "x");
+    // Not quoted: no run of its words. One word alone can turn up by chance
+    // ("able" is in "readable"; "file" and "run" are BIP-39 words).
+    expect(e1).not.toContain(words.split(" ").slice(0, 3).join(" "));
     const link = join(dir, "link.mnemonic");
     await chmod(open, 0o600);
     await symlink(open, link);
