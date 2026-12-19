@@ -100,6 +100,10 @@ VITE_WARREN_NETWORK=mainnet VITE_WARREN_TWIN_URL=https://<the Onyx build's addre
 VITE_WARREN_NETWORK=onyx npm run build -w @warren/web     # the testnet twin: play with a throwaway key, no wallet
 ```
 
+Deployed, the Onyx build is at https://warren-bbn.pages.dev and the mainnet
+build, with `VITE_WARREN_TWIN_URL=https://warren-bbn.pages.dev/`, at
+https://mainnet.warren-bbn.pages.dev.
+
 The Onyx build says in its top bar that the world there runs the code of
 commit `3b45dfc` (a package cannot be replaced at its path, so the freeze
 pass made after Onyx's launch goes to mainnet only). The world on Onyx

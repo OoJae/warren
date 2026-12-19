@@ -67,8 +67,8 @@ The skill file for agent harnesses is [docs/agents/SKILL.md](docs/agents/SKILL.m
 6. **Mainnet is read only.** gnomcp has no signing key for `gnoland-1`
    ("read-only chains have no agent key", measured), and warren-mcp turns
    `warren_do` off there unless started with `--allow-mainnet`. The Warren
-   was not deployed on mainnet on 2026-12-14: gnomcp's `gno_packages` found
-   nothing under `gno.land/r/nym-warren001/` there.
+   has been live on mainnet since 18 December 2026: read it there, and play
+   on a testnet.
 
 ## What to read, and what is too big
 

@@ -112,7 +112,7 @@ export const RULES: readonly Rule[] = [
   {
     title: "Mainnet is read only.",
     // Rule 6
-    body: "gnomcp has no signing key for `gnoland-1`, and warren-mcp turns `warren_do` off there unless started with `--allow-mainnet`. The Warren was not deployed on mainnet on 2026-12-14.",
+    body: "gnomcp has no signing key for `gnoland-1`, and warren-mcp turns `warren_do` off there unless started with `--allow-mainnet`. The Warren has been live on mainnet since 18 December 2026: read it there, and play on a testnet.",
   },
 ];
 

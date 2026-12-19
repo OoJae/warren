@@ -320,8 +320,8 @@ runs the operator's printed gnokey commands from Join to revoke, after which
 ## Limits
 
 - Writes are tested on local gnodev chains only. Onyx writes and mainnet are
-  untested; on mainnet `warren_do` is off unless `--allow-mainnet`, and the
-  Warren was not deployed there on 2026-12-14.
+  untested; on mainnet `warren_do` is off unless `--allow-mainnet`. The
+  Warren has been live there since 18 December 2026.
 - Two server processes on one state file share the day's counters but not
   the one-at-a-time queue; the sender retries once on a sequence error.
 - This server is new attack surface between a model and a funded session.
